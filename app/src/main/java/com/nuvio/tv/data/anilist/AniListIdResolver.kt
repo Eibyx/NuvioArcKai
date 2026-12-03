@@ -76,31 +76,6 @@ internal fun AniListMapping.coordinates(contentId: String, episode: Int): Pair<I
     return (tvdbSeason ?: 1) to (episode + (episodeOffset ?: 0))
 }
 
-internal fun AniListMapping.exactAnimeEpisode(season: Int, episode: Int): Int? =
-    episodes.firstOrNull { it.season == season && it.episode == episode }?.anime
-
-internal fun AniListMapping.approximateAnimeEpisode(season: Int, episode: Int, totalEpisodes: Int): Int? {
-    val inSeason = episodes.filter { it.season == season }
-    val candidate = if (inSeason.isNotEmpty()) {
-        val previous = inSeason.filter { it.episode <= episode }.maxByOrNull { it.episode } ?: return null
-        previous.anime + (episode - previous.episode)
-    } else if (episodes.isEmpty() && (tvdbSeason ?: 1) == season) {
-        episode - (episodeOffset ?: 0)
-    } else {
-        return null
-    }
-    return candidate.takeIf { it >= 1 && (totalEpisodes <= 0 || it <= totalEpisodes) }
-}
-
-internal fun aniListVideoId(contentId: String, season: Int, episode: Int): String {
-    val prefix = contentId.substringBefore(':').lowercase()
-    return if (prefix in ANIME_VIDEO_ID_PREFIXES && contentId.contains(':')) {
-        "$contentId:$episode"
-    } else {
-        "$contentId:$season:$episode"
-    }
-}
-
 internal fun fallbackAniListMapping(media: AniListMedia): AniListMapping =
     AniListMapping(anilist = media.id, mal = media.idMal)
 

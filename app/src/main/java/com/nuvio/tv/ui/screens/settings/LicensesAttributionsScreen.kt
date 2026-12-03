@@ -86,6 +86,7 @@ private const val GoogleDriveBrandUrl = "https://developers.google.com/drive/bra
 private const val TeraBoxUrl = "https://www.terabox.com"
 private const val AniListUrl = "https://anilist.co"
 private const val ApacheLicenseUrl = "https://www.apache.org/licenses/LICENSE-2.0"
+private const val SherpaOnnxUrl = "https://github.com/k2-fsa/sherpa-onnx"
 private const val HazeLicenseUrl = "https://github.com/chrisbanes/haze/blob/1.7.2/LICENSE"
 private const val LibMpvAndroidUrl = "https://github.com/jarnedemeulemeester/libmpv-android"
 private const val LibDoviUrl = "https://github.com/quietvoid/dovi_tool"
@@ -234,6 +235,13 @@ private fun LicensesAttributionsDetailsPanel(
                             title = stringResource(R.string.licenses_attributions_subtitle_fonts_title),
                             body = stringResource(R.string.licenses_attributions_subtitle_fonts_body),
                             url = "https://openfontlicense.org"
+                        )
+                    )
+                    AttributionDetailRow(
+                        item = LicenseAttributionItem(
+                            title = stringResource(R.string.licenses_attributions_droid_fallback_title),
+                            body = stringResource(R.string.licenses_attributions_droid_fallback_body),
+                            url = "https://www.apache.org/licenses/LICENSE-2.0"
                         )
                     )
                 }
@@ -536,5 +544,10 @@ private fun playbackLicenseItems() = listOf(
         title = stringResource(R.string.licenses_attributions_kodi_title),
         body = stringResource(R.string.licenses_attributions_kodi_body),
         url = KodiUrl
+    ),
+    LicenseAttributionItem(
+        title = stringResource(R.string.licenses_attributions_audio_sync_title),
+        body = stringResource(R.string.licenses_attributions_audio_sync_body),
+        url = SherpaOnnxUrl
     )
 )

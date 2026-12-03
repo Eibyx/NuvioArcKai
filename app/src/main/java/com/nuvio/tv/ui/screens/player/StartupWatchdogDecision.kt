@@ -17,11 +17,17 @@ internal object StartupWatchdogDecision {
     /** Playback moved on this far since the last check without a picture: the sound is playing alone. */
     const val PLAYING_WITHOUT_PICTURE_MS = 2_000L
 
+    /** The box's decoder did not come back after a release timed out; not a loading problem. */
+    const val DECODER_STUCK = "decoder_stuck"
+
     /** Read timeout of the playback HTTP client. */
     const val READ_WAIT_MS = 15_000L
 
     /** Buffered this far ahead with an open decoder and still no picture: the decoder is fed but cannot show it. */
     const val WELL_AHEAD_MS = 10_000L
+
+    /** Bytes read since the last check that count as the stream still arriving, though nothing is buffered yet. */
+    const val MIN_PROGRESS_BYTES = 1L shl 20
 
     fun next(
         elapsedMs: Long,
@@ -44,12 +50,20 @@ internal object StartupWatchdogDecision {
         openRequestAgeMs: Long? = null,
         loadErrorSeen: Boolean = false,
         readWaitGiven: Boolean = false,
+        bytesSinceLastCheck: Long = 0L,
+        decoderOpenedSinceLastCheck: Boolean = false,
+        torrentProgressRose: Boolean = false,
+        /** Torrent data that came in since the last check, whether or not a whole piece was finished. */
+        torrentBytesSinceLastCheck: Long = 0L,
+        /** An earlier player's release timed out, so a silent playback thread is a stuck decoder, not a slow server. */
+        releaseTimedOutBefore: Boolean = false,
         /**
          * Kai (last, so Arc's positional callers keep their order): wait while the player is still loading (not READY), whatever the server, up to the
          * ceiling. Only a player that is READY without a picture is treated as a hung decoder early.
          */
         patientStart: Boolean = false,
     ): Step {
+        if (releaseTimedOutBefore && !playbackThreadAnswers && !ready) return Step.Fire(DECODER_STUCK)
         val anotherIntervalFits = anotherIntervalFits(elapsedMs, intervalMs, ceilingMs)
         if (slowStart && bufferedAheadMs == 0L && !ready && anotherIntervalFits) return Step.WaitForData
         // A playback thread that no longer answers is hung, not slow: no point waiting for it.
@@ -57,7 +71,10 @@ internal object StartupWatchdogDecision {
         if (ready && playing && hasVideoTrack && videoSelected && !videoRestarted &&
             positionMs - lastPositionMs >= PLAYING_WITHOUT_PICTURE_MS
         ) return Step.RestartVideo
-        if (bufferedAheadMs > lastBufferedAheadMs && anotherIntervalFits) return Step.Extend
+        val dataFlowing = bufferedAheadMs > lastBufferedAheadMs || (playbackThreadAnswers &&
+            (bytesSinceLastCheck >= MIN_PROGRESS_BYTES || decoderOpenedSinceLastCheck || torrentProgressRose ||
+                torrentBytesSinceLastCheck >= MIN_PROGRESS_BYTES))
+        if (dataFlowing && anotherIntervalFits) return Step.Extend
         if (bufferedAheadMs == 0L && !ready && playbackThreadAnswers && !loadErrorSeen && !readWaitGiven &&
             openRequestAgeMs != null && openRequestAgeMs < READ_WAIT_MS && anotherIntervalFits
         ) return Step.WaitForRead

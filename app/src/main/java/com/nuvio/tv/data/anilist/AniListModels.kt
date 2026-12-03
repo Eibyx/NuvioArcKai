@@ -20,14 +20,6 @@ object AniListListStatus {
     const val REPEATING = "REPEATING"
 }
 
-object AniListMediaStatus {
-    const val FINISHED = "FINISHED"
-    const val RELEASING = "RELEASING"
-    const val NOT_YET_RELEASED = "NOT_YET_RELEASED"
-    const val CANCELLED = "CANCELLED"
-    const val HIATUS = "HIATUS"
-}
-
 @Serializable
 data class AniListTitle(
     val userPreferred: String? = null,
@@ -134,20 +126,6 @@ data class AniListSyncSnapshot(
     val checkedAtEpochMs: Long? = null,
 )
 
-data class AniListSyncState(
-    val scope: AniListAuthScope? = null,
-    val snapshot: AniListSyncSnapshot? = null,
-    val isLoading: Boolean = false,
-    val error: AniListSyncError? = null,
-    val retryAtEpochMs: Long? = null,
-    val attemptedAtEpochMs: Long? = null,
-) {
-    val hasLoaded: Boolean
-        get() = snapshot?.checkedAtEpochMs != null
-}
-
-enum class AniListSyncError { UNAVAILABLE, RATE_LIMIT, AUTHORIZATION_REVOKED }
-
 data class AniListAuthScope(val profileId: Int, val generation: Long)
 
 enum class AniListAuthError {
@@ -187,12 +165,6 @@ open class AniListApiException(
 
 class AniListNotFoundException(message: String? = null) : AniListApiException(404, message = message)
 
-internal fun Throwable.toAniListSyncError(): AniListSyncError = when {
-    this is AniListAuthException -> AniListSyncError.AUTHORIZATION_REVOKED
-    this is AniListApiException && status == 429 -> AniListSyncError.RATE_LIMIT
-    else -> AniListSyncError.UNAVAILABLE
-}
-
 internal val AniListMedia.isMovie: Boolean
     get() = format.equals("MOVIE", ignoreCase = true)
 
@@ -210,15 +182,6 @@ internal fun AniListMedia.posterUrl(): String? =
         ?: coverImage?.large?.takeIf(String::isNotBlank)
         ?: coverImage?.medium?.takeIf(String::isNotBlank)
 
-internal fun AniListMedia.currentEpisodeCount(): Int {
-    var ceil = -1
-    episodes?.let { ceil = it }
-    nextAiringEpisode?.episode?.let { next ->
-        if (next > 0) ceil = next - 1
-    }
-    return ceil
-}
-
 internal fun AniListMedia.totalEpisodeCount(): Int = episodes ?: -1
 
 internal fun AniListMedia.releaseYear(): Int? = seasonYear ?: startDate?.year
@@ -227,6 +190,3 @@ internal fun AniListEntry.effectiveProgress(): Int {
     val total = media?.totalEpisodeCount() ?: -1
     return if (status == AniListListStatus.COMPLETED && progress <= 0 && total > 0) total else progress
 }
-
-internal fun AniListEntry.isCountedAsWatched(): Boolean =
-    status != AniListListStatus.PLANNING && effectiveProgress() > 0

@@ -33,7 +33,8 @@ data class V2AppearancePreferences(
     val glassPreset: GlassPreset = GlassPreset.BALANCED,
     val glassTransparencyPercent: Int = glassPreset.transparencyPercent,
     val glassBlurStrengthPercent: Int = glassPreset.blurStrengthPercent,
-    /** Kai: Nuvio KE's look (episode cards and the focused episode on the detail page). */
+    val profilePickerPosters: Boolean = true,
+    /** Kai: Nuvio KE look (episode cards and the focused episode on the detail page). */
     val keStyle: Boolean = false
 ) {
     fun withGlassPreset(preset: GlassPreset) = copy(

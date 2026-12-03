@@ -63,7 +63,8 @@ fun V2Atmosphere(
     }
     val request = remember(context, artwork, settledArtwork, showArtwork) {
         artwork.url?.takeIf { showArtwork && settledArtwork == artwork }?.let {
-            ImageRequest.Builder(context).data(it).size(960, 540)
+            val (w, h) = pageArtworkDecodeSize(context.resources.displayMetrics.widthPixels, context.resources.displayMetrics.heightPixels)
+            ImageRequest.Builder(context).data(it).size(w, h)
                 .memoryCachePolicy(CachePolicy.ENABLED).diskCachePolicy(CachePolicy.ENABLED)
                 .build()
         }
@@ -106,3 +107,7 @@ fun V2Atmosphere(
 /** Paints a still page background once and reuses it while the page above it moves. Keep it inside
  * [v2GlassSource] so frosted panels sample the same kept layer. */
 fun Modifier.v2StaticBackdrop(): Modifier = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+
+/** Page artwork is drawn full-bleed, so it decodes at real window pixels like the Home hero, not half size. */
+internal fun pageArtworkDecodeSize(screenWidthPx: Int, screenHeightPx: Int): Pair<Int, Int> =
+    if (screenWidthPx <= 0 || screenHeightPx <= 0) 1920 to 1080 else screenWidthPx to screenHeightPx

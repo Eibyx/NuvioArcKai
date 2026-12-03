@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.player
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -20,6 +21,7 @@ import com.nuvio.tv.core.player.HdrColorSignalingExtractor
 import com.nuvio.tv.core.player.RenderTimeSubtitles
 import com.nuvio.tv.core.player.dvmkv.MatroskaExtractor as DvMatroskaExtractor
 import com.nuvio.tv.core.player.BufferSizing
+import com.nuvio.tv.core.report.PlaybackRecorder
 import com.nuvio.tv.libass.media.AssHandlerConfig
 import com.nuvio.tv.libass.media.AssHandler
 import com.nuvio.tv.ui.screens.player.autosync.AutoSyncLibassSubtitles
@@ -55,6 +57,7 @@ internal fun ExoPlayer.Builder.buildWithAssSupportCompat(
     libraryFonts: LibraryFontRegistry = LibraryFontRegistry()
 ): ExoPlayer {
     val assHandler = AssHandler(assCacheConfig(smallBox = BufferSizing.isSmallBox(totalRamBytes(context))))
+    assHandler.videoFrameCallback = recorderFrameCallback
     val assSubtitleParserFactory = CompatAssSubtitleParserFactory(assHandler, libraryFonts)
     // AutoSync and the tap wrap after the Matroska swap, which matches extractors by class.
     val swappedExtractorsFactory = extractorsFactory.withAssMkvSupportCompat(
@@ -109,6 +112,22 @@ internal fun ExoPlayer.getAssHandlerCompat(): AssHandler? = assBindingsByPlayer[
 
 /** The fonts of the user's subtitle folders for this player (null without libass). */
 internal fun ExoPlayer.libraryFontRegistryCompat(): LibraryFontRegistry? = assBindingsByPlayer[this]?.libraryFonts
+/** The styled subtitle size, [percent] of the file's own; kept for a renderer the handler creates later. */
+internal fun AssHandler.applyAssSizeCompat(percent: Int) {
+    val scale = assFontScale(percent)
+    renderCallback = { render -> render?.setFontScale(scale) }
+    render?.setFontScale(scale)
+}
+
+internal fun assFontScale(percent: Int): Float = percent.coerceIn(50, 200) / 100f
+
+/**
+ * The libass handler owns the player's one frame listener, so the playback recorder counts frames through the
+ * handler's callback. A call with no release time is the position fallback, not a frame.
+ */
+internal val recorderFrameCallback: (Long, Long) -> Unit = { _, releaseTimeNs ->
+    if (releaseTimeNs != C.TIME_UNSET) PlaybackRecorder.onFrame(releaseTimeNs)
+}
 
 /**
  * The frame callback for [AssHandler.videoFrameCallback]: [render] gets the subtitle time with the
@@ -117,8 +136,12 @@ internal fun ExoPlayer.libraryFontRegistryCompat(): LibraryFontRegistry? = assBi
 internal fun ExoPlayer.assVideoFrameCallbackCompat(
     render: (presentationTimeUs: Long, releaseTimeNs: Long) -> Unit
 ): (Long, Long) -> Unit {
-    val shift = assBindingsByPlayer[this]?.subtitleTimeShiftUs ?: return render
-    return shiftedAssVideoFrameCallback(shift, render)
+    val counted: (Long, Long) -> Unit = { presentationTimeUs, releaseTimeNs ->
+        recorderFrameCallback(presentationTimeUs, releaseTimeNs)
+        render(presentationTimeUs, releaseTimeNs)
+    }
+    val shift = assBindingsByPlayer[this]?.subtitleTimeShiftUs ?: return counted
+    return shiftedAssVideoFrameCallback(shift, counted)
 }
 
 internal fun shiftedAssVideoFrameCallback(

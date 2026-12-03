@@ -150,6 +150,9 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         com.nuvio.tv.data.repository.ArcBuildLog.start(this)
         com.nuvio.tv.data.repository.ArcMainWatchdog.start(this)
         com.nuvio.tv.data.repository.ArcHeartbeat.start(this) { screensaverController.playbackActive.value }
+        if (com.nuvio.tv.core.usenet.BuiltInUsenet.available) {
+            registerActivityLifecycleCallbacks(com.nuvio.tv.core.usenet.UsenetAppLifecycle())
+        }
         PluginRuntimeHooks.onApplicationCreate(this)
         androidTvChannelSyncService.start()
         // Hydrate the AFR fps cache from disk (background load) so cold
@@ -263,6 +266,11 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                         if (::plexArtworkSigner.isInitialized) plexArtworkSigner else null
                     })
                 )
+                .addNetworkInterceptor(
+                    com.nuvio.tv.data.mediaserver.plex.PlexArtworkInterceptor.Token {
+                        if (::plexArtworkSigner.isInitialized) plexArtworkSigner else null
+                    }
+                )
                 .addInterceptor { chain ->
                     try {
                         chain.proceed(chain.request())
@@ -359,7 +367,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                     .build().maxSize
                 com.nuvio.tv.core.image.ArtworkMemoryCache(
                     com.nuvio.tv.core.image.pictureMemoryCacheBytes(heapBudget, memoryInfo.totalMem)
-                )
+                ).also { com.nuvio.tv.data.repository.MemoryHolders.trackImages(it) }
             }
             .diskCache {
                 val freeStorage = runCatching { cacheDir.usableSpace }.getOrDefault(0L)

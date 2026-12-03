@@ -41,6 +41,7 @@ object V2AppearancePreferenceStore {
     private val player = stringPreferencesKey("player_chrome_style")
     private val intro = booleanPreferencesKey("intro_animation_enabled")
     private val introSound = booleanPreferencesKey("intro_sound_enabled")
+    private val pickerPosters = booleanPreferencesKey("profile_picker_posters")
 
     private val glassPreset = stringPreferencesKey("glass_preset")
     private val transparency = intPreferencesKey("glass_transparency_percent")
@@ -66,7 +67,8 @@ object V2AppearancePreferenceStore {
             glassPreset = preset,
             glassTransparencyPercent = (p[transparency] ?: preset.transparencyPercent).coerceIn(0, 100),
             glassBlurStrengthPercent = (p[blurStrength] ?: preset.blurStrengthPercent).coerceIn(0, 100),
-            keStyle = p[keStyle] ?: false
+            keStyle = p[keStyle] ?: false,
+            profilePickerPosters = p[pickerPosters] ?: true
         )
         val outdatedKe = decoded.keStyle && (p[keStyleRevision] ?: 1) < KE_STYLE_REVISION
         return if (outdatedKe) decoded.withKeStyle() else decoded
@@ -98,6 +100,7 @@ object V2AppearancePreferenceStore {
         p[blurStrength] = next.glassBlurStrengthPercent.coerceIn(0, 100)
         p[keStyle] = next.keStyle
         p[keStyleRevision] = KE_STYLE_REVISION
+        p[pickerPosters] = next.profilePickerPosters
     }
 }
 
