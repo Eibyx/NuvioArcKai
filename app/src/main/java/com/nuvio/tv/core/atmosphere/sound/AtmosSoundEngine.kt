@@ -417,11 +417,12 @@ class AtmosSoundEngine internal constructor(
                         failures++
                     }
                     Wrote.STALLED -> {
-                        output.close()
-                        mixer.clear()
+                        // Logged before the close, so whoever sees the output closed also sees why.
+                        log("the output took no data for ${patience.stallMs} ms, track given up, resting ${patience.stallRestMs} ms")
                         barredUntil = now() + patience.stallRestMs
                         barredWhy = "resting after an output that took no data"
-                        log("the output took no data for ${patience.stallMs} ms, track given up, resting ${patience.stallRestMs} ms")
+                        output.close()
+                        mixer.clear()
                     }
                 }
             }
