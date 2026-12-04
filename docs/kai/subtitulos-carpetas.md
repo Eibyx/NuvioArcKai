@@ -172,3 +172,9 @@ La ejecución 44564446590 (commit `a1dc2313`) se canceló a propósito para incl
 APK verificado: SHA-256 `eac948cb3d727a10300239d1675b8727b326bdfa00d626f51901e7147b4d96b1` (coincide con `SHA256SUMS.txt`),
 mismo certificado `b5f906aecd445cf51d6abfcc1276b40eb2a2c29739efeacc1d73fc88bd940feb`, versionCode 10 / `1.2.2`,
 solo `armeabi-v7a`, `libasskt.so` y `libmpv.so` presentes. NO VERIFICADO en el televisor.
+
+## Release 1.2.3 (versionCode 11)
+- https://github.com/Eibyx/NuvioArcKai/releases/tag/1.2.3 — run 47371777383, rama kai/arc-1.2.0-arc4.
+- Base Arc 1.2.0-arc.4. APK solo armeabi-v7a, firma b5f906ae…0feb (misma que kai.1), libasskt y libmpv presentes.
+- SHA-256 APK: 895de4eb8d504d6b86ca2a8bd60b5d5305207cd9e689b58328cb7cc81bb0113c.
+- libxml2.so retirada de la línea base nativa con aprobación del usuario (mpv-android-lib 0.2.2 no la trae ni la necesita).
