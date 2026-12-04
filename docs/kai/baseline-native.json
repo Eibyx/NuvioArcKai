@@ -116,11 +116,9 @@
       "name": "libswscale.so",
       "size": 777612,
       "sha256": "c5830462c8f81cf2ea49d1347dfe5977cf7f425b427ea0e8e46aa1f7d75e0deb"
-    },
-    {
-      "name": "libxml2.so",
-      "size": 1265516,
-      "sha256": "4e913cf8a3e4cd547584d01d0ba768fe900c2772772268b524abe9887a3120dd"
     }
+  ],
+  "notes": [
+    "1.2.3: libxml2.so removed with the user's approval. Arc 1.2.0-arc.4 moved mpv-android-lib 0.1.12 -> 0.2.2; 0.2.2 ships no libxml2 and none of its libraries (libmpv, libav*) list it as NEEDED."
   ]
 }
