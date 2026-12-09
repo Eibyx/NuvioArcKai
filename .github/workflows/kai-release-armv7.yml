@@ -143,6 +143,8 @@ jobs:
       - name: Create the release
         run: |
           tag='${{ inputs.version_name }}'
+          # Inside NuvioArcKai the tag must not parse as a version, so Arc Kai's updater never offers it.
+          [[ "${GITHUB_REPOSITORY}" == */NuvioLiteKai ]] || tag="lite-${tag}"
           cat > notes.md <<NOTES
           NuvioLiteKai ${tag} — NuvioTV Lite (ligera, para TVs con poca RAM) con las funciones de Kai. Solo armeabi-v7a (Android 7+). Se instala aparte de Nuvio Arc Kai.
 
@@ -157,8 +159,7 @@ jobs:
 
           Basado en NuvioTV-Lite (hackerslash, GPL-3.0). Google Drive es una marca de Google LLC; TeraBox, de Flextech Inc.; AniList, de AniList.
           NOTES
-          flags=(--latest=false)
-          if [[ '${{ inputs.prerelease }}' == 'true' ]]; then flags+=(--prerelease); fi
-          if [[ "${GITHUB_REPOSITORY}" == */NuvioLiteKai ]]; then flags=(--latest); [[ '${{ inputs.prerelease }}' == 'true' ]] && flags=(--prerelease); fi
+          if [[ "${GITHUB_REPOSITORY}" == */NuvioLiteKai ]]; then flags=(--latest); else flags=(--latest=false); fi
+          if [[ '${{ inputs.prerelease }}' == 'true' ]]; then flags=(--prerelease --latest=false); fi
           gh release create "${tag}" --target "${GITHUB_SHA}" --title "NuvioLiteKai ${tag}" --notes-file notes.md "${flags[@]}" \
             NuvioLiteKai-armeabi-v7a.apk SHA256SUMS.txt
