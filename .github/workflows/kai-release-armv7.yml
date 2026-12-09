@@ -90,8 +90,9 @@ jobs:
             --tests 'com.nuvio.tv.core.subtitlelibrary.*' --tests 'com.nuvio.tv.core.logging.*' \
             --tests 'com.nuvio.tv.data.repository.KaiAniListCompletionHookTest' \
             --tests 'com.nuvio.tv.ui.screens.player.LibraryFontRegistryTest' \
-            --tests 'com.nuvio.tv.ui.screens.player.MpvLowEndTuningTest' \
-            :app:assembleLiteRelease -PkaiVersionName='${{ inputs.version_name }}' -PkaiVersionCode='${{ inputs.version_code }}' --stacktrace
+            --tests 'com.nuvio.tv.ui.screens.player.MpvLowEndTuningTest' --stacktrace
+          # Separate run: compiling the debug and release variants at once ran the runner out of memory.
+          ./gradlew :app:assembleLiteRelease -PkaiVersionName='${{ inputs.version_name }}' -PkaiVersionCode='${{ inputs.version_code }}' --stacktrace
       - name: Verify the APK
         id: verify
         run: |
