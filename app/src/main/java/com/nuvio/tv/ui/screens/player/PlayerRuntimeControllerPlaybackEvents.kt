@@ -389,6 +389,7 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                                 (pos > 0L || (playingNow && !cacheBuffering && playerDuration > 0L))
                             if (firstFrameReady) {
                                 hasRenderedFirstFrame = true
+                                noteKaiFirstPicture()
                                 if (mpvFallbackUserAgentRetried) {
                                     PlayerPlaybackNetworking.rememberFallbackUserAgentHost(currentStreamUrl)
                                 }

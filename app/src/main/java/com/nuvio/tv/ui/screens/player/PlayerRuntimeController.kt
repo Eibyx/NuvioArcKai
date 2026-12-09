@@ -124,6 +124,8 @@ class PlayerRuntimeController(
     internal var kaiAutoEngineReasonRes: Int? = null
     internal var kaiEngineReason: String? = null
     internal var kaiEngineSwitchPending: String? = null
+    /** elapsedRealtime when the current stream started opening; 0 once its first picture is shown. */
+    internal var kaiStartupStartedAtMs: Long = 0L
     /** Fonts of folder subtitles; shared by every ExoPlayer this controller builds. */
     internal val libraryFontRegistry = LibraryFontRegistry()
 

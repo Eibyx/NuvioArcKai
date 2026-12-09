@@ -82,9 +82,12 @@ internal class SubtitleLibraryPlayerState {
 }
 
 internal const val LIBRARY_SUBTITLE_ID_PREFIX = "kai-lib-"
-private const val LIBRARY_STARTUP_WAIT_MS = 2_000L
-/** A search started on the streams screen is usually done; when it is not, the player waits this long for it. */
-private const val LIBRARY_STARTUP_PREFETCH_WAIT_MS = 8_000L
+/**
+ * The most the video start waits for the folder search. Kept short: on a 1 GB TV the search (USB
+ * listing, fonts, AniList aliases) can take seconds, and the video must not wait for it. A subtitle
+ * found later still attaches before the first picture, or at the next pause.
+ */
+private const val LIBRARY_STARTUP_WAIT_MS = 300L
 private const val LIBRARY_TAG = "KaiSubtitleLibrary"
 
 internal fun Subtitle.isLibrarySubtitle(): Boolean = id.startsWith(LIBRARY_SUBTITLE_ID_PREFIX)
@@ -173,16 +176,15 @@ private suspend fun PlayerRuntimeController.buildLibraryQuery(): LibraryQuery {
 }
 
 /**
- * For the first media item: waits for the search (two seconds, or eight when it was started on the
- * streams screen and is still running) and returns the subtitle to attach from the start, so
- * choosing it never reloads the media while it plays.
+ * For the first media item: waits briefly for the search (it usually finished on the streams
+ * screen) and returns the subtitle to attach from the start, so choosing it never reloads the media
+ * while it plays.
  */
 internal suspend fun PlayerRuntimeController.awaitStartupLibrarySubtitles(): List<Subtitle> {
-    val key = librarySearchKey()
     val deferred = startSubtitleLibrarySearchIfNeeded() ?: return emptyList()
-    val waitMs = if (key != null && subtitleLibrary?.hasPrefetch(key) == true) LIBRARY_STARTUP_PREFETCH_WAIT_MS else LIBRARY_STARTUP_WAIT_MS
+    val waitMs = LIBRARY_STARTUP_WAIT_MS
     val result = withTimeoutOrNull(waitMs) { runCatching { deferred.await() }.getOrNull() } ?: run {
-        KaiPlaybackDiagnostics.record("folders", "not ready after ${waitMs / 1000}s; playing without waiting")
+        KaiPlaybackDiagnostics.record("folders", "still searching after ${waitMs} ms; the video starts without waiting")
         return emptyList()
     }
     if (subtitleLibraryState.subtitles.isEmpty()) publishLibraryResult(result, autoSelect = false)
@@ -463,4 +465,12 @@ internal fun PlayerRuntimeController.startKaiSubtitleSelectionWatch() {
             }
         }
     }
+}
+
+/** Kai diagnostics: how long the video took from opening the stream to its first picture. */
+internal fun PlayerRuntimeController.noteKaiFirstPicture() {
+    val started = kaiStartupStartedAtMs.takeIf { it > 0L } ?: return
+    kaiStartupStartedAtMs = 0L
+    val elapsed = android.os.SystemClock.elapsedRealtime() - started
+    KaiPlaybackDiagnostics.record("startup", "first picture after %.1f s".format(java.util.Locale.ROOT, elapsed / 1000.0))
 }

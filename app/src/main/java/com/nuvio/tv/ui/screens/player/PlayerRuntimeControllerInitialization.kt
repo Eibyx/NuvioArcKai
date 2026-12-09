@@ -198,6 +198,7 @@ internal fun PlayerRuntimeController.initializePlayer(
         return
     }
     mpvMediaLoadPrepared = false
+    kaiStartupStartedAtMs = android.os.SystemClock.elapsedRealtime()
     styledSubtitles.clear()
     val afrPreflightToken = afrPreflightGate.token()
 
@@ -1403,7 +1404,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                                 readyTransition.nextState.shouldEnforceAutoplayOnFirstReady
                             val firstFrameAlreadyRendered = hasRenderedFirstFrame
                             if (readyTransition.nextState.hasRenderedFirstFrame && isTunneledPlayback) {
-                                if (!hasRenderedFirstFrame) recordPlayedRelease()
+                                if (!hasRenderedFirstFrame) { recordPlayedRelease(); noteKaiFirstPicture() }
                                 tunneledFirstFrameAssumed = !hasRenderedFirstFrame
                                 hasRenderedFirstFrame = true
                             }
@@ -1561,6 +1562,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         val isFirstFrame = !hasRenderedFirstFrame  // capture BEFORE flipping
                         hasRenderedFirstFrame = true
                         if (isFirstFrame) recordPlayedRelease()
+                        if (isFirstFrame) noteKaiFirstPicture()
                         tunneledFirstFrameAssumed = false
                         mediaSourceFactory.unlockStartupPrefetch()
                         if (isFirstFrame && _uiState.value.postPlayDismissedForCurrentEpisode) {
@@ -2204,7 +2206,7 @@ internal fun resolveDeviceAudioLanguages(): List<String> {
 internal suspend fun PlayerRuntimeController.prepareStartupSubtitles(): StartupSubtitlePreparation {
     return StartupSubtitlePreparation(
         fetchedSubtitles = emptyList(),
-        // A folder subtitle found within two seconds joins the first media item (no reload later).
+        // A folder subtitle already found joins the first media item (no reload later); the video never waits long for it.
         attachedSubtitles = awaitStartupLibrarySubtitles(),
         fetchCompleted = false
     )
