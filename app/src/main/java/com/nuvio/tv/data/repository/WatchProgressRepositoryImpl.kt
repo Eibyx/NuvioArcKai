@@ -146,6 +146,8 @@ class WatchProgressRepositoryImpl @Inject constructor(
     private val mutationStore: WatchStateMutationStore,
     private val serverWatched: ServerWatched,
     private val addonEventDispatcher: AddonEventDispatcher,
+    /** NuvioArcKai: AniList gets every real completion, from the player or marked by hand, through its own queue. */
+    private val aniList: com.nuvio.tv.data.anilist.AniListRepository? = null,
 ) : WatchProgressRepository {
     companion object {
         private const val TAG = "WatchProgressRepo"
@@ -1178,6 +1180,9 @@ class WatchProgressRepositoryImpl @Inject constructor(
         }
         triggerRemoteSync(profileId = profileId)
         triggerWatchedItemsSync(listOf(watchedItem), profileId = profileId)
+        // AniList receives the real completed event even when other history broadcasts are disabled (the player
+        // passes false). Its queue is persisted before any network call and never writes to other services.
+        notifyAniList(profileId, completed)
     }
 
     override suspend fun markAsCompletedBatch(progressList: List<WatchProgress>) {
@@ -1239,6 +1244,20 @@ class WatchProgressRepositoryImpl @Inject constructor(
         syncServerWatched(completedList.map { it.toServerWatchMark() }, played = true, profileId = profileId)
         triggerRemoteSync(profileId = profileId)
         triggerWatchedItemsSync(watchedItems, profileId = profileId)
+        completedList.forEach { completed ->
+            notifyAniList(profileId, completed)
+        }
+    }
+
+    /** NuvioArcKai: queue the completion for AniList; cancellation propagates, any other failure is only logged. */
+    private suspend fun notifyAniList(profileId: Int, completed: WatchProgress) {
+        try {
+            aniList?.episodeWatched(profileId, completed)
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w(TAG, "Unable to persist AniList completion", error)
+        }
     }
 
     private fun syncServerWatched(marks: List<ServerWatchMark>, played: Boolean, profileId: Int) {

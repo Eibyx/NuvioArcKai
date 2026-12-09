@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.settings
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -92,6 +94,18 @@ internal fun PlaybackSubtitlesSection(
         onToggle = { onUpdate { setSubtitleStripSdh(!style.stripSdh) } },
         enabled = enabled
     )
+
+    // Kai: the user's own subtitle folders (TeraBox, Google Drive, internal storage / USB).
+    var showSubtitleFolders by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    SettingsActionRow(
+        title = stringResource(R.string.subtitle_library_settings_title),
+        subtitle = stringResource(R.string.subtitle_library_settings_desc),
+        enabled = enabled,
+        onClick = { showSubtitleFolders = true }
+    )
+    if (showSubtitleFolders && enabled) {
+        SubtitleFoldersDialog(onDismiss = { showSubtitleFolders = false })
+    }
 
     SettingsSectionLabel(text = stringResource(R.string.sub_style_label))
     SettingsActionRow(

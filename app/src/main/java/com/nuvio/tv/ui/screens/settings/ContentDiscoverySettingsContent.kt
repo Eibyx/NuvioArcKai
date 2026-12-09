@@ -75,7 +75,12 @@ internal fun ContentDiscoverySettingsContent(
             initialFocusRequester = serversRequester,
             onOpenServer = { serverPage = it }
         )
-        else -> MediaServerSettingsContent(
+        // NuvioLiteKai: a Google Drive or TeraBox account opens like a media server and comes back to the list.
+        else -> if (page.startsWith(CLOUD_ACCOUNT_PAGE_PREFIX)) CloudAccountSettingsContent(
+            accountId = page.removePrefix(CLOUD_ACCOUNT_PAGE_PREFIX),
+            initialFocusRequester = serverRequester,
+            onBack = { serverPage = SERVERS_PAGE }
+        ) else MediaServerSettingsContent(
             connectionId = page,
             initialFocusRequester = serverRequester,
             onOpenServer = { serverPage = it },

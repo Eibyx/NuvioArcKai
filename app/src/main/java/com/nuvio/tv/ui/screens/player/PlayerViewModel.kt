@@ -105,7 +105,9 @@ class PlayerViewModel @Inject constructor(
     private val usenetSourceSettings: com.nuvio.tv.core.usenet.UsenetSourceSettings,
     partyRepository: com.nuvio.tv.core.party.PartyRepository,
     profileManager: com.nuvio.tv.core.profile.ProfileManager,
-    savedStateHandle: SavedStateHandle
+    savedStateHandle: SavedStateHandle,
+    private val subtitleLibrary: com.nuvio.tv.core.subtitlelibrary.SubtitleLibraryService,
+    private val cloudStreams: com.nuvio.tv.core.cloudstorage.CloudStreams
 ) : ViewModel() {
 
     init {
@@ -158,8 +160,15 @@ class PlayerViewModel @Inject constructor(
         profileId = savedStateHandle.get<String>("profileId")?.toIntOrNull()
             ?: profileManager.activeProfileId.value,
         savedStateHandle = savedStateHandle,
-        scope = viewModelScope
+        scope = viewModelScope,
+        subtitleLibrary = subtitleLibrary,
+        cloudStreams = cloudStreams
     )
+
+    init {
+        // Kai: subtitle selection changes and their cause, for the stream info diagnostics.
+        controller.startKaiSubtitleSelectionWatch()
+    }
 
     init {
         controller.bindParty()

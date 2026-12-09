@@ -1,0 +1,164 @@
+name: NuvioLiteKai ARMv7 release
+
+# One armeabi-v7a APK of the lite flavor, signed with the Kai keystore, verified, then published.
+# Same secret names as NuvioArcKai (KAI_* first, NUVIO_* as a fallback).
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: Release tag and versionName base, e.g. 1.0.0 (the APK shows 1.0.0-litekai)
+        required: true
+        type: string
+      version_code:
+        description: versionCode, higher than every earlier NuvioLiteKai release
+        required: true
+        type: string
+      publish:
+        description: Publish the verified APK as a GitHub release
+        required: true
+        type: boolean
+        default: false
+      prerelease:
+        description: Mark the GitHub release as a pre-release
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: litekai-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Kai tests, build and verify the armeabi-v7a APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      LOCAL_PROPERTIES_BASE64: ${{ secrets.LOCAL_PROPERTIES_BASE64 }}
+      KEYSTORE_BASE64: ${{ secrets.KAI_RELEASE_KEYSTORE_BASE64 || secrets.NUVIO_RELEASE_KEYSTORE_BASE64 }}
+      KEY_ALIAS: ${{ secrets.KAI_RELEASE_KEY_ALIAS || secrets.NUVIO_RELEASE_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KAI_RELEASE_KEY_PASSWORD || secrets.NUVIO_RELEASE_KEY_PASSWORD }}
+      STORE_PASSWORD: ${{ secrets.KAI_RELEASE_STORE_PASSWORD || secrets.NUVIO_RELEASE_STORE_PASSWORD }}
+      ANILIST_CLIENT_ID_VALUE: ${{ secrets.ANILIST_CLIENT_ID || vars.ANILIST_CLIENT_ID }}
+    outputs:
+      apk_sha256: ${{ steps.verify.outputs.apk_sha256 }}
+      cert_sha256: ${{ steps.verify.outputs.cert_sha256 }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Restore signing and public service configuration
+        run: |
+          missing=()
+          for name in KEYSTORE_BASE64 KEY_ALIAS KEY_PASSWORD STORE_PASSWORD; do
+            [[ -n "${!name}" ]] || missing+=("${name}")
+          done
+          if (( ${#missing[@]} )); then echo "Missing secrets: ${missing[*]}" >&2; exit 1; fi
+          keystore="${RUNNER_TEMP}/kai-release.jks"
+          printf '%s' "${KEYSTORE_BASE64}" | base64 --decode > "${keystore}"
+          if [[ -n "${LOCAL_PROPERTIES_BASE64}" ]]; then
+            printf '%s' "${LOCAL_PROPERTIES_BASE64}" | base64 --decode > local.properties
+          else
+            echo "::warning::LOCAL_PROPERTIES_BASE64 is not set: building with an empty local.properties."
+            : > local.properties
+          fi
+          sed -i -E '/^[[:space:]]*(sdk\.dir|NUVIO_RELEASE_[A-Z_]+)[[:space:]]*=/d' local.properties
+          if [[ -n "${ANILIST_CLIENT_ID_VALUE}" ]]; then
+            sed -i -E '/^[[:space:]]*ANILIST_CLIENT_ID[[:space:]]*=/d' local.properties
+            printf '\nANILIST_CLIENT_ID=%s\n' "${ANILIST_CLIENT_ID_VALUE}" >> local.properties
+          fi
+          if ! grep -Eq '^[[:space:]]*ANILIST_CLIENT_ID[[:space:]]*=[[:space:]]*[0-9]+[[:space:]]*$' local.properties; then
+            echo "::warning::ANILIST_CLIENT_ID is missing or not numeric: the AniList QR sign-in will be hidden."
+          fi
+          {
+            echo "NUVIO_RELEASE_STORE_FILE=${keystore}"
+            echo "NUVIO_RELEASE_KEY_ALIAS=${KEY_ALIAS}"
+            echo "NUVIO_RELEASE_KEY_PASSWORD=${KEY_PASSWORD}"
+            echo "NUVIO_RELEASE_STORE_PASSWORD=${STORE_PASSWORD}"
+          } >> "${GITHUB_ENV}"
+      - name: Kai unit tests (AniList, cloud, subtitle folders, logs) and release build
+        run: |
+          ./gradlew :app:testLiteDebugUnitTest \
+            --tests 'com.nuvio.tv.data.anilist.*' --tests 'com.nuvio.tv.core.cloudstorage.*' \
+            --tests 'com.nuvio.tv.core.subtitlelibrary.*' --tests 'com.nuvio.tv.core.logging.*' \
+            --tests 'com.nuvio.tv.data.repository.KaiAniListCompletionHookTest' \
+            --tests 'com.nuvio.tv.ui.screens.player.LibraryFontRegistryTest' \
+            --tests 'com.nuvio.tv.ui.screens.player.MpvLowEndTuningTest' \
+            :app:assembleLiteRelease -PkaiVersionName='${{ inputs.version_name }}' -PkaiVersionCode='${{ inputs.version_code }}' --stacktrace
+      - name: Verify the APK
+        id: verify
+        run: |
+          set -euo pipefail
+          out=app/build/outputs/apk/lite/release
+          mapfile -t apks < <(find "${out}" -maxdepth 1 -name '*.apk' | sort)
+          [[ "${#apks[@]}" == 1 && "${apks[0]}" == "${out}/app-lite-armeabi-v7a-release.apk" ]] || { echo "Expected only the armeabi-v7a APK, found: ${apks[*]}" >&2; exit 1; }
+          apk="${apks[0]}"
+          bt="$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -1)"
+          "${bt}/zipalign" -c -P 4 -v 4 "${apk}" > /dev/null
+          "${bt}/apksigner" verify --verbose --print-certs "${apk}" | tee apksigner.txt
+          grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' apksigner.txt
+          cert="$(grep -m1 -E '^(Signer #1|V2 Signer:) certificate SHA-256 digest: ' apksigner.txt | awk '{print $NF}' || true)"
+          [[ "${cert}" =~ ^[0-9a-f]{64}$ ]] || { echo "No signer certificate SHA-256 in apksigner output" >&2; exit 1; }
+          grep -qi 'CN=Android Debug' apksigner.txt && { echo "Signed with a debug certificate" >&2; exit 1; } || true
+          "${bt}/aapt2" dump badging "${apk}" > badging.txt
+          grep -q "package: name='com.eibyx.nuviolitekai' versionCode='${{ inputs.version_code }}' versionName='${{ inputs.version_name }}-litekai'" badging.txt
+          [[ "$(grep '^native-code:' badging.txt)" == "native-code: 'armeabi-v7a'" ]]
+          for lib in libmpv.so libasskt.so; do
+            unzip -l "${apk}" | grep -q "lib/armeabi-v7a/${lib}" || { echo "Missing ${lib}" >&2; exit 1; }
+          done
+          python3 scripts/kai/scan_apk_secrets.py "${apk}"
+          cp "${apk}" NuvioLiteKai-armeabi-v7a.apk
+          sha256sum NuvioLiteKai-armeabi-v7a.apk > SHA256SUMS.txt
+          echo "apk_sha256=$(sha256sum "${apk}" | awk '{print $1}')" >> "${GITHUB_OUTPUT}"
+          echo "cert_sha256=${cert}" >> "${GITHUB_OUTPUT}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: litekai-armv7-release
+          path: |
+            NuvioLiteKai-armeabi-v7a.apk
+            SHA256SUMS.txt
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: build
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v6
+        with:
+          name: litekai-armv7-release
+      - name: Create the release
+        run: |
+          tag='${{ inputs.version_name }}'
+          cat > notes.md <<NOTES
+          NuvioLiteKai ${tag} — NuvioTV Lite (ligera, para TVs con poca RAM) con las funciones de Kai. Solo armeabi-v7a (Android 7+). Se instala aparte de Nuvio Arc Kai.
+
+          - AniList: cuenta en Ajustes → Seguimiento, biblioteca de AniList y envío de episodios vistos.
+          - TeraBox y Google Drive en Servidores multimedia: ver videos de tu nube y usar sus subtítulos.
+          - Mis carpetas de subtítulos: TeraBox, Google Drive, almacenamiento interno de la TV, USB o carpeta de red, con sus fuentes. Se buscan mientras cargan los streams y se eligen solas; el menú de subtítulos tiene "Buscar en mis carpetas".
+          - Los subtítulos automáticos no recargan el video mientras se reproduce: esperan a la próxima pausa.
+          - Ajustes → Avanzado → Diagnóstico (arriba): registro de la app con las decisiones del reproductor y "Exportar archivo de diagnóstico" (se guarda en Descargas). Enlaces, tokens y cookies siempre ocultos.
+
+          - SHA-256 del APK: ${{ needs.build.outputs.apk_sha256 }}
+          - SHA-256 del certificado de firma: ${{ needs.build.outputs.cert_sha256 }}
+
+          Basado en NuvioTV-Lite (hackerslash, GPL-3.0). Google Drive es una marca de Google LLC; TeraBox, de Flextech Inc.; AniList, de AniList.
+          NOTES
+          flags=(--latest=false)
+          if [[ '${{ inputs.prerelease }}' == 'true' ]]; then flags+=(--prerelease); fi
+          if [[ "${GITHUB_REPOSITORY}" == */NuvioLiteKai ]]; then flags=(--latest); [[ '${{ inputs.prerelease }}' == 'true' ]] && flags=(--prerelease); fi
+          gh release create "${tag}" --target "${GITHUB_SHA}" --title "NuvioLiteKai ${tag}" --notes-file notes.md "${flags[@]}" \
+            NuvioLiteKai-armeabi-v7a.apk SHA256SUMS.txt

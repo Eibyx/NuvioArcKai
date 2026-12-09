@@ -1,6 +1,7 @@
 package com.nuvio.tv.data.mediaserver
 
 import com.nuvio.tv.core.debrid.DebridStreamFormatter
+import com.nuvio.tv.core.cloudstorage.CloudStreams
 import com.nuvio.tv.domain.model.DebridSettings
 import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.domain.model.StreamBehaviorHints
@@ -20,10 +21,12 @@ class ServerStreams @Inject constructor(
     private val repository: ServerRepository,
     private val matcher: ServerMatcher,
     /** Names and describes results with the stream templates when [DebridSettings.formatServerResults] is on. */
-    private val formatter: DebridStreamFormatter? = null
+    private val formatter: DebridStreamFormatter? = null,
+    /** NuvioLiteKai cloud storage accounts; their sources are listed after the media servers'. */
+    private val cloudStreams: CloudStreams? = null
 ) {
     val revision: Int
-        get() = repository.uiState.value.revision
+        get() = repository.uiState.value.revision * 31 + (cloudStreams?.revision ?: 0)
 
     fun isNativeRequest(videoId: String): Boolean = ServerItemRef.isServerId(videoId)
 
@@ -48,16 +51,22 @@ class ServerStreams @Inject constructor(
             val connection = repository.connection(ref.connectionId) ?: return emptyList()
             return listOf(source(connection, preferred = true) { candidates(ref, templates) })
         }
-        val connections = repository.enabledConnections().ifEmpty { return emptyList() }
-        val request = matcher.request(type, videoId, season, episode) ?: return emptyList()
+        // Cloud storage accounts (Google Drive, TeraBox): empty when none is connected; also offered with no server.
+        val cloud = cloudSources(type, videoId, season, episode)
+        val connections = repository.enabledConnections().ifEmpty { return cloud }
+        val request = matcher.request(type, videoId, season, episode) ?: return cloud
         return connections
             .filter { matcher.supports(it, request.kind) }
             .map { connection ->
                 source(connection, preferred = connection.useCatalogMetadata) {
                     matcher.match(connection, request, forceRefresh).flatMap { candidates(it, templates) }
                 }
-            }
+            } + cloud
     }
+
+    /** Cloud sources (Google Drive, TeraBox), listed after the media servers'. */
+    private fun cloudSources(type: String, videoId: String, season: Int?, episode: Int?): List<ServerStreamSource> =
+        cloudStreams?.sources(type, videoId, season, episode).orEmpty()
 
     fun preferredSourceNames(type: String, videoId: String): Set<String> =
         sources(type, videoId, season = null, episode = null)

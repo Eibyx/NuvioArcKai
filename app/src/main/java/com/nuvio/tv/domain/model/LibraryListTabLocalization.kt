@@ -12,6 +12,7 @@ fun LibraryListTab.localizedMembershipTitle(): String {
         TrackingProviderId.TRAKT -> stringResource(R.string.trakt_name)
         TrackingProviderId.SIMKL -> stringResource(R.string.simkl_name)
         TrackingProviderId.MDBLIST -> stringResource(R.string.mdblist_name)
+        TrackingProviderId.ANILIST -> stringResource(R.string.anilist_name)
         null -> null
     }
     return provider?.let { "$it · ${localizedTitle()}" } ?: localizedTitle()
@@ -26,6 +27,12 @@ fun LibraryListTab.localizedTitle(): String {
         key == "simkl:status:hold" -> stringResource(R.string.library_status_on_hold)
         key == "simkl:status:completed" -> stringResource(R.string.library_status_completed)
         key == "simkl:status:dropped" -> stringResource(R.string.library_status_dropped)
+        // NuvioLiteKai AniList tabs
+        key == "anilist:status:current" -> stringResource(R.string.library_status_watching)
+        key == "anilist:status:planning" -> stringResource(R.string.library_status_plan_to_watch)
+        key == "anilist:status:completed" -> stringResource(R.string.library_status_completed)
+        key == "anilist:status:paused" -> stringResource(R.string.library_status_on_hold)
+        key == "anilist:status:dropped" -> stringResource(R.string.library_status_dropped)
         type == LibraryListTab.Type.WATCHLIST -> stringResource(R.string.library_watchlist)
         else -> title
     }

@@ -60,7 +60,9 @@ enum class LibrarySourceMode {
     LOCAL,
     TRAKT,
     SIMKL,
-    MDBLIST
+    MDBLIST,
+    /** NuvioLiteKai */
+    ANILIST
 }
 
 enum class LibraryListPrivacy(val apiValue: String) {

@@ -1708,6 +1708,8 @@ fun PlayerRuntimeController.onEvent(
                 if (canPause) {
                     userPausedManually = true
                     player.pause()
+                    // Kai: a parked automatic subtitle attaches here, while paused, so its reload lands invisibly.
+                    maybeAttachDeferredAddonSubtitle()
                     if (bufferingWithPlayIntent && hasRenderedFirstFrame) {
                         emitPauseScrobbleForCurrentProgress()
                         saveWatchProgress()
@@ -1937,6 +1939,7 @@ fun PlayerRuntimeController.onEvent(
                 )
             }
         }
+        is PlayerEvent.OnSubtitleLibrary -> handleSubtitleLibraryAction(event.action)
         is PlayerEvent.OnSelectAddonSubtitle -> {
             logSwitchTrace(
                 stage = "event-select-subtitle-addon",
@@ -2513,7 +2516,9 @@ internal fun PlayerRuntimeController.buildStreamInfoData(): StreamInfoData {
             com.nuvio.tv.data.local.InternalPlayerEngine.MVP_PLAYER -> context.getString(R.string.playback_engine_mvplayer)
             com.nuvio.tv.data.local.InternalPlayerEngine.AUTO -> null
         },
-        serverPlayback = serverPlaybackSummary()
+        serverPlayback = serverPlaybackSummary(),
+        engineReason = kaiEngineReason,
+        diagnostics = KaiPlaybackDiagnostics.lines(8)
     )
 }
 

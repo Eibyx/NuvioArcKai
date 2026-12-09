@@ -261,7 +261,10 @@ data class PlayerUiState(
     // When true, suppress all torrent stats text (buffer, seeds, peers, speed)
     // from loading overlay, rebuffering indicator, and corner overlay.
     val hideTorrentStats: Boolean = true,
-    val isLive: Boolean = false
+    val isLive: Boolean = false,
+    // The user's subtitle folders (Kai)
+    val subtitleLibraryMenu: SubtitleLibraryMenuState = SubtitleLibraryMenuState(),
+    val subtitleLibraryBrowser: SubtitleLibraryBrowserState? = null
 ) {
     /** Subtitle style to render with, after applying the HDR override for the current video. */
     val effectiveSubtitleStyle: SubtitleStyleSettings
@@ -410,6 +413,7 @@ sealed class PlayerEvent {
     data object OnShowPartyPanel : PlayerEvent()
     data object OnDismissPartyPanel : PlayerEvent()
     data object OnReloadSourceStreams : PlayerEvent()
+    data class OnSubtitleLibrary(val action: SubtitleLibraryAction) : PlayerEvent()
     data class OnSourceAddonFilterSelected(val addonName: String?) : PlayerEvent()
     data class OnSourceStreamSelected(val stream: Stream) : PlayerEvent()
     data object OnDismissTransientOverlay : PlayerEvent()
@@ -497,7 +501,10 @@ data class StreamInfoData(
     val subtitleLanguage: String? = null,
     val subtitleSource: String? = null,
     val playerEngine: String? = null,
-    val serverPlayback: String? = null
+    val serverPlayback: String? = null,
+    // Kai diagnostics: why this engine, and the latest player decisions.
+    val engineReason: String? = null,
+    val diagnostics: List<String> = emptyList()
 )
 
 /** A title of a Blu-ray disc: one of its playlists. */

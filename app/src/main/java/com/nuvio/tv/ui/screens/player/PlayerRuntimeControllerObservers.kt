@@ -120,6 +120,7 @@ internal suspend fun PlayerRuntimeController.fetchAddonSubtitlesNow(
 }
 
 internal fun PlayerRuntimeController.fetchAddonSubtitles() {
+    startSubtitleLibrarySearchIfNeeded()
     if (buildSubtitleFetchRequest() == null) {
         publishStreamSidecarSubtitlesWithoutAddonFetch()
         return
@@ -211,6 +212,7 @@ internal fun PlayerRuntimeController.refreshSubtitlesForCurrentEpisode() {
     subtitleDisabledByPersistedPreference = keepDisabled
     subtitleAddonRestoredByPersistedPreference = false
     pendingRestoredAddonSubtitle = null
+    deferredAutoAddonSubtitle = null
     hasScannedTextTracksOnce = false
     pendingAddonSubtitleLanguage = null
     pendingAddonSubtitleTrackId = null
@@ -238,6 +240,10 @@ internal fun PlayerRuntimeController.withStreamSidecarSubtitles(addonSubtitles: 
 }
 
 internal fun PlayerRuntimeController.filterToVisibleAddonSubtitles(
+    subtitles: List<Subtitle>
+): List<Subtitle> = withLibrarySubtitles(filterToVisibleAddonSubtitlesByLanguage(subtitles.filterNot { it.isLibrarySubtitle() }))
+
+private fun PlayerRuntimeController.filterToVisibleAddonSubtitlesByLanguage(
     subtitles: List<Subtitle>
 ): List<Subtitle> {
     val style = _uiState.value.subtitleStyle
@@ -1113,4 +1119,44 @@ internal fun PlayerRuntimeController.observeDeviceLocalReleaseDecoderOnBackgroun
             .distinctUntilChanged()
             .collect { enabled -> releaseDecoderOnBackground = enabled }
     }
+}
+
+/**
+ * Kai: an addon or folder subtitle attached to ExoPlayer needs a reload at the current position,
+ * which freezes the picture. Automatic picks never do that while the video plays: they wait for
+ * the next pause. MPV adds subtitles in place, so it is always seamless. Explicit user picks are untouched.
+ */
+internal fun addonSubtitleAttachIsSeamless(usingMpv: Boolean, playing: Boolean): Boolean = usingMpv || !playing
+
+internal fun PlayerRuntimeController.autoSelectAddonSubtitleDeferringReload(subtitle: Subtitle) {
+    val usingMpv = currentInternalPlayerEngine == InternalPlayerEngine.MVP_PLAYER
+    val playing = if (usingMpv) mpvView?.isPlayingNow() == true else {
+        val player = _exoPlayer
+        // A rebuffer after the picture started counts as playing, so a reload never freezes it.
+        player?.isPlaying == true || (hasRenderedFirstFrame && _uiState.value.isBuffering && !userPausedManually)
+    }
+    if (addonSubtitleAttachIsSeamless(usingMpv, playing)) {
+        deferredAutoAddonSubtitle = null
+        autoSubtitleSelected = true
+        selectAddonSubtitle(subtitle)
+        return
+    }
+    Log.i(PlayerRuntimeController.TAG, "deferred addon subtitle attach (would reload mid-play): id=${subtitle.id} lang=${subtitle.lang}")
+    KaiPlaybackDiagnostics.record("subtitle", "${subtitle.addonName} (${subtitle.lang}) waits for the next pause: attaching it now would reload the video")
+    deferredAutoAddonSubtitle = subtitle
+}
+
+/** Kai: every automatic subtitle pick goes through here. True when applied now; false when it waits for a pause. */
+internal fun PlayerRuntimeController.autoPickAddonSubtitle(subtitle: Subtitle): Boolean {
+    autoSelectAddonSubtitleDeferringReload(subtitle)
+    return deferredAutoAddonSubtitle?.id != subtitle.id
+}
+
+internal fun PlayerRuntimeController.maybeAttachDeferredAddonSubtitle() {
+    val subtitle = deferredAutoAddonSubtitle ?: return
+    deferredAutoAddonSubtitle = null
+    Log.i(PlayerRuntimeController.TAG, "attaching deferred addon subtitle at pause: id=${subtitle.id} lang=${subtitle.lang}")
+    autoSubtitleSelected = true
+    selectAddonSubtitle(subtitle)
+    maybeRunAutomaticSubtitleSync(subtitle)
 }

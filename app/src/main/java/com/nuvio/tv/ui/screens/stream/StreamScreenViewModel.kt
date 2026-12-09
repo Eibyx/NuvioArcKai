@@ -107,6 +107,7 @@ class StreamScreenViewModel @Inject constructor(
     private val usenetSourceSettings: com.nuvio.tv.core.usenet.UsenetSourceSettings,
     private val serverStreams: ServerStreams,
     private val serverPlayback: ServerPlayback,
+    private val subtitleLibrary: com.nuvio.tv.core.subtitlelibrary.SubtitleLibraryService,
     party: com.nuvio.tv.core.party.PartyRepository,
     profileManager: com.nuvio.tv.core.profile.ProfileManager,
     savedStateHandle: SavedStateHandle
@@ -436,6 +437,17 @@ class StreamScreenViewModel @Inject constructor(
         streamLoadJob = newScope.launch {
             streamLoadCompleted = false
             val playerSettings = playerSettingsDataStore.playerSettings.first()
+            // Kai: look for this episode in the user's subtitle folders while the streams load,
+            // so the subtitle and its fonts are ready when the player opens.
+            subtitleLibrary.prefetch(
+                type = contentType,
+                videoId = videoId,
+                seriesKey = contentId,
+                season = season,
+                episode = episode,
+                titles = listOfNotNull(contentName, title).filter { it.isNotBlank() },
+                preferredLanguage = playerSettings.subtitleStyle.preferredLanguage
+            )
             if (manualSelection) {
                 directAutoPlayModeInitializedForSession = true
                 directAutoPlayFlowEnabledForSession = false

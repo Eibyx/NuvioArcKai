@@ -143,6 +143,7 @@ internal fun PlayerRuntimeController.selectServerSubtitle(index: Int) {
     isUserExplicitSubtitleSelection = true
     persistedTrackPreference = persistedTrackPreference?.copy(subtitle = null)
     pendingRestoredAddonSubtitle = null
+    deferredAutoAddonSubtitle = null
     restartServerStream(R.string.servers_subtitle_switch_failed) { url -> serverPlayback.switchSubtitle(url, index) }
 }
 

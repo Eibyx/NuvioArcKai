@@ -94,6 +94,12 @@ val doviEnableRealLink = parseBooleanProperty(
 val doviStaticLibPath = resolveProperty(devProperties, localProperties, "DOVI_LIBDOVI_STATIC_LIB")
 val doviIncludeDirPath = resolveProperty(devProperties, localProperties, "DOVI_LIBDOVI_INCLUDE_DIR")
 val doviPrebuiltRootPath = resolveProperty(devProperties, localProperties, "DOVI_LIBDOVI_PREBUILT_ROOT")
+// NuvioLiteKai: Nuvio's public Supabase project, the same defaults NuvioArcKai and NuvioMobileKai use.
+// The anon key is the public client key of the official app (role "anon"), not a secret.
+val nuvioPublicSupabaseUrl = "https://api.nuvio.tv"
+val nuvioPublicSupabaseFallbackUrl = "https://api-two.nuvioapp.space"
+val nuvioPublicSupabaseAnonKey =
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzgxNTIxMzQ2LCJleHAiOjE5MzkyMDEzNDZ9.tmQaj682pwzehpqlgCDMnySOqiUvpgRbrE43T4VJpDI"
 val sponsorNames = resolveProperty(devProperties, localProperties, "SPONSOR_NAMES", "ragmehos.")
 val sentryDsn = providers.environmentVariable("SENTRY_DSN").orNull?.trim()?.takeIf { it.isNotBlank() }
     ?: resolveProperty(devProperties, localProperties, "SENTRY_DSN")
@@ -114,7 +120,8 @@ fun truthy(value: String?): Boolean {
 }
 
 val buildingAppBundle = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
-val useDebugReleaseSigning = env("CI_USE_DEBUG_SIGNING").equals("true", ignoreCase = true)
+// NuvioLiteKai ships one armeabi-v7a APK and nothing else.
+val kaiAllowedAbis = setOf("armeabi-v7a")
 val useLocalFfmpegDecoder = truthy(
     providers.gradleProperty("useLocalFfmpegDecoder").orNull
         ?: env("USE_LOCAL_FFMPEG_DECODER")
@@ -122,12 +129,21 @@ val useLocalFfmpegDecoder = truthy(
 )
 val releaseStoreFilePath = env("NUVIO_RELEASE_STORE_FILE")
     ?: localProperties.getProperty("NUVIO_RELEASE_STORE_FILE")
-val releaseKeyAliasValue = env("NUVIO_RELEASE_KEY_ALIAS")
-    ?: localProperties.getProperty("NUVIO_RELEASE_KEY_ALIAS", "nuviotv")
-val releaseKeyPasswordValue = env("NUVIO_RELEASE_KEY_PASSWORD")
-    ?: localProperties.getProperty("NUVIO_RELEASE_KEY_PASSWORD", "815787")
-val releaseStorePasswordValue = env("NUVIO_RELEASE_STORE_PASSWORD")
-    ?: localProperties.getProperty("NUVIO_RELEASE_STORE_PASSWORD", "815787")
+// No defaults: a release without the Kai keystore must fail, never be signed with a guessed or debug key.
+val releaseKeyAliasValue = env("NUVIO_RELEASE_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+    ?: localProperties.getProperty("NUVIO_RELEASE_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+val releaseKeyPasswordValue = env("NUVIO_RELEASE_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+    ?: localProperties.getProperty("NUVIO_RELEASE_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+val releaseStorePasswordValue = env("NUVIO_RELEASE_STORE_PASSWORD")?.takeIf { it.isNotBlank() }
+    ?: localProperties.getProperty("NUVIO_RELEASE_STORE_PASSWORD")?.takeIf { it.isNotBlank() }
+val kaiReleaseSigningProblems = buildList {
+    val storeFile = releaseStoreFilePath?.takeIf { it.isNotBlank() }?.let { rootProject.file(it) }
+    if (storeFile == null) add("NUVIO_RELEASE_STORE_FILE is not set")
+    else if (!storeFile.isFile) add("NUVIO_RELEASE_STORE_FILE does not point to a file")
+    if (releaseKeyAliasValue == null) add("NUVIO_RELEASE_KEY_ALIAS is not set")
+    if (releaseKeyPasswordValue == null) add("NUVIO_RELEASE_KEY_PASSWORD is not set")
+    if (releaseStorePasswordValue == null) add("NUVIO_RELEASE_STORE_PASSWORD is not set")
+}
 
 android {
     namespace = "com.nuvio.tv"
@@ -153,6 +169,9 @@ android {
         buildConfigField("String", "SIMKL_CLIENT_ID", buildConfigString(resolveProperty(devProperties, localProperties, "SIMKL_CLIENT_ID")))
         buildConfigField("String", "SIMKL_APP_NAME", buildConfigString(resolveProperty(devProperties, localProperties, "SIMKL_APP_NAME", "nuvio")))
         buildConfigField("String", "MDBLIST_CLIENT_ID", buildConfigString(resolveProperty(devProperties, localProperties, "MDBLIST_CLIENT_ID")))
+        // AniList (from NuvioArcKai): own public client for QR + PIN sign-in; blank hides the QR option.
+        buildConfigField("String", "ANILIST_CLIENT_ID", buildConfigString(resolveProperty(devProperties, localProperties, "ANILIST_CLIENT_ID")))
+        buildConfigField("String", "ANILIST_REDIRECT_URI", buildConfigString(resolveProperty(devProperties, localProperties, "ANILIST_REDIRECT_URI")))
         buildConfigField("String", "TMDB_API_KEY", "\"${localProperties.getProperty("TMDB_API_KEY", "")}\"")
         buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "https://nuvio.tv/tv-login")}\"")
         buildConfigField("String", "DEVICE_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("DEVICE_LOGIN_WEB_BASE_URL", "https://nuvio.tv/link")}\"")
@@ -180,8 +199,9 @@ android {
         buildConfigField("String", "SENTRY_DSN", buildConfigString(sentryDsn))
 
         // In-app updater (GitHub Releases)
-        buildConfigField("String", "GITHUB_OWNER", "\"hackerslash\"")
-        buildConfigField("String", "GITHUB_REPO", "\"NuvioTV-Lite\"")
+        // NuvioLiteKai updates only from its own releases.
+        buildConfigField("String", "GITHUB_OWNER", "\"Eibyx\"")
+        buildConfigField("String", "GITHUB_REPO", "\"NuvioLiteKai\"")
 
         // Lite edition markers. Defaults for full/playstore; overridden by the lite flavor.
         buildConfigField("boolean", "FEATURE_LITE_EDITION", "false")
@@ -214,15 +234,15 @@ android {
             // Distinct package so Lite installs alongside the standard NuvioTV build
             // instead of replacing it. FileProvider authorities derive from
             // ${applicationId}, so they follow automatically.
-            applicationId = "com.nuvio.tv.lite"
+            applicationId = "com.eibyx.nuviolitekai"
             // Kept well above every previously side-loaded CI build (max 1046) because
             // Android's installer requires a higher versionCode to update, not just a
             // higher versionName. Bump by 1 per release.
-            versionCode = 10028
+            versionCode = providers.gradleProperty("kaiVersionCode").orNull?.toIntOrNull() ?: 1
             // Restarted at 2.0.0 after 1.4.10. Must only ever go up: installed builds offer an
             // update only when the release tag is a higher X.Y.Z than their own versionName.
-            versionName = "2.5.0"
-            versionNameSuffix = "-lite"
+            versionName = providers.gradleProperty("kaiVersionName").orNull ?: "1.0.0"
+            versionNameSuffix = "-litekai"
             buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_TRAILERS_ENABLED", "false")
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "false")
@@ -260,16 +280,18 @@ android {
 
     signingConfigs {
         create("release") {
-            keyAlias = releaseKeyAliasValue
-            keyPassword = releaseKeyPasswordValue
-            storeFile = releaseStoreFilePath?.let(::file) ?: file("../nuviotv.jks")
-            storePassword = releaseStorePasswordValue
+            if (kaiReleaseSigningProblems.isEmpty()) {
+                keyAlias = releaseKeyAliasValue
+                keyPassword = releaseKeyPasswordValue
+                storeFile = rootProject.file(releaseStoreFilePath!!)
+                storePassword = releaseStorePasswordValue
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName("debug")
             isDebuggable = parseBooleanProperty(providers.gradleProperty("debuggable").orNull)
             isMinifyEnabled = false
 
@@ -277,9 +299,9 @@ android {
             buildConfigField("String", "SENTRY_ENVIRONMENT", buildConfigString("debug"))
 
             // Dev environment (from local.dev.properties)
-            buildConfigField("String", "SUPABASE_URL", buildConfigString(resolveProperty(devProperties, localProperties, "NUVIO_SUPABASE_URL")))
-            buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(resolveProperty(devProperties, localProperties, "NUVIO_SUPABASE_ANON_KEY")))
-            buildConfigField("String", "SUPABASE_FALLBACK_URL", buildConfigString(resolveProperty(devProperties, localProperties, "NUVIO_SUPABASE_FALLBACK_URL")))
+            buildConfigField("String", "SUPABASE_URL", buildConfigString(resolveProperty(devProperties, localProperties, "NUVIO_SUPABASE_URL", nuvioPublicSupabaseUrl)))
+            buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(resolveProperty(devProperties, localProperties, "NUVIO_SUPABASE_ANON_KEY", nuvioPublicSupabaseAnonKey)))
+            buildConfigField("String", "SUPABASE_FALLBACK_URL", buildConfigString(resolveProperty(devProperties, localProperties, "NUVIO_SUPABASE_FALLBACK_URL", nuvioPublicSupabaseFallbackUrl)))
             buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${devProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "https://nuvio.tv/tv-login")}\"")
             buildConfigField("String", "DEVICE_LOGIN_WEB_BASE_URL", "\"${devProperties.getProperty("DEVICE_LOGIN_WEB_BASE_URL", "https://nuvio.tv/link")}\"")
             buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${devProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
@@ -301,19 +323,16 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = if (useDebugReleaseSigning) {
-                signingConfigs.getByName("debug")
-            } else {
-                signingConfigs.getByName("release")
-            }
+            // Never signed with the debug key.
+            signingConfig = signingConfigs.getByName("release")
 
             buildConfigField("boolean", "IS_DEBUG_BUILD", "false")
             buildConfigField("String", "SENTRY_ENVIRONMENT", buildConfigString("production"))
 
             // Production environment (from local.properties)
-            buildConfigField("String", "SUPABASE_URL", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_URL", "")))
-            buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_ANON_KEY", "")))
-            buildConfigField("String", "SUPABASE_FALLBACK_URL", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_FALLBACK_URL", "")))
+            buildConfigField("String", "SUPABASE_URL", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_URL")?.trim()?.takeIf { it.isNotBlank() } ?: nuvioPublicSupabaseUrl))
+            buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_ANON_KEY")?.trim()?.takeIf { it.isNotBlank() } ?: nuvioPublicSupabaseAnonKey))
+            buildConfigField("String", "SUPABASE_FALLBACK_URL", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_FALLBACK_URL")?.trim()?.takeIf { it.isNotBlank() } ?: nuvioPublicSupabaseFallbackUrl))
             buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "https://nuvio.tv/tv-login")}\"")
             buildConfigField("String", "DEVICE_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("DEVICE_LOGIN_WEB_BASE_URL", "https://nuvio.tv/link")}\"")
             buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
@@ -349,8 +368,8 @@ android {
         abi {
             isEnable = !buildingAppBundle
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
-            isUniversalApk = true
+            include(*kaiAllowedAbis.toTypedArray())
+            isUniversalApk = false
         }
     }
 
@@ -408,6 +427,7 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.all { test -> test.maxHeapSize = "2g" }
     }
 }
 
@@ -697,3 +717,12 @@ dependencies {
 extra["usenetSdkDirectory"] = android.sdkDirectory.absolutePath
 extra["usenetNdkVersion"] = android.ndkVersion
 apply(from = rootProject.file("native/usenet/android.gradle.kts"))
+
+// A release APK must be signed with the Kai keystore; fail before packaging instead of signing with anything else.
+tasks.matching { Regex("^(validateSigning|package|assemble|sign)\\w*Release$").matches(it.name) }.configureEach {
+    doFirst {
+        check(kaiReleaseSigningProblems.isEmpty()) {
+            "NuvioLiteKai release signing is not configured: ${kaiReleaseSigningProblems.joinToString("; ")}."
+        }
+    }
+}

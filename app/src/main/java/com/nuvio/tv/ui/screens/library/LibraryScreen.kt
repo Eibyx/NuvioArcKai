@@ -115,6 +115,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.TextStyle
 import com.nuvio.tv.R
+import com.nuvio.tv.data.anilist.isUnresolvedAniListEntry
 
 private const val KEY_REPEAT_THROTTLE_MS = 80L
 
@@ -465,12 +466,14 @@ fun LibraryScreen(
                     val title = when {
                         uiState.sourceMode == LibrarySourceMode.TRAKT && !uiState.isTrackingAuthenticated -> stringResource(R.string.library_empty_trakt_not_auth_title)
                         uiState.sourceMode == LibrarySourceMode.SIMKL && !uiState.isTrackingAuthenticated -> stringResource(R.string.library_empty_simkl_not_auth_title)
+                        uiState.sourceMode == LibrarySourceMode.ANILIST && !uiState.isTrackingAuthenticated -> stringResource(R.string.kai_library_empty_anilist_not_auth_title)
                         else -> stringResource(R.string.library_empty_title)
                     }
                     val subtitle = when {
                         uiState.sourceMode == LibrarySourceMode.TRAKT && !uiState.isTrackingAuthenticated -> stringResource(R.string.library_empty_trakt_not_auth_subtitle)
                         uiState.sourceMode == LibrarySourceMode.SIMKL && !uiState.isTrackingAuthenticated -> stringResource(R.string.library_empty_simkl_not_auth_subtitle)
-                        uiState.sourceMode == LibrarySourceMode.TRAKT || uiState.sourceMode == LibrarySourceMode.MDBLIST -> stringResource(R.string.library_empty_trakt_hint)
+                        uiState.sourceMode == LibrarySourceMode.ANILIST && !uiState.isTrackingAuthenticated -> stringResource(R.string.kai_library_empty_anilist_not_auth_subtitle)
+                        uiState.sourceMode == LibrarySourceMode.TRAKT || uiState.sourceMode == LibrarySourceMode.MDBLIST || uiState.sourceMode == LibrarySourceMode.ANILIST -> stringResource(R.string.library_empty_trakt_hint)
                         uiState.sourceMode == LibrarySourceMode.SIMKL -> stringResource(R.string.library_empty_simkl_hint)
                         else -> stringResource(R.string.library_empty_local_hint)
                     }
@@ -499,9 +502,14 @@ fun LibraryScreen(
                 val onClick = remember(item) {
                     {
                         lastFocusedPosterKey = focusKey
-                        val backdrop = viewModel.getCachedBackdrop(item.id, item.type)
-                        HeroBackdropState.update(backdrop)
-                        onNavigateToDetail(item.id, item.type, item.addonBaseUrl)
+                        // NuvioArcKai: an AniList entry with no MAL/Kitsu/IMDb id is listed but opens no empty detail page.
+                        if (item.isUnresolvedAniListEntry()) {
+                            android.widget.Toast.makeText(activityContext, activityContext.getString(R.string.kai_anilist_unresolved_entry), android.widget.Toast.LENGTH_SHORT).show()
+                        } else {
+                            val backdrop = viewModel.getCachedBackdrop(item.id, item.type)
+                            HeroBackdropState.update(backdrop)
+                            onNavigateToDetail(item.id, item.type, item.addonBaseUrl)
+                        }
                     }
                 }
                 val onLongPress = remember(item) {

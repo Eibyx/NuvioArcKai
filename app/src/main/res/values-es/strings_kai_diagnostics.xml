@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kai_diag_title">Diagnóstico</string>
+    <string name="kai_diag_engine_reason">Por qué este reproductor</string>
+    <string name="kai_engine_reason_setting">Elegido en Ajustes</string>
+    <string name="kai_engine_reason_hdr">Automático: HDR / Dolby Vision en el nombre del stream (ExoPlayer conserva el HDR)</string>
+    <string name="kai_engine_reason_anime_id">Automático: id de anime (Kitsu / MAL / AniList) → MPV</string>
+    <string name="kai_engine_reason_anime_genre">Automático: el título tiene el género anime → MPV</string>
+    <string name="kai_engine_reason_japan">Automático: animación japonesa → MPV</string>
+    <string name="kai_engine_reason_default">Automático: no es anime → ExoPlayer</string>
+    <string name="kai_engine_reason_failover">Cambiado tras un error: %1$s</string>
+    <string name="kai_engine_reason_manual">Cambiado a mano</string>
+    <string name="kai_engine_auto_notice">Reproductor automático: %1$s</string>
+    <string name="kai_engine_reason_format_hi10p">ExoPlayer no puede: H.264 de 10 bits (Hi10P), que esta TV no decodifica → MPV</string>
+    <string name="kai_engine_reason_format_no_decoder">ExoPlayer no puede: la TV no tiene decodificador para este vídeo → MPV</string>
+    <string name="kai_engine_reason_format_no_video">ExoPlayer no puede: no hay imagen en este contenedor (VC-1 / TS) → MPV</string>
+    <string name="kai_engine_reason_format_vc1">ExoPlayer no puede: el decodificador VC-1 no arranca → MPV</string>
+    <string name="kai_engine_reason_format_other">ExoPlayer no puede reproducir este formato (%1$s) → MPV</string>
+    <string name="kai_engine_reason_error_dialog">Elegido en el aviso de error</string>
+    <string name="kai_logs_title">Registros de la app</string>
+    <string name="kai_logs_desc">Lo que está haciendo la app: reproductor, subtítulos, cuentas en la nube y errores. Los enlaces, tokens y cookies se ocultan.</string>
+    <string name="kai_logs_filter_all">Todo</string>
+    <string name="kai_logs_filter_player">Reproductor</string>
+    <string name="kai_logs_filter_subtitles">Subtítulos</string>
+    <string name="kai_logs_filter_cloud">Nube y cuentas</string>
+    <string name="kai_logs_filter_errors">Errores</string>
+    <string name="kai_logs_refresh">Actualizar</string>
+    <string name="kai_logs_clear">Borrar</string>
+    <string name="kai_logs_phone">Ver en el celular</string>
+    <string name="kai_logs_phone_hint">Escanea el código con un celular en el mismo Wi-Fi, o abre %1$s</string>
+    <string name="kai_logs_decisions">Decisiones del reproductor</string>
+    <string name="kai_logs_loading">Leyendo…</string>
+    <string name="kai_logs_count">Líneas del registro: %1$d</string>
+    <string name="kai_format_fallback_title">Pasar a MPV si ExoPlayer no puede con el vídeo</string>
+    <string name="kai_format_fallback_desc">Desactivado: se queda siempre ExoPlayer, aunque el formato no se pueda ver (el motivo queda en el diagnóstico)</string>
+    <string name="kai_diag_section_title">Diagnóstico</string>
+    <string name="kai_diag_section_desc">Todo lo que hace la app, para ver qué falló. Los enlaces, tokens y cookies siempre se ocultan.</string>
+    <string name="kai_diag_export">Exportar archivo de diagnóstico</string>
+    <string name="kai_diag_export_desc">Guarda un archivo de texto en Descargas con el dispositivo, las decisiones del reproductor y el registro de la app, listo para enviar.</string>
+    <string name="kai_diag_export_short">Exportar archivo</string>
+    <string name="kai_diag_export_done">Diagnóstico guardado: %1$s</string>
+    <string name="kai_diag_export_failed">No se pudo guardar el archivo de diagnóstico</string>
+    <string name="kai_diag_last_playback">Última reproducción</string>
+    <string name="kai_diag_last_playback_desc">Reproductor, decodificador y stream del último video.</string>
+</resources>

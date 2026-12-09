@@ -79,6 +79,9 @@ private const val ApacheLicenseUrl = "https://www.apache.org/licenses/LICENSE-2.
 private const val SherpaOnnxUrl = "https://github.com/k2-fsa/sherpa-onnx"
 private const val HazeLicenseUrl = "https://github.com/chrisbanes/haze/blob/1.7.2/LICENSE"
 private const val LibMpvAndroidUrl = "https://github.com/jarnedemeulemeester/libmpv-android"
+private const val GoogleDriveBrandUrl = "https://developers.google.com/drive/branding"
+private const val TeraBoxUrl = "https://www.terabox.com"
+private const val AniListUrl = "https://anilist.co"
 
 private sealed interface LicenseLogo {
     data class Drawable(@param:DrawableRes val resId: Int) : LicenseLogo
@@ -419,6 +422,25 @@ private fun playbackLicenseItems() = listOf(
         title = stringResource(R.string.licenses_attributions_libmpv_title),
         body = stringResource(R.string.licenses_attributions_libmpv_body),
         url = LibMpvAndroidUrl
+    ),
+    // NuvioArcKai: brand notices for the logos that identify the added integrations.
+    LicenseAttributionItem(
+        title = stringResource(R.string.kai_licenses_google_drive_title),
+        body = stringResource(R.string.kai_licenses_google_drive_body),
+        url = GoogleDriveBrandUrl,
+        logo = LicenseLogo.Raw(R.raw.google_drive_logo)
+    ),
+    LicenseAttributionItem(
+        title = stringResource(R.string.kai_licenses_terabox_title),
+        body = stringResource(R.string.kai_licenses_terabox_body),
+        url = TeraBoxUrl,
+        logo = LicenseLogo.Raw(R.raw.terabox_logo)
+    ),
+    LicenseAttributionItem(
+        title = stringResource(R.string.kai_licenses_anilist_title),
+        body = stringResource(R.string.kai_licenses_anilist_body),
+        url = AniListUrl,
+        logo = LicenseLogo.Raw(R.raw.anilist_logo)
     ),
     LicenseAttributionItem(
         title = stringResource(R.string.licenses_attributions_audio_sync_title),

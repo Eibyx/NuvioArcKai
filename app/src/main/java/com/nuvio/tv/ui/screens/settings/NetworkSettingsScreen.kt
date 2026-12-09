@@ -436,6 +436,11 @@ fun AdvancedSettingsContent(
             }
         }
 
+        // NuvioLiteKai: diagnostics first, so it is one press away.
+        item(key = "kai_diagnostics") {
+            KaiDiagnosticsCard(initialFocusRequester = initialFocusRequester)
+        }
+
         item(key = "experience_mode_settings") {
             SettingsGroupCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -445,12 +450,7 @@ fun AdvancedSettingsContent(
                     title = stringResource(R.string.experience_mode_switch_to_essential),
                     subtitle = stringResource(R.string.experience_mode_switch_to_essential_subtitle),
                     value = stringResource(R.string.experience_mode_advanced),
-                    onClick = { showExperienceModeConfirmation = true },
-                    modifier = if (initialFocusRequester != null) {
-                        Modifier.focusRequester(initialFocusRequester)
-                    } else {
-                        Modifier
-                    }
+                    onClick = { showExperienceModeConfirmation = true }
                 )
             }
         }

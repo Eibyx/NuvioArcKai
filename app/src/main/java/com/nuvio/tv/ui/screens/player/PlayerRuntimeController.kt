@@ -114,8 +114,19 @@ class PlayerRuntimeController(
     internal val party: com.nuvio.tv.core.party.PartyRepository,
     internal val profileId: Int,
     internal val savedStateHandle: SavedStateHandle,
-    internal val scope: CoroutineScope
+    internal val scope: CoroutineScope,
+    /** The user's subtitle folders (Kai); null in tests and builds without them. */
+    internal val subtitleLibrary: com.nuvio.tv.core.subtitlelibrary.SubtitleLibraryService? = null,
+    internal val cloudStreams: com.nuvio.tv.core.cloudstorage.CloudStreams? = null
 ) {
+    internal val subtitleLibraryState = SubtitleLibraryPlayerState()
+    /** Kai diagnostics: why Auto chose the engine (string resource), and the reason shown in stream info. */
+    internal var kaiAutoEngineReasonRes: Int? = null
+    internal var kaiEngineReason: String? = null
+    internal var kaiEngineSwitchPending: String? = null
+    /** Fonts of folder subtitles; shared by every ExoPlayer this controller builds. */
+    internal val libraryFontRegistry = LibraryFontRegistry()
+
 
     /** Resolved once so every `context.getString(...)` here follows the app language. */
     internal val context: Context = context.withAppLocale()
@@ -605,6 +616,8 @@ class PlayerRuntimeController(
     internal var subtitleDisabledByPersistedPreference: Boolean = false
     internal var subtitleAddonRestoredByPersistedPreference: Boolean = false
     internal var pendingRestoredAddonSubtitle: com.nuvio.tv.domain.model.Subtitle? = null
+    /** Kai: an automatic addon/folder subtitle that would reload ExoPlayer mid-play; it attaches at the next pause. */
+    internal var deferredAutoAddonSubtitle: com.nuvio.tv.domain.model.Subtitle? = null
     internal var attachedAddonSubtitleKeys: Set<String> = emptySet()
     internal var hasScannedTextTracksOnce: Boolean = false
     internal var streamReuseLastLinkEnabled: Boolean = false
@@ -716,6 +729,7 @@ class PlayerRuntimeController(
             }
         }
     internal var pendingResumeProgress: WatchProgress? = null
+    internal var kaiFormatFallbackToMpvEnabled: Boolean = true
     internal var hasRetriedCurrentStreamAfter416: Boolean = false
     internal var isReleasingPlayer: Boolean = false
     internal var cachedDecoderPriority: Int = 1

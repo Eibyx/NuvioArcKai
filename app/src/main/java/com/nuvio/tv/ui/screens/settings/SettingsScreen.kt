@@ -1013,17 +1013,14 @@ private fun EssentialAdvancedSettingsContent(
             title = stringResource(R.string.settings_advanced),
             subtitle = stringResource(R.string.experience_mode_switch_to_advanced_header_subtitle)
         )
+        // NuvioLiteKai: diagnostics first, also in the essential mode.
+        KaiDiagnosticsCard(initialFocusRequester = initialFocusRequester)
         SettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
             SettingsActionRow(
                 title = stringResource(R.string.experience_mode_switch_to_advanced),
                 subtitle = stringResource(R.string.experience_mode_switch_to_advanced_subtitle),
                 value = stringResource(R.string.experience_mode_essential),
-                onClick = { showConfirmation = true },
-                modifier = if (initialFocusRequester != null) {
-                    Modifier.focusRequester(initialFocusRequester)
-                } else {
-                    Modifier
-                }
+                onClick = { showConfirmation = true }
             )
         }
     }

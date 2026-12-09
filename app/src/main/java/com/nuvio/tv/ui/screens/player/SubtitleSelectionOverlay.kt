@@ -107,6 +107,7 @@ internal fun SubtitleSelectionOverlay(
     isLoadingAddons: Boolean,
     useLibass: Boolean = false,
     isUsingMpv: Boolean = false,
+    libraryMenu: SubtitleLibraryMenuState = SubtitleLibraryMenuState(),
     onInternalTrackSelected: (Int) -> Unit,
     onAddonSubtitleSelected: (Subtitle) -> Unit,
     onDisableSubtitles: () -> Unit,
@@ -173,7 +174,8 @@ internal fun SubtitleSelectionOverlay(
             selectedOptionId = activeSelectedOptionId,
             builtInLabel = builtInLabel,
             forcedLabel = forcedLabel,
-            unknownLabel = unknownLabel
+            unknownLabel = unknownLabel,
+            libraryDetails = libraryMenu.details
         )
     }
 
@@ -538,7 +540,11 @@ internal fun SubtitleSelectionOverlay(
                         optionEntryLanguageKey = key
                         activeRail = OverlayFocusRail.LANGUAGE
                         activeStyleFocusKey = null
-                    }
+                    },
+                    // Kai: "Mis carpetas de subtítulos" under the languages.
+                    extraRows = if (libraryMenu.configured) {
+                        { subtitleLibraryMenuRows(libraryMenu, onEvent) }
+                    } else null
                 )
 
                 RailFadeIn(visible = optionRailVisible) {
@@ -663,7 +669,8 @@ private fun SubtitleLanguageRail(
     onFocusRequestConsumed: () -> Unit,
     onMoveRight: (() -> Unit)?,
     onLanguageSelected: (String) -> Unit,
-    onLanguageFocused: (String) -> Unit
+    onLanguageFocused: (String) -> Unit,
+    extraRows: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null
 ) {
     LaunchedEffect(focusToken) {
         if (focusToken <= 0) return@LaunchedEffect
@@ -705,6 +712,7 @@ private fun SubtitleLanguageRail(
                     onFocused = { onLanguageFocused(item.key) }
                 )
             }
+            extraRows?.invoke(this)
         }
     }
 }
@@ -1820,13 +1828,13 @@ private fun ColorChip(
 }
 
 @Composable
-private fun overlayCardColors(selected: Boolean) = CardDefaults.colors(
+internal fun overlayCardColors(selected: Boolean) = CardDefaults.colors(
     containerColor = if (selected) NuvioTheme.colors.Secondary else Color.Transparent,
     focusedContainerColor = if (selected) NuvioTheme.colors.Secondary else Color.Transparent
 )
 
 @Composable
-private fun overlayCardBorder() = CardDefaults.border(
+internal fun overlayCardBorder() = CardDefaults.border(
     border = Border(
         border = BorderStroke(NuvioTheme.spacing.xxs, Color.Transparent),
         shape = RoundedCornerShape(NuvioTheme.radii.md)
@@ -2096,7 +2104,8 @@ private fun buildSubtitleOptionRailItems(
     selectedOptionId: String?,
     builtInLabel: String,
     forcedLabel: String,
-    unknownLabel: String
+    unknownLabel: String,
+    libraryDetails: Map<String, String> = emptyMap()
 ): List<SubtitleOptionRailItem> {
     if (selectedLanguageKey == SubtitleOffLanguageKey) return emptyList()
 
@@ -2112,7 +2121,8 @@ private fun buildSubtitleOptionRailItems(
                 Subtitle.languageCodeToName(PlayerSubtitleUtils.normalizeLanguageCode(subtitle.lang))
             },
             sourceLabel = if (subtitle.isStreamProvided) builtInLabel else subtitle.addonName,
-            meta = subtitle.id.takeIf { it.isNotBlank() && it != subtitle.lang && it != subtitle.url },
+            meta = libraryDetails[subtitle.id]
+                ?: subtitle.id.takeIf { it.isNotBlank() && it != subtitle.lang && it != subtitle.url && !subtitle.isLibrarySubtitle() },
             isSelected = optionId == selectedOptionId,
             formatBadge = subtitle.subtitleFormatBadge(),
             addonSubtitle = subtitle

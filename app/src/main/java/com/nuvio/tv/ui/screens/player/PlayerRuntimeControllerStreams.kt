@@ -1023,6 +1023,7 @@ internal fun PlayerRuntimeController.switchToSourceStream(
     subtitleDisabledByPersistedPreference = false
     subtitleAddonRestoredByPersistedPreference = false
     pendingRestoredAddonSubtitle = null
+    deferredAutoAddonSubtitle = null
     lastSavedPosition = 0L
     _exoPlayer?.stop()
     resetLoadingOverlayForNewStream()
@@ -1170,6 +1171,7 @@ private fun PlayerRuntimeController.switchToTorrentSourceStream(
     subtitleDisabledByPersistedPreference = false
     subtitleAddonRestoredByPersistedPreference = false
     pendingRestoredAddonSubtitle = null
+    deferredAutoAddonSubtitle = null
     lastSavedPosition = 0L
     _uiState.update {
         it.clearFrameRateDetection().copy(
@@ -1764,6 +1766,7 @@ internal fun PlayerRuntimeController.switchToEpisodeStream(
     subtitleDisabledByPersistedPreference = false
     subtitleAddonRestoredByPersistedPreference = false
     pendingRestoredAddonSubtitle = null
+    deferredAutoAddonSubtitle = null
     hasRetriedCurrentStreamAfter416 = false
     resetErrorRetryState()
     currentVideoId = targetVideoId
@@ -1890,6 +1893,7 @@ private fun PlayerRuntimeController.switchToEpisodeStreamCommon(
     subtitleDisabledByPersistedPreference = false
     subtitleAddonRestoredByPersistedPreference = false
     pendingRestoredAddonSubtitle = null
+    deferredAutoAddonSubtitle = null
     // Reset stream-state error flags for the new stream.
     hasRetriedCurrentStreamAfter416 = false
     hasRetriedCurrentStreamAfterUnexpectedNpe = false

@@ -36,14 +36,22 @@ import com.nuvio.tv.data.mediaserver.ServerFailure
 import com.nuvio.tv.data.mediaserver.plex.PlexProvider
 import com.nuvio.tv.data.mediaserver.silo.SiloProvider
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.core.cloudstorage.CloudProviderKind
+import com.nuvio.tv.core.cloudstorage.CloudSetupMode
+
+/** Page key of a cloud storage account in Content discovery's navigation (NuvioArcKai). */
+internal const val CLOUD_ACCOUNT_PAGE_PREFIX = "kai-cloud-account:"
 
 @Composable
 internal fun MediaServersSettingsContent(
     initialFocusRequester: FocusRequester?,
     onOpenServer: (String) -> Unit,
-    viewModel: MediaServersViewModel = hiltViewModel()
+    viewModel: MediaServersViewModel = hiltViewModel(),
+    cloudViewModel: CloudStorageViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val cloudState by cloudViewModel.uiState.collectAsStateWithLifecycle()
+    val cloudAccounts = cloudState.accounts
     var signIn by remember { mutableStateOf<ServerSignInRequest?>(null) }
     val connections = uiState.connections
     val focusModifier = initialFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier
@@ -67,7 +75,7 @@ internal fun MediaServersSettingsContent(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item(key = "servers_label") { ServerSectionLabel(stringResource(R.string.servers_section_connected)) }
-                    if (connections.isEmpty()) {
+                    if (connections.isEmpty() && cloudAccounts.isEmpty()) {
                         item(key = "servers_empty") {
                             Text(
                                 text = stringResource(R.string.servers_empty),
@@ -89,6 +97,17 @@ internal fun MediaServersSettingsContent(
                             modifier = if (connection == connections.first()) focusModifier else Modifier
                         )
                     }
+                    // NuvioArcKai: Google Drive and TeraBox accounts, below the media servers.
+                    items(cloudAccounts, key = { "cloud_${it.id}" }) { account ->
+                        SettingsActionRow(
+                            title = account.name,
+                            subtitle = listOf(account.kind.displayName, account.statusText(syncing = account.id in cloudState.syncing))
+                                .joinToString(" · "),
+                            onClick = { onOpenServer(CLOUD_ACCOUNT_PAGE_PREFIX + account.id) },
+                            leadingRawIconRes = serverLogoRes(account.kind.id),
+                            modifier = if (connections.isEmpty() && account == cloudAccounts.first()) focusModifier else Modifier
+                        )
+                    }
                     item(key = "servers_add_label") { ServerSectionLabel(stringResource(R.string.servers_section_add)) }
                     items(viewModel.providers, key = { "provider_${it.id}" }) { provider ->
                         SettingsActionRow(
@@ -100,7 +119,18 @@ internal fun MediaServersSettingsContent(
                             },
                             onClick = { signIn = ServerSignInRequest(provider) },
                             leadingRawIconRes = serverLogoRes(provider.id),
-                            modifier = if (connections.isEmpty() && provider == viewModel.providers.first()) focusModifier else Modifier
+                            modifier = if (connections.isEmpty() && cloudAccounts.isEmpty() && provider == viewModel.providers.first()) focusModifier else Modifier
+                        )
+                    }
+                    items(listOf(CloudProviderKind.TERABOX, CloudProviderKind.GOOGLE_DRIVE), key = { "cloud_add_${it.id}" }) { kind ->
+                        SettingsActionRow(
+                            title = kind.displayName,
+                            subtitle = stringResource(
+                                if (kind == CloudProviderKind.TERABOX) R.string.kai_cloud_add_terabox_description
+                                else R.string.kai_cloud_add_google_drive_description
+                            ),
+                            onClick = { cloudViewModel.startSetup(CloudSetupMode.ACCOUNTS) },
+                            leadingRawIconRes = serverLogoRes(kind.id)
                         )
                     }
                 }
@@ -120,6 +150,8 @@ internal fun MediaServersSettingsContent(
             onDismiss = { signIn = null }
         )
     }
+    CloudSetupOverlay(cloudViewModel)
+    CloudErrorToast(cloudViewModel)
 }
 
 /** Plex signs in with a code at plex.tv/link, Silo with a code or its own password sign-in; the other servers with an address, user and password. */
@@ -153,6 +185,7 @@ internal fun ServerConnection.statusText(providerName: String, failure: ServerFa
     return listOfNotNull(identity, statusLabel(failure)).joinToString(" · ")
 }
 
+
 @Composable
 internal fun ServerConnection.statusLabel(failure: ServerFailure?): String? = when {
     !enabled -> stringResource(R.string.servers_status_disabled)
@@ -163,9 +196,7 @@ internal fun ServerConnection.statusLabel(failure: ServerFailure?): String? = wh
 
 @RawRes
 internal fun serverLogoRes(providerId: String): Int? = when (providerId) {
-    "jellyfin" -> R.raw.jellyfin_logo
-    "emby" -> R.raw.emby_logo
     PlexProvider.ID -> R.raw.plex_logo
     SiloProvider.ID -> R.raw.silo_logo
-    else -> null
+    else -> com.nuvio.tv.data.mediaserver.serverLogoRes(providerId)
 }
