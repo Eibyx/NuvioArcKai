@@ -223,6 +223,25 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                     .maxSizeBytes((if (AppFeaturePolicy.liteMode) 100L else 200L) * 1024 * 1024)
                     .build()
             }
+            // Kai: image load times for the exported diagnostics (counters only, no URLs).
+            .eventListenerFactory(object : coil3.EventListener.Factory {
+                override fun create(request: coil3.request.ImageRequest): coil3.EventListener = object : coil3.EventListener() {
+                    private var startedAt = 0L
+                    override fun onStart(request: coil3.request.ImageRequest) {
+                        startedAt = com.nuvio.tv.core.logging.KaiLoadDiagnostics.now()
+                    }
+                    override fun onSuccess(request: coil3.request.ImageRequest, result: coil3.request.SuccessResult) {
+                        com.nuvio.tv.core.logging.KaiLoadDiagnostics.image(
+                            com.nuvio.tv.core.logging.KaiLoadDiagnostics.now() - startedAt,
+                            fromNetwork = result.dataSource == coil3.decode.DataSource.NETWORK,
+                            failed = false
+                        )
+                    }
+                    override fun onError(request: coil3.request.ImageRequest, result: coil3.request.ErrorResult) {
+                        com.nuvio.tv.core.logging.KaiLoadDiagnostics.image(0L, fromNetwork = true, failed = true)
+                    }
+                }
+            })
             .crossfade(false)
             .precision(coil3.size.Precision.INEXACT)
             // Hardware bitmaps are RGBA_8888; keeping them off lets allowRgb565 halve poster bytes.

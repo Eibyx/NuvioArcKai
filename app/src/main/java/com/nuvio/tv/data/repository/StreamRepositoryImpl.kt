@@ -319,9 +319,20 @@ class StreamRepositoryImpl @Inject constructor(
                 val addonFetchSemaphore = Semaphore(DeviceMemoryTier.streamFetchConcurrency)
                 streamAddons.forEach { addon ->
                     launch {
+                        val queuedAt = com.nuvio.tv.core.logging.KaiLoadDiagnostics.now()
                         try {
                             addonFetchSemaphore.withPermit {
+                                val fetchStartedAt = com.nuvio.tv.core.logging.KaiLoadDiagnostics.now()
                                 val streamsResult = getStreamsFromAddon(addon, type, videoId)
+                                com.nuvio.tv.core.logging.KaiLoadDiagnostics.streams(
+                                    addon.displayName, fetchStartedAt - queuedAt,
+                                    com.nuvio.tv.core.logging.KaiLoadDiagnostics.now() - fetchStartedAt,
+                                    when (streamsResult) {
+                                        is NetworkResult.Success -> "${streamsResult.data.size} streams"
+                                        is NetworkResult.Error -> "error ${streamsResult.code ?: ""}".trim()
+                                        NetworkResult.Loading -> "…"
+                                    }
+                                )
                                 when (streamsResult) {
                                     is NetworkResult.Success -> {
                                         if (streamsResult.data.isNotEmpty()) {

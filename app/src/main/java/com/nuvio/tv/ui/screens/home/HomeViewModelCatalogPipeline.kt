@@ -433,8 +433,19 @@ internal fun HomeViewModel.loadCatalogPipeline(
 ) {
     val loadJob = viewModelScope.launch {
         var hasCountedCompletion = false
+        val queuedAt = com.nuvio.tv.core.logging.KaiLoadDiagnostics.now()
         catalogLoadSemaphore.withPermit {
             if (generation != catalogLoadGeneration) return@withPermit
+            val fetchStartedAt = com.nuvio.tv.core.logging.KaiLoadDiagnostics.now()
+            var timingRecorded = false
+            fun recordTiming(outcome: String) {
+                if (timingRecorded) return
+                timingRecorded = true
+                com.nuvio.tv.core.logging.KaiLoadDiagnostics.catalog(
+                    addon.displayName, catalog.name, fetchStartedAt - queuedAt,
+                    com.nuvio.tv.core.logging.KaiLoadDiagnostics.now() - fetchStartedAt, outcome
+                )
+            }
             val supportsSkip = catalog.supportsExtra("skip")
             val skipStep = catalog.skipStep()
             Log.d(
@@ -463,6 +474,7 @@ internal fun HomeViewModel.loadCatalogPipeline(
                         if (!isRefresh || !mergeRefreshedCatalogRow(key, result.data, requestedByUser, forceReplace)) {
                             replaceCatalogRow(key, result.data)
                         }
+                        recordTiming("${result.data.items.size} títulos")
                         // Trigger MDBList batch for newly loaded catalog data.
                         onCatalogRowItemsChanged(key)
                         // Remove placeholder descriptor now that real data is available
@@ -500,6 +512,7 @@ internal fun HomeViewModel.loadCatalogPipeline(
                             type = catalog.apiType,
                             catalogId = catalog.id
                         )
+                        recordTiming("error ${result.code ?: ""}".trim())
                         // Remove placeholder on error so it doesn't show forever
                         synchronized(catalogStateLock) {
                             placeholderDescriptors.removeAll { it.catalogKey == errorKey }

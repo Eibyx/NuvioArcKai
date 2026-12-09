@@ -43,6 +43,9 @@ object DiagnosticsExport {
         val decisions = KaiPlaybackDiagnostics.lines(60)
         if (decisions.isEmpty()) appendLine("(ninguna todavía)") else decisions.forEach(::appendLine)
         appendLine()
+        appendLine("== Tiempos de carga (catálogos, streams, imágenes) ==")
+        KaiLoadDiagnostics.lines().forEach(::appendLine)
+        appendLine()
         appendLine("== Registro de la app (${logLines.size} líneas) ==")
         logLines.forEach { appendLine(it.text()) }
     }
