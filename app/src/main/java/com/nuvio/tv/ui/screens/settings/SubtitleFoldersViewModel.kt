@@ -236,7 +236,13 @@ class SubtitleFoldersViewModel @Inject constructor(
 
     fun useCurrentFolder() {
         val current = mutableBrowser.value ?: return
-        val (id, name, path) = current.stack.lastOrNull() ?: return
+        val (id, name, path) = current.stack.lastOrNull() ?: run {
+            // The account's own top folder (a WebDAV share is often the Subtítulos folder itself).
+            if (current.origin == SubtitleOrigin.LOCAL) return
+            val accountId = current.accountId ?: return
+            val root = cloud.rootFolder(accountId) ?: return
+            Triple(root.id, cloud.account(accountId)?.name ?: root.path, root.path)
+        }
         viewModelScope.launch {
             add(
                 SubtitleFolder(

@@ -191,6 +191,8 @@ internal class WebDavCloudProvider(
         return null
     }
 
+    override fun rootFolder(): CloudFolderRef = CloudFolderRef(id = api.basePath, path = api.basePath)
+
     override suspend fun browse(folder: CloudFolderRef?): List<CloudEntry> =
         api.list(folder?.path ?: api.basePath)
             .filter { it.isDir || it.name.isCloudVideoName() }

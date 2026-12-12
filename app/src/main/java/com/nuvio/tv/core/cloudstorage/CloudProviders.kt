@@ -38,6 +38,9 @@ internal interface CloudProvider {
      */
     suspend fun listFiles(folder: CloudFolderRef): List<CloudFile>
 
+    /** The account's top folder, as [listFiles] takes it. */
+    fun rootFolder(): CloudFolderRef = CloudFolderRef(id = "/", path = "/")
+
     /** Revokes what can be revoked at the provider. Local secrets are deleted by the caller. */
     suspend fun disconnect() = Unit
 }
@@ -126,6 +129,8 @@ internal class GoogleDriveCloudProvider(
     private val nowMs: () -> Long = { System.currentTimeMillis() },
 ) : CloudProvider {
     override suspend fun verify(): String? = api.accountName()
+
+    override fun rootFolder(): CloudFolderRef = CloudFolderRef(id = "root", path = "/")
 
     override suspend fun browse(folder: CloudFolderRef?): List<CloudEntry> {
         val parentId = folder?.id ?: "root"

@@ -420,11 +420,12 @@ private fun FolderBrowserPanel(state: SubtitleFolderBrowserState, viewModel: Sub
     val requester = remember { FocusRequester() }
     LaunchedEffect(state.stack.size, state.loading) { runCatching { requester.requestFocus() } }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
-        if (state.stack.isNotEmpty()) {
+        val canPickHere = state.stack.isNotEmpty() || state.origin != SubtitleOrigin.LOCAL
+        if (canPickHere) {
             item(key = "use") {
                 SettingsActionRow(
                     title = stringResource(R.string.subtitle_library_pick_this),
-                    subtitle = state.stack.last().second,
+                    subtitle = state.stack.lastOrNull()?.second ?: stringResource(R.string.subtitle_library_account_root),
                     leadingIcon = Icons.Default.Add,
                     onClick = viewModel::useCurrentFolder,
                     modifier = Modifier.focusRequester(requester)
@@ -437,7 +438,7 @@ private fun FolderBrowserPanel(state: SubtitleFolderBrowserState, viewModel: Sub
                 subtitle = null,
                 leadingIcon = Icons.Default.ArrowUpward,
                 onClick = { if (!viewModel.up()) viewModel.closeBrowser() },
-                modifier = if (state.stack.isEmpty()) Modifier.focusRequester(requester) else Modifier
+                modifier = if (!canPickHere) Modifier.focusRequester(requester) else Modifier
             )
         }
         when {

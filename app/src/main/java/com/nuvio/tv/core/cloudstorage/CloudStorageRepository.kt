@@ -258,6 +258,9 @@ class CloudStorageRepository internal constructor(
         }
     }
 
+    /** The top folder of an account (what its folder browser shows first); null when it is gone. */
+    fun rootFolder(id: String): CloudFolderRef? = provider(id)?.rootFolder()
+
     suspend fun browse(id: String, folder: CloudFolderRef?): List<CloudEntry> =
         (provider(id) ?: throw CloudStorageException(CloudFailure.NOT_FOUND)).browse(folder)
 
