@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -216,6 +217,7 @@ private fun folderSubtitle(folder: SubtitleFolder): String {
     val origin = when (folder.originKind) {
         SubtitleOrigin.TERABOX -> stringResource(R.string.subtitle_library_origin_terabox_long)
         SubtitleOrigin.DRIVE -> stringResource(R.string.subtitle_library_origin_drive_long)
+        SubtitleOrigin.WEBDAV -> stringResource(R.string.subtitle_library_origin_webdav)
         else -> stringResource(R.string.subtitle_library_origin_local_long)
     }
     val path = folder.folderPath.takeIf { it.isNotBlank() && folder.accessMethod != LocalAccessMethod.SAF }
@@ -228,8 +230,11 @@ private fun folderLogo(folder: SubtitleFolder): Int? = when (folder.originKind) 
     else -> null
 }
 
-private fun folderIcon(folder: SubtitleFolder) =
-    if (folder.accessMethod == LocalAccessMethod.PHONE_UPLOAD) Icons.Default.PhoneAndroid else Icons.Default.Usb
+private fun folderIcon(folder: SubtitleFolder) = when {
+    folder.originKind == SubtitleOrigin.WEBDAV -> Icons.Default.Cloud
+    folder.accessMethod == LocalAccessMethod.PHONE_UPLOAD -> Icons.Default.PhoneAndroid
+    else -> Icons.Default.Usb
+}
 
 @Composable
 private fun OriginPage(
@@ -240,6 +245,7 @@ private fun OriginPage(
     SettingsDetailHeader(title = stringResource(R.string.subtitle_library_add), subtitle = stringResource(R.string.subtitle_library_choose_origin))
     val terabox = viewModel.accounts(CloudProviderKind.TERABOX)
     val drive = viewModel.accounts(CloudProviderKind.GOOGLE_DRIVE)
+    val webdav = viewModel.accounts(CloudProviderKind.WEBDAV)
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item(key = "local") {
             SettingsActionRow(
@@ -248,6 +254,25 @@ private fun OriginPage(
                 leadingIcon = Icons.Default.Usb,
                 onClick = onLocal,
                 modifier = firstFocus()
+            )
+        }
+        if (webdav.isEmpty()) {
+            item(key = "webdav-none") {
+                SettingsActionRow(
+                    title = stringResource(R.string.subtitle_library_origin_webdav),
+                    subtitle = stringResource(R.string.subtitle_library_webdav_connect),
+                    leadingIcon = Icons.Default.Cloud,
+                    enabled = false,
+                    onClick = {}
+                )
+            }
+        }
+        items(webdav, key = { "dav-${it.id}" }) { account ->
+            SettingsActionRow(
+                title = stringResource(R.string.subtitle_library_origin_webdav),
+                subtitle = account.name,
+                leadingIcon = Icons.Default.Cloud,
+                onClick = { onCloud(account) }
             )
         }
         if (terabox.isEmpty()) {

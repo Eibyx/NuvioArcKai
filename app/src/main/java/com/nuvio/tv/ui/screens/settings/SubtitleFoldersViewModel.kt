@@ -206,7 +206,11 @@ class SubtitleFoldersViewModel @Inject constructor(
     // ---- Cloud ----------------------------------------------------------------------------------
 
     fun openCloudBrowser(account: CloudAccount) {
-        val origin = if (account.kind == CloudProviderKind.TERABOX) SubtitleOrigin.TERABOX else SubtitleOrigin.DRIVE
+        val origin = when (account.kind) {
+            CloudProviderKind.TERABOX -> SubtitleOrigin.TERABOX
+            CloudProviderKind.GOOGLE_DRIVE -> SubtitleOrigin.DRIVE
+            CloudProviderKind.WEBDAV -> SubtitleOrigin.WEBDAV
+        }
         loadBrowser(SubtitleFolderBrowserState(origin = origin, accountId = account.id))
     }
 

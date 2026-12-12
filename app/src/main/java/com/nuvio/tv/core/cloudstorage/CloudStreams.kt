@@ -312,6 +312,7 @@ internal fun cloudSourceLabel(account: CloudAccount, accounts: List<CloudAccount
     val short = when (account.kind) {
         CloudProviderKind.GOOGLE_DRIVE -> "Google Drive"
         CloudProviderKind.TERABOX -> "TeraBox"
+        CloudProviderKind.WEBDAV -> "WebDAV"
     }
     val sameKind = accounts.filter { it.kind == account.kind }
     if (sameKind.size <= 1) return short

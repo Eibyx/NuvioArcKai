@@ -30,8 +30,16 @@ textarea.short{min-height:70px}details{margin-top:16px}summary{color:#bbb;cursor
 <label for="code" id="t-code"></label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
 <p class="hint" id="t-safety"></p>
 <div id="accounts" hidden>
- <div class="tabs"><button data-tab="drive" class="on">Google Drive</button><button data-tab="terabox">TeraBox</button><button data-tab="rclone">rclone.conf</button></div>
- <div class="card" data-pane="drive">
+ <div class="tabs"><button data-tab="webdav" class="on">WebDAV</button><button data-tab="drive">Google Drive</button><button data-tab="terabox">TeraBox</button><button data-tab="rclone">rclone.conf</button></div>
+ <div class="card" data-pane="webdav">
+  <p class="hint" id="t-dav-hint"></p>
+  <label id="t-name0"></label><input id="w-name" autocomplete="off">
+  <label id="t-dav-url"></label><input id="w-url" autocomplete="off" spellcheck="false" inputmode="url" placeholder="http://192.168.1.5:8080 · https://app.koofr.net/dav/Koofr">
+  <label id="t-dav-user"></label><input id="w-user" autocomplete="off" spellcheck="false">
+  <label id="t-dav-pass"></label><input id="w-pass" type="password" autocomplete="off">
+  <button onclick="send('/api/webdav',{name:v('w-name'),url:v('w-url'),user:v('w-user'),password:document.getElementById('w-pass').value})" id="t-add0"></button>
+ </div>
+ <div class="card" data-pane="drive" hidden>
   <p class="step" id="t-d1"></p>
   <ol class="hint" id="t-guide"></ol>
   <label id="t-name1"></label><input id="d-name" autocomplete="off">
@@ -88,11 +96,13 @@ guide:['<a href="https://console.cloud.google.com/apis/library/drive.googleapis.
 signin:'Iniciar sesión con Google',open:'Abrir Google y aceptar',d2:'Paso 2 · Pega la dirección',
 d2hint:'Tras aceptar, el navegador irá a una página 127.0.0.1 que no carga: es normal. Copia la dirección completa de esa pestaña y pégala aquí.',
 finish:'Terminar y añadir a la TV',manual:'Ya tengo un refresh token',
+davHint:'Tu celular en casa (con una app de servidor WebDAV) o Koofr, Nextcloud, un NAS… En casa puede ser http://IP:puerto; por internet tiene que ser https. La TV solo lee: nunca sube ni borra archivos.',
+davUrl:'Dirección WebDAV',davUser:'Usuario (vacío si no tiene)',davPass:'Contraseña (en Koofr: una contraseña de app)',
 tbHint:'Experimental. Pega la cookie de TeraBox o solo el valor ndus de una sesión nueva.',rcHint:'Pega tu rclone.conf sin cifrar. Solo se leen los remotos drive y terabox; el resto se ignora.',
 name:'Nombre (opcional)',cookie:'Cookie o ndus',domain:'Dominio (opcional)',add:'Añadir a la TV',search:'Buscar archivo',find:'Buscar',
 content:'ID del título',season:'Temporada (solo series; 0 = especiales)',episode:'Episodio (solo series)',link:'Asociar',
 ok:'Hecho. Ya puedes volver a la TV.',linked:'Asociado.',pick:'Elige un archivo.',none:'Sin resultados.',
-errors:{wrong_code:'Código incorrecto.',closed:'La TV cerró esta página. Vuelve a abrirla desde Ajustes.',auth:'Credenciales rechazadas por el proveedor.',
+errors:{wrong_code:'Código incorrecto.',bad_url:'Dirección no válida. Por internet tiene que empezar con https://.',not_webdav:'Esa dirección no responde como WebDAV.',not_found:'No existe esa carpeta en el servidor.',rate_limited:'El servidor pide esperar un poco.',closed:'La TV cerró esta página. Vuelve a abrirla desde Ajustes.',auth:'Credenciales rechazadas por el proveedor.',
 network:'Sin conexión con el proveedor.',unsupported:'Dominio no admitido.',nothing_added:'No se añadió ningún remoto (¿cliente propio y refresh token?).',
 rclone_encrypted:'El rclone.conf está cifrado.',missing_client_id:'Falta el client ID.',missing_refresh_token:'Falta el refresh token. Usa «Iniciar sesión con Google».',
 bad_client_id:'El client ID no tiene el formato de Google (…apps.googleusercontent.com).',invalid_client:'Client ID o secreto incorrectos.',
@@ -112,11 +122,13 @@ guide:['<a href="https://console.cloud.google.com/apis/library/drive.googleapis.
 signin:'Sign in with Google',open:'Open Google and accept',d2:'Step 2 · Paste the address',
 d2hint:'After you accept, the browser goes to a 127.0.0.1 page that does not load: that is expected. Copy the full address of that tab and paste it here.',
 finish:'Finish and add to the TV',manual:'I already have a refresh token',
+davHint:'Your phone at home (with a WebDAV server app) or Koofr, Nextcloud, a NAS… At home it can be http://IP:port; over the internet it must be https. The TV only reads: it never uploads or deletes files.',
+davUrl:'WebDAV address',davUser:'User (empty if none)',davPass:'Password (on Koofr: an app password)',
 tbHint:'Experimental. Paste the TeraBox cookie, or just the ndus value, of a fresh session.',rcHint:'Paste an unencrypted rclone.conf. Only drive and terabox remotes are read; the rest is ignored.',
 name:'Name (optional)',cookie:'Cookie or ndus',domain:'Domain (optional)',add:'Add to the TV',search:'Find a file',find:'Search',
 content:'Title id',season:'Season (series only; 0 = specials)',episode:'Episode (series only)',link:'Link',
 ok:'Done. You can go back to the TV.',linked:'Linked.',pick:'Pick a file.',none:'No results.',
-errors:{wrong_code:'Wrong code.',closed:'The TV closed this page. Open it again from Settings.',auth:'The provider rejected the credentials.',
+errors:{wrong_code:'Wrong code.',bad_url:'Invalid address. Over the internet it must start with https://.',not_webdav:'That address does not answer as WebDAV.',not_found:'That folder does not exist on the server.',rate_limited:'The server asks to wait a bit.',closed:'The TV closed this page. Open it again from Settings.',auth:'The provider rejected the credentials.',
 network:'Could not reach the provider.',unsupported:'Domain not supported.',nothing_added:'No remote was added (own client and refresh token?).',
 rclone_encrypted:'The rclone.conf is encrypted.',missing_client_id:'The client ID is missing.',missing_refresh_token:'The refresh token is missing. Use "Sign in with Google".',
 bad_client_id:'That is not a Google client ID (…apps.googleusercontent.com).',invalid_client:'Wrong client ID or secret.',
@@ -130,7 +142,7 @@ token_failed:'Google refused the code exchange.',google_error:'Google returned a
 const set=(id,t)=>{const e=document.getElementById(id);if(e)e.textContent=t};
 set('t-title',T.title);set('t-d1',T.d1);set('t-signin',T.signin);set('t-d2',T.d2);set('t-d2-hint',T.d2hint);set('t-finish',T.finish);set('t-manual',T.manual);
 const g=document.getElementById('t-guide');T.guide.forEach(h=>{const li=document.createElement('li');li.innerHTML=h;g.appendChild(li)});set('t-code',T.code);set('t-safety',T.safety);set('t-tb-hint',T.tbHint);set('t-rc-hint',T.rcHint);
-['t-name1','t-name2'].forEach(i=>set(i,T.name));set('t-cookie',T.cookie);set('t-domain',T.domain);['t-add1','t-add2','t-add3'].forEach(i=>set(i,T.add));
+['t-name0','t-name1','t-name2'].forEach(i=>set(i,T.name));set('t-dav-hint',T.davHint);set('t-dav-url',T.davUrl);set('t-dav-user',T.davUser);set('t-dav-pass',T.davPass);set('t-cookie',T.cookie);set('t-domain',T.domain);['t-add0','t-add1','t-add2','t-add3'].forEach(i=>set(i,T.add));
 set('t-search',T.search);set('t-find',T.find);set('t-content',T.content);set('t-season',T.season);set('t-episode',T.episode);set('t-link',T.link);
 document.getElementById(MODE==='LINK'?'link':'accounts').hidden=false;
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));

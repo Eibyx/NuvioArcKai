@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -122,15 +123,19 @@ internal fun MediaServersSettingsContent(
                             modifier = if (connections.isEmpty() && cloudAccounts.isEmpty() && provider == viewModel.providers.first()) focusModifier else Modifier
                         )
                     }
-                    items(listOf(CloudProviderKind.TERABOX, CloudProviderKind.GOOGLE_DRIVE), key = { "cloud_add_${it.id}" }) { kind ->
+                    items(listOf(CloudProviderKind.WEBDAV, CloudProviderKind.TERABOX, CloudProviderKind.GOOGLE_DRIVE), key = { "cloud_add_${it.id}" }) { kind ->
                         SettingsActionRow(
                             title = kind.displayName,
                             subtitle = stringResource(
-                                if (kind == CloudProviderKind.TERABOX) R.string.kai_cloud_add_terabox_description
-                                else R.string.kai_cloud_add_google_drive_description
+                                when (kind) {
+                                    CloudProviderKind.TERABOX -> R.string.kai_cloud_add_terabox_description
+                                    CloudProviderKind.GOOGLE_DRIVE -> R.string.kai_cloud_add_google_drive_description
+                                    CloudProviderKind.WEBDAV -> R.string.kai_cloud_add_webdav_description
+                                }
                             ),
                             onClick = { cloudViewModel.startSetup(CloudSetupMode.ACCOUNTS) },
-                            leadingRawIconRes = serverLogoRes(kind.id)
+                            leadingRawIconRes = serverLogoRes(kind.id),
+                            leadingIcon = if (kind == CloudProviderKind.WEBDAV) Icons.Default.Cloud else null
                         )
                     }
                 }

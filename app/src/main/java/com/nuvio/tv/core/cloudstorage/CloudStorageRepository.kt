@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 data class CloudStorageUiState(
     val accounts: List<CloudAccount> = emptyList(),
@@ -115,6 +116,17 @@ class CloudStorageRepository internal constructor(
         )
     }
 
+    /** Checks the address and the credentials with the server before anything is stored. */
+    suspend fun addWebDav(name: String, url: String, user: String, password: String): CloudAccount {
+        val normalized = WebDavApi.normalizeBaseUrl(url)?.toString()
+            ?: throw CloudStorageException(CloudFailure.UNSUPPORTED, detail = "bad_url")
+        val api = WebDavApi(http, normalized, user.trim(), password)
+        api.check()
+        val stored = CloudCredentials(webdavUrl = normalized, webdavUser = user.trim(), webdavPassword = password)
+        val label = name.ifBlank { normalized.toHttpUrlOrNull()?.host ?: CloudProviderKind.WEBDAV.displayName }
+        return save(CloudProviderKind.WEBDAV, label, stored, CloudFolderRef(id = api.basePath, path = api.basePath))
+    }
+
     /**
      * Adds every `terabox` and `drive` remote of a pasted rclone.conf. Drive remotes without their
      * own client id belong to rclone's OAuth client and are skipped. Returns what was added and
@@ -155,6 +167,7 @@ class CloudStorageRepository internal constructor(
         val root = folder ?: when (kind) {
             CloudProviderKind.GOOGLE_DRIVE -> CloudFolderRef(id = "root", path = "/")
             CloudProviderKind.TERABOX -> CloudFolderRef(id = "/", path = "/")
+            CloudProviderKind.WEBDAV -> CloudFolderRef(id = "/", path = "/")
         }
         val account = CloudAccount(
             id = UUID.randomUUID().toString(),
@@ -340,6 +353,12 @@ class CloudStorageRepository internal constructor(
                         }
                     }
                 ),
+                limits = limits
+            )
+            CloudProviderKind.WEBDAV -> WebDavCloudProvider(
+                runCatching {
+                    WebDavApi(http, stored.webdavUrl ?: return null, stored.webdavUser.orEmpty(), stored.webdavPassword.orEmpty())
+                }.getOrNull() ?: return null,
                 limits = limits
             )
         }

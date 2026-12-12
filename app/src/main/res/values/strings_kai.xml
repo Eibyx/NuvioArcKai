@@ -7,6 +7,7 @@
     <string name="kai_licenses_terabox_body">TeraBox and its logo are trademarks of Flextech Inc. The logo only identifies the TeraBox integration; NuvioArcKai is not affiliated with or endorsed by Flextech.</string>
     <string name="kai_licenses_anilist_title" translatable="false">AniList</string>
     <string name="kai_licenses_anilist_body">AniList and its logo are trademarks of AniList. The logo only identifies the AniList integration; NuvioArcKai is not affiliated with or endorsed by AniList. Data from the AniList API.</string>
+    <string name="kai_cloud_add_webdav_description">Recommended. A folder shared from your phone at home (a WebDAV server app), Koofr, Nextcloud or a NAS. Set up from your phone.</string>
     <string name="kai_cloud_add_terabox_description">Experimental. Index your TeraBox folders and play them as sources; set up from your phone.</string>
     <string name="kai_cloud_add_google_drive_description">Index your Google Drive folders (read only) and play them as sources; set up from your phone with your own OAuth client.</string>
     <string name="kai_anilist_connect_phone">Connect with your phone (QR)</string>

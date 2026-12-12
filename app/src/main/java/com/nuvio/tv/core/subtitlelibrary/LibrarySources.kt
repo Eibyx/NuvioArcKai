@@ -35,7 +35,7 @@ internal interface LibrarySource {
     suspend fun checkAvailable()
 }
 
-/** TeraBox and Google Drive through the accounts of Media servers; nothing is written to the cloud. */
+/** TeraBox, Google Drive and WebDAV through the accounts of Media servers; nothing is written to the cloud. */
 internal class CloudLibrarySource(
     override val folder: SubtitleFolder,
     private val repository: CloudStorageRepository,
@@ -54,7 +54,7 @@ internal class CloudLibrarySource(
             val isFolder = file.mimeType == CLOUD_FOLDER_MIME
             LibraryEntry(
                 // TeraBox lists folders by path, Drive by id.
-                id = if (isFolder && folder.originKind == SubtitleOrigin.TERABOX) file.path else file.id,
+                id = if (isFolder && folder.originKind != SubtitleOrigin.DRIVE) file.path else file.id,
                 name = file.name,
                 isFolder = isFolder,
                 sizeBytes = file.sizeBytes,

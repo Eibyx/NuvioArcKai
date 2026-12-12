@@ -28,6 +28,7 @@ import kotlinx.serialization.json.Json
 enum class SubtitleOrigin(val id: String) {
     TERABOX("terabox"),
     DRIVE("drive"),
+    WEBDAV("webdav"),
     LOCAL("local");
 
     companion object {

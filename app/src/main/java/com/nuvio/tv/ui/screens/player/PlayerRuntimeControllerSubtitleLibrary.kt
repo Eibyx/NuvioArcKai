@@ -196,6 +196,7 @@ private fun PlayerRuntimeController.originLabel(origin: SubtitleOrigin?): String
     when (origin) {
         SubtitleOrigin.TERABOX -> R.string.subtitle_library_origin_terabox
         SubtitleOrigin.DRIVE -> R.string.subtitle_library_origin_drive
+        SubtitleOrigin.WEBDAV -> R.string.subtitle_library_origin_webdav
         else -> R.string.subtitle_library_origin_local
     }
 )

@@ -187,7 +187,7 @@ class SubtitleLibraryService @Inject internal constructor(
     }
 
     internal fun sourceFor(folder: SubtitleFolder): LibrarySource? = when (folder.originKind) {
-        SubtitleOrigin.TERABOX, SubtitleOrigin.DRIVE -> CloudLibrarySource(folder, cloudRepository, client)
+        SubtitleOrigin.TERABOX, SubtitleOrigin.DRIVE, SubtitleOrigin.WEBDAV -> CloudLibrarySource(folder, cloudRepository, client)
         SubtitleOrigin.LOCAL -> when (folder.accessMethod) {
             LocalAccessMethod.SAF -> SafLibrarySource(folder, context)
             LocalAccessMethod.LEGACY_FILES -> FileLibrarySource(folder) { legacyReadGranted() }

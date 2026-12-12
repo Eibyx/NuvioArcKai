@@ -9,7 +9,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class CloudProviderKind(val id: String, val displayName: String) {
     GOOGLE_DRIVE("gdrive", "Google Drive"),
-    TERABOX("terabox", "TeraBox");
+    TERABOX("terabox", "TeraBox"),
+    /** A WebDAV folder: a phone sharing a folder at home, Koofr, Nextcloud, a NAS… */
+    WEBDAV("webdav", "WebDAV");
 
     companion object {
         fun fromId(id: String?): CloudProviderKind? = entries.firstOrNull { it.id == id }
@@ -101,7 +103,10 @@ data class CloudCredentials(
     val driveClientSecret: String? = null,
     val driveRefreshToken: String? = null,
     val driveAccessToken: String? = null,
-    val driveAccessTokenExpiryEpochMs: Long? = null
+    val driveAccessTokenExpiryEpochMs: Long? = null,
+    val webdavUrl: String? = null,
+    val webdavUser: String? = null,
+    val webdavPassword: String? = null
 ) {
     override fun toString(): String = "CloudCredentials(<redacted>)"
 }

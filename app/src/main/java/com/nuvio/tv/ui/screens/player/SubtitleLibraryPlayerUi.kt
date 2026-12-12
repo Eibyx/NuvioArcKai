@@ -93,6 +93,7 @@ internal fun originLabel(origin: SubtitleOrigin?): String = stringResource(
     when (origin) {
         SubtitleOrigin.TERABOX -> R.string.subtitle_library_origin_terabox_long
         SubtitleOrigin.DRIVE -> R.string.subtitle_library_origin_drive_long
+        SubtitleOrigin.WEBDAV -> R.string.subtitle_library_origin_webdav
         else -> R.string.subtitle_library_origin_local_long
     }
 )

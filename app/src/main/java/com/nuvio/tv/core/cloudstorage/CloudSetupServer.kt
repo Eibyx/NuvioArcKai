@@ -24,6 +24,9 @@ internal data class CloudSetupRequest(
     val clientSecret: String = "",
     val refreshToken: String = "",
     val config: String = "",
+    val url: String = "",
+    val user: String = "",
+    val password: String = "",
     val query: String = "",
     val fileId: String = "",
     val contentId: String = "",
@@ -84,6 +87,11 @@ class CloudSetupHandler internal constructor(
             when (mode to path) {
                 CloudSetupMode.ACCOUNTS to "/api/terabox" -> {
                     val account = repository.addTeraBox(request.name, request.cookie, request.domain.ifBlank { null })
+                    finish(account.name)
+                }
+                CloudSetupMode.ACCOUNTS to "/api/webdav" -> {
+                    if (request.url.isBlank()) return reply(422, CloudSetupReply(false, "bad_url"))
+                    val account = repository.addWebDav(request.name, request.url, request.user, request.password)
                     finish(account.name)
                 }
                 CloudSetupMode.ACCOUNTS to "/api/drive/start" -> {
