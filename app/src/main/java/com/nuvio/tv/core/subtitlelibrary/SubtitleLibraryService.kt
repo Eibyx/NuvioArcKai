@@ -125,9 +125,9 @@ class SubtitleLibraryService @Inject internal constructor(
         if (store.settings.value.enabledFolders.isEmpty()) return
         val key = prefetchKey(videoId, season, episode)
         val current = prefetch
-        if (current != null && current.key == key && System.currentTimeMillis() - current.startedAtMs < PREFETCH_VALID_MS &&
-            !current.work.isCancelled
-        ) return
+        // Opening the streams again searches again (a folder added meanwhile is found); only a search
+        // of the same episode that is still running is kept.
+        if (current != null && current.key == key && current.work.isActive) return
         current?.work?.cancel()
         prefetch = Prefetch(key, System.currentTimeMillis(), prefetchScope.async {
             try {
@@ -452,7 +452,12 @@ class SubtitleLibraryService @Inject internal constructor(
         private const val PREFETCH_VALID_MS = 10 * 60 * 1000L
 
         fun prefetchKey(videoId: String, season: Int?, episode: Int?): String = "$videoId|${season ?: 0}|${episode ?: 0}"
-        private const val LISTING_TTL_MS = 10 * 60 * 1000L
+        /**
+         * Every episode search reads the folders again (a series added a minute ago is found when its
+         * streams load). Only the search started on the streams screen and the player's own, a few
+         * seconds apart, share a listing.
+         */
+        private const val LISTING_TTL_MS = 30 * 1000L
         private const val MAX_MEMORY_LISTINGS = 64
         private const val MAX_FACE_INDEX = 256
         private const val MAX_CANDIDATES_PER_ROOT = 4
