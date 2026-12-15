@@ -360,7 +360,7 @@ class SubtitleLibraryService @Inject internal constructor(
             scriptLanguage = SCRIPT_LANGUAGE.find(script.take(8192))?.groupValues?.get(1)?.lowercase(Locale.ROOT)?.take(3)
             val used = AssFontNames.usedFontNames(script)
             if (used.isNotEmpty()) {
-                val plan = fontsFor(source, candidate.folder, used)
+                val plan = fontsFor(source, candidate.folder, used, candidate.file.name)
                 fonts = plan.first
                 missing = plan.second
             }
@@ -375,12 +375,24 @@ class SubtitleLibraryService @Inject internal constructor(
     }
 
     /** Fonts of the subtitle's own folder (and its Fonts/Fuentes/Attachments folder) that the script uses. */
-    private suspend fun fontsFor(source: LibrarySource, folder: LibraryEntry, used: Set<String>): Pair<List<LibraryFontFile>, Set<String>> {
+    private suspend fun fontsFor(
+        source: LibrarySource,
+        folder: LibraryEntry,
+        used: Set<String>,
+        subtitleName: String
+    ): Pair<List<LibraryFontFile>, Set<String>> {
         val siblings = runCatching { list(source, folder.id, folder.path) }.getOrElse { if (it is CancellationException) throw it; emptyList() }
         val fontEntries = siblings.filter { !it.isFolder && SfntNames.isFontName(it.name) } +
             siblings.filter { it.isFolder && LibraryMatcher.isFontFolder(it.name) }.flatMap { sub ->
-                runCatching { list(source, sub.id, sub.path) }.getOrDefault(emptyList())
-                    .filter { !it.isFolder && SfntNames.isFontName(it.name) }
+                val inside = runCatching { list(source, sub.id, sub.path) }.getOrElse { if (it is CancellationException) throw it; emptyList() }
+                // Attachments extracted per episode: `Attachments/<episode>_Attachments/*.ttf`.
+                val episodeFolders = LibraryMatcher.episodeFontFolders(inside.filter { it.isFolder }, subtitleName)
+                inside.filter { !it.isFolder && SfntNames.isFontName(it.name) } +
+                    episodeFolders.flatMap { episodeFolder ->
+                        runCatching { list(source, episodeFolder.id, episodeFolder.path) }
+                            .getOrElse { if (it is CancellationException) throw it; emptyList() }
+                            .filter { !it.isFolder && SfntNames.isFontName(it.name) }
+                    }
             }
         if (fontEntries.isEmpty()) return emptyList<LibraryFontFile>() to used
         val limits = FontLimits()

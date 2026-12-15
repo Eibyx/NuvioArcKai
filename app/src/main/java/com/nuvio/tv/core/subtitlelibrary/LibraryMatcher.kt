@@ -42,6 +42,34 @@ internal object LibraryMatcher {
 
     fun isFontFolder(name: String): Boolean = name.trim().lowercase(Locale.ROOT) in FONT_FOLDER_NAMES
 
+    private val CRC_TOKEN = Regex("""\[([0-9A-Fa-f]{8})]""")
+    private val TRACK_SUFFIX = Regex("""(?i)_track\d+$""")
+    private const val MAX_EPISODE_FONT_FOLDERS = 30
+
+    /**
+     * Inside a fonts folder, the per-episode folders that belong to [subtitleName]: the one named
+     * after the subtitle (`<name>_Attachments`) or sharing its CRC; with none of those, all of them
+     * (fonts are deduplicated by name afterwards), at most [MAX_EPISODE_FONT_FOLDERS].
+     */
+    fun episodeFontFolders(folders: List<LibraryEntry>, subtitleName: String): List<LibraryEntry> {
+        if (folders.isEmpty()) return emptyList()
+        val stem = TRACK_SUFFIX.replace(subtitleName.substringBeforeLast('.'), "").trim().lowercase(Locale.ROOT)
+        val crc = CRC_TOKEN.findAll(subtitleName).lastOrNull()?.groupValues?.get(1)?.lowercase(Locale.ROOT)
+        val own = folders.filter { folder ->
+            val name = folder.name.lowercase(Locale.ROOT)
+            name.startsWith(stem) || (crc != null && "[$crc]" in name)
+        }
+        return own.ifEmpty { folders }.take(MAX_EPISODE_FONT_FOLDERS)
+    }
+
+    /** `Show - 05.5`, `Show - 05.75 OVA`: a half episode between two others, never the whole number. */
+    private val DECIMAL_EPISODE = Regex("""(?:^|[\s_\-–])\d{1,4}\.\d{1,2}(?=[\s_\]\[(.\-]|$)""")
+
+    internal fun isDecimalEpisode(stem: String): Boolean {
+        val text = stem.replace(Regex("""[\[(][^\])]*[\])]"""), " ")
+        return DECIMAL_EPISODE.containsMatchIn(text)
+    }
+
     /**
      * The anime's folder among the root's folders: the linked one if it still exists, otherwise the
      * single folder whose name matches the title or one of its aliases. Never guesses between two.
@@ -95,6 +123,7 @@ internal object LibraryMatcher {
             val stem = candidate.file.name.substringBeforeLast('.')
             val parsed = CloudReleaseParser.parse(stem, candidate.subfolders)
             if (parsed.isExtra) return@filter false
+            if (isDecimalEpisode(stem)) return@filter false
             val fileEpisode = parsed.episode ?: return@filter false
             val fileSeason = folderSeason ?: parsed.season
             when {
