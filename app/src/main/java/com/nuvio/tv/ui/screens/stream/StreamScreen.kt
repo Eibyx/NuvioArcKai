@@ -160,6 +160,7 @@ fun StreamScreen(
     var focusedStreamIndex by rememberSaveable { mutableStateOf(0) }
     var restoreFocusedStream by rememberSaveable { mutableStateOf(false) }
     var pendingRestoreOnResume by rememberSaveable { mutableStateOf(false) }
+    var showPasteLink by remember { mutableStateOf(false) }
     var showPlayerChoiceDialog by remember { mutableStateOf(false) }
     var pendingPlaybackInfo by remember { mutableStateOf<StreamPlaybackInfo?>(null) }
     var showP2pConsentDialog by remember { mutableStateOf(false) }
@@ -495,6 +496,43 @@ fun StreamScreen(
                         .fillMaxHeight()
                 )
 
+                if (showPasteLink) {
+                    val pastedName = stringResource(R.string.stream_paste_link_source)
+                    PasteLinkDialog(
+                        onLink = { link ->
+                            showPasteLink = false
+                            // A synthetic stream: it plays through the same path as a picked
+                            // stream, so progress, subtitles and player choice stay the same.
+                            val pasted = Stream(
+                                name = pastedName,
+                                title = null,
+                                description = null,
+                                url = link,
+                                ytId = null,
+                                infoHash = null,
+                                fileIdx = null,
+                                externalUrl = null,
+                                behaviorHints = null,
+                                addonName = pastedName,
+                                addonLogo = null
+                            )
+                            scope.coroutineLaunch {
+                                val playbackInfo = viewModel.resolveStreamForPlayback(
+                                    stream = pasted,
+                                    saveLastLink = false,
+                                    progressPercent = (resumePercent?.toDouble() ?: 0.0) * 100.0
+                                )
+                                if (playbackInfo != null) {
+                                    pendingRestoreOnResume = true
+                                    routePlayback(playbackInfo)
+                                    viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
+                                }
+                            }
+                        },
+                        onDismiss = { showPasteLink = false }
+                    )
+                }
+
                 // Right side - Streams container
                 RightStreamSection(
                     isLoading = uiState.isLoading,
@@ -560,6 +598,7 @@ fun StreamScreen(
                     },
                     onRetry = { viewModel.onEvent(StreamScreenEvent.OnRetry) },
                     onExpandStreams = { viewModel.expandFilteredStreamsIfNeeded() },
+                    onPasteLink = { showPasteLink = true },
                     hazeState = streamHazeState,
                     modifier = Modifier
                         .weight(0.6f)
@@ -842,6 +881,7 @@ private fun RightStreamSection(
     onRestoreFocusedStreamHandled: () -> Unit,
     onRetry: () -> Unit,
     onExpandStreams: () -> Unit = {},
+    onPasteLink: () -> Unit = {},
     hazeState: HazeState?,
     modifier: Modifier = Modifier
 ) {
@@ -970,23 +1010,26 @@ private fun RightStreamSection(
                     )
                     .padding(NuvioTheme.spacing.lg)
             ) {
-                resumeText?.let { text ->
-                    Box(
-                        modifier = Modifier
-                            .padding(bottom = NuvioTheme.spacing.sm)
-                            .height(36.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(NuvioTheme.colors.BackgroundCard)
-                            .border(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border, RoundedCornerShape(20.dp))
-                            .padding(horizontal = NuvioTheme.spacing.lg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = text,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = NuvioTheme.colors.TextPrimary
-                        )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+                    resumeText?.let { text ->
+                        Box(
+                            modifier = Modifier
+                                .padding(bottom = NuvioTheme.spacing.sm)
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(NuvioTheme.colors.BackgroundCard)
+                                .border(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border, RoundedCornerShape(20.dp))
+                                .padding(horizontal = NuvioTheme.spacing.lg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = text,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = NuvioTheme.colors.TextPrimary
+                            )
+                        }
                     }
+                    PasteLinkButton(onClick = onPasteLink)
                 }
 
                 // Addon filter chips

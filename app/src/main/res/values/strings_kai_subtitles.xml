@@ -60,4 +60,13 @@
         <item quantity="one">%1$s · %2$d font</item>
         <item quantity="other">%1$s · %2$d fonts</item>
     </plurals>
+    <string name="stream_paste_link_button">Paste link</string>
+    <string name="stream_paste_link_title">Paste a stream link</string>
+    <string name="stream_paste_link_steps">Type or paste the video link below with the keyboard, or scan the code with your phone and paste it there. It plays here.</string>
+    <string name="stream_paste_link_unavailable">Could not open the page for your phone. Check that the TV is connected to the network.</string>
+    <string name="stream_paste_link_close">Close</string>
+    <string name="stream_paste_link_source">Pasted link</string>
+    <string name="stream_paste_link_field">https://… (press OK to type or paste)</string>
+    <string name="stream_paste_link_invalid">The link must start with http:// or https://</string>
+    <string name="stream_paste_link_play">Play</string>
 </resources>

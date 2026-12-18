@@ -60,4 +60,13 @@
         <item quantity="one">%1$s · %2$d fuente</item>
         <item quantity="other">%1$s · %2$d fuentes</item>
     </plurals>
+    <string name="stream_paste_link_button">Pegar enlace</string>
+    <string name="stream_paste_link_title">Pegar enlace de transmisión</string>
+    <string name="stream_paste_link_steps">Escribe o pega abajo el enlace del video con el teclado, o escanea el código con tu celular y pégalo ahí. Se reproduce aquí mismo.</string>
+    <string name="stream_paste_link_unavailable">No se pudo abrir la página para tu celular. Revisa que la TV esté conectada a la red.</string>
+    <string name="stream_paste_link_close">Cerrar</string>
+    <string name="stream_paste_link_source">Enlace pegado</string>
+    <string name="stream_paste_link_field">https://… (pulsa OK para escribir o pegar)</string>
+    <string name="stream_paste_link_invalid">El enlace debe empezar con http:// o https://</string>
+    <string name="stream_paste_link_play">Reproducir</string>
 </resources>
