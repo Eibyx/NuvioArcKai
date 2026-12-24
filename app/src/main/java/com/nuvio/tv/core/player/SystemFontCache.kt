@@ -17,8 +17,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  *  - The subtitle library of ExoPlayer uses the folder of TMPDIR, which Android sets from 13 on.
  *    Before that there was none, so it is set here.
- *  - mpv looks for "fonts.conf" in its own settings folder (the files of the app). It had none on
- *    any version of Android.
+ *  - mpv reads the "fonts.conf" of its settings folder, but only if it knows the folder before it
+ *    starts, and the library of mpv says it afterwards. So it gets the file through the variable
+ *    that fontconfig itself reads, FONTCONFIG_FILE. It had none on any version of Android.
+ *
+ * On an emulator that translates ARM these two do nothing: there the libraries of the app see the
+ * variables as they were when the process started.
  *
  * Both are given the same folder, so the list that one makes serves the other. fontconfig makes it
  * again by itself when the fonts change (an update of the TV's system) or the list is deleted.
@@ -26,6 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object SystemFontCache {
     private const val TAG = "SystemFontCache"
     private const val TEMPORARY = "TMPDIR"
+    private const val CONFIGURATION = "FONTCONFIG_FILE"
     private val playerUsed = AtomicBoolean()
 
     /** Where the subtitle library of ExoPlayer keeps the list: the name is its own. */
@@ -41,6 +46,7 @@ object SystemFontCache {
             val file = File(context.filesDir, "fonts.conf")
             val text = configuration(list.absolutePath)
             if (!file.isFile || file.readText() != text) file.writeText(text)
+            Os.setenv(CONFIGURATION, file.absolutePath, true)
         }.onFailure { Log.w(TAG, "not installed: ${it::class.java.simpleName}") }
     }
 

@@ -191,6 +191,7 @@ import com.nuvio.tv.ui.components.RewatchPromptOverlay
 import com.nuvio.tv.ui.navigation.LocalNavViewModelStoreOwner
 import com.nuvio.tv.ui.navigation.NuvioNavHost
 import com.nuvio.tv.ui.navigation.Screen
+import com.nuvio.tv.ui.navigation.openFromOutside
 import com.nuvio.tv.ui.navigation.rememberNavSessionViewModelStoreOwner
 import com.nuvio.tv.ui.screens.party.PartyEffects
 import com.nuvio.tv.ui.membership.LocalMemberAccess
@@ -1066,20 +1067,20 @@ open class MainActivity : ComponentActivity() {
                         when (val deepLink = DeepLinkParser.parse(url)) {
                             is AppDeepLink.Meta -> {
                                 pendingDeepLinkUrl.value = null
-                                navController.navigate(
-                                    Screen.Detail.createRoute(
-                                        itemId = deepLink.id,
-                                        itemType = deepLink.type
-                                    )
-                                ) {
-                                    launchSingleTop = true
-                                }
+                                navController.openFromOutside(
+                                    Screen.Detail.createRoute(itemId = deepLink.id, itemType = deepLink.type),
+                                    Screen.Detail.route,
+                                    "itemId" to deepLink.id,
+                                    "itemType" to deepLink.type
+                                )
                             }
                             is AppDeepLink.Party -> {
                                 pendingDeepLinkUrl.value = null
-                                navController.navigate(Screen.WatchParty.createRoute(deepLink.code)) {
-                                    launchSingleTop = true
-                                }
+                                navController.openFromOutside(
+                                    Screen.WatchParty.createRoute(deepLink.code),
+                                    Screen.WatchParty.route,
+                                    "code" to deepLink.code
+                                )
                             }
                             is AppDeepLink.AddonInstall -> {
                                 navController.navigate(Screen.AddonManager.route) {
