@@ -101,6 +101,7 @@ jobs:
             --tests 'com.nuvio.tv.ui.screens.player.SeekJumpTest' \
             --tests 'com.nuvio.tv.core.logging.LogDiagnosticsTest' \
             --tests 'com.nuvio.tv.core.util.OpenLinkTest' \
+            --tests 'com.nuvio.tv.ui.screens.account.QrLoginWaitingTest' \
             --tests 'com.nuvio.tv.data.remote.api.ParentalGuideApiTest' \
             --tests 'com.nuvio.tv.domain.model.ThemeAccessTest' --tests 'com.nuvio.tv.updater.*' \
             --tests 'com.nuvio.tv.ui.screens.settings.*' --tests 'com.nuvio.tv.core.artwork.*' \
@@ -180,6 +181,8 @@ jobs:
           - La guía de contenido para padres vuelve a salir en los títulos en que no aparecía.
           - En una TV sin navegador, abrir un enlace (los términos al entrar, por ejemplo) ya no cierra la app: te dice la dirección para el celular.
           - El registro de la app ya no guarda códigos de entrada ni las claves que llevan las direcciones de tus complementos.
+          - Entrar con tu cuenta: el código se renueva solo cuando se vence, un corte de internet ya no detiene la espera y siempre se ve qué botón está elegido.
+          - Inicio ya no dice "No hay catálogos" mientras todavía los está cargando.
           - Toda la app en español e inglés.
           - Tu propia letra (.ttf u .otf) para toda la app: Ajustes → Apariencia → Letra de la app.
           - Reproductor: la lista de letras de los subtítulos ASS se guarda y no se rehace en cada video; los formatos que la TV no puede decodificar pasan solos a mpv; menos memoria en TVs de 1 GB.

@@ -8,7 +8,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,9 +43,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -68,6 +65,7 @@ import com.nuvio.tv.ui.components.SkeletonBar
 import com.nuvio.tv.ui.components.rememberShimmerBrush
 import com.nuvio.tv.ui.kai.KaiFullPage
 import com.nuvio.tv.ui.kai.KaiPill
+import com.nuvio.tv.ui.kai.KaiPressable
 import com.nuvio.tv.ui.kai.kaiGlass
 import com.nuvio.tv.ui.kai.kaiGlassPanel
 import com.nuvio.tv.ui.kai.kaiInk
@@ -635,21 +633,22 @@ private fun AuthTermsAcknowledgement() {
                 lineHeight = 18.sp
             )
         )
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = stringResource(R.string.auth_qr_terms_link),
-            modifier = Modifier
-                .clickable {
-                    context.openLink("https://nuvio.tv/terms")
-                }
-                .semantics { role = Role.Button },
-            style = MaterialTheme.typography.bodyMedium.copy(
-                color = AuthTextPrimary,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                fontWeight = FontWeight.SemiBold
+        KaiPressable(
+            onClick = { context.openLink("https://nuvio.tv/terms") },
+            shape = RoundedCornerShape(50),
+            focusedScale = 1f
+        ) {
+            Text(
+                text = stringResource(R.string.auth_qr_terms_link),
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = AuthTextPrimary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             )
-        )
+        }
     }
 }
 

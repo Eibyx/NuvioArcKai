@@ -88,6 +88,8 @@ class AccountViewModel @Inject constructor(
     private var qrLoginPollJob: Job? = null
     private var activeQrLoginTraceId: Long? = null
     private var qrLoginPollAttempt: Int = 0
+    private var qrLoginPollFailures = 0
+    private var qrLoginRenewals = 0
     private var qrLoginExchangeInFlight: Boolean = false
 
     val usesEmailPasswordLogin: Boolean
@@ -268,12 +270,18 @@ class AccountViewModel @Inject constructor(
     }
 
     fun startQrLogin() {
+        qrLoginRenewals = 0
+        beginQrLogin()
+    }
+
+    private fun beginQrLogin() {
         viewModelScope.launch {
             val traceId = qrLoginTraceCounter.incrementAndGet()
             val startedAtMs = SystemClock.elapsedRealtime()
             cancelQrLoginPolling()
             activeQrLoginTraceId = traceId
             qrLoginPollAttempt = 0
+            qrLoginPollFailures = 0
             qrLoginExchangeInFlight = false
             val nonce = generateDeviceNonce()
             Log.d(
@@ -628,6 +636,7 @@ class AccountViewModel @Inject constructor(
         Log.d(TAG, "QR_LOGIN[${traceId ?: "-"}] poll attempt=$attempt begin code=${code.rawForLog()} nonce=${nonce.rawForLog()}")
         authManager.pollTvLoginSession(code = code, deviceNonce = nonce, traceId = traceId, attempt = attempt).fold(
             onSuccess = { result ->
+                qrLoginPollFailures = 0
                 val normalizedStatus = result.status.lowercase()
                 val expiresAtMillis = result.expiresAt?.let(::parseTimestampMillis)
                 Log.d(TAG, "QR_LOGIN[${traceId ?: "-"}] poll attempt=$attempt ok status=${result.status} normalized=$normalizedStatus expiresAt=${result.expiresAt ?: "-"} expiresAtMs=${expiresAtMillis ?: "-"} nextInterval=${result.pollIntervalSeconds ?: current.qrLoginPollIntervalSeconds} elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs}")
@@ -651,14 +660,21 @@ class AccountViewModel @Inject constructor(
                     }
                     "expired", "used", "cancelled" -> {
                         Log.w(TAG, "QR_LOGIN[${traceId ?: "-"}] poll attempt=$attempt terminal status=$normalizedStatus")
-                        cancelQrLoginPolling()
+                        if (QrLoginWaiting.renews(normalizedStatus, qrLoginRenewals)) {
+                            qrLoginRenewals++
+                            beginQrLogin()
+                        } else {
+                            cancelQrLoginPolling()
+                        }
                     }
                 }
             },
             onFailure = { e ->
                 Log.e(TAG, "QR_LOGIN[${traceId ?: "-"}] poll attempt=$attempt failed elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} error=${e.diagnosticSummary()}", e)
-                cancelQrLoginPolling()
-                _uiState.update { it.copy(error = userFriendlyError(e)) }
+                if (QrLoginWaiting.givesUp(++qrLoginPollFailures)) {
+                    cancelQrLoginPolling()
+                    _uiState.update { it.copy(error = userFriendlyError(e)) }
+                }
             }
         )
     }

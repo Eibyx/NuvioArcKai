@@ -58,6 +58,8 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -314,14 +316,17 @@ fun KaiPressable(
                     Modifier
                 }
             )
+            // A button that switches off while it has the focus ("Otro código" while the code comes) keeps
+            // it until the person moves: Android sent the focus wherever it could, often out of sight.
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
-                enabled = enabled,
+                enabled = enabled || focused,
                 role = Role.Button,
-                onLongClick = onLongClick,
-                onClick = onClick
+                onLongClick = onLongClick?.let { action -> { if (enabled) action() } },
+                onClick = { if (enabled) onClick() }
             )
+            .then(if (enabled) Modifier else Modifier.semantics { disabled() })
             .graphicsLayer {
                 val scale = 1f + (focusedScale - 1f) * lift.value
                 scaleX = scale

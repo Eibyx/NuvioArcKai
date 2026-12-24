@@ -82,6 +82,7 @@ private data class HomePosterOptionsTarget(
 )
 
 private const val HOME_STABLE_GATE_TIMEOUT_MS = 2_500L
+private const val HOME_EMPTY_MESSAGE_DELAY_MS = 6_000L
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -339,7 +340,13 @@ fun HomeScreen(
             !uiState.isLoading && !hasAnyContent -> {
                 // Don't show "no catalogs" until the stable gate has released —
                 // addons may still be loading from remote after a cache clear.
-                if (!homeStableGateReleased) {
+                // On a slow TV there is also a moment between the end of the load and the first row.
+                var stillEmpty by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    delay(HOME_EMPTY_MESSAGE_DELAY_MS)
+                    stillEmpty = true
+                }
+                if (!homeStableGateReleased || !stillEmpty) {
                     Unit
                 } else {
                     Box(
