@@ -1373,14 +1373,12 @@ internal fun MetaDetailsContent(
     val trailerListState = rememberLazyListState(prefetchStrategy = nestedPrefetchStrategy)
     val collectionListState = rememberLazyListState(prefetchStrategy = nestedPrefetchStrategy)
     val commentsListState = rememberLazyListState(prefetchStrategy = nestedPrefetchStrategy)
-    val networkLogosListState = rememberLazyListState(prefetchStrategy = nestedPrefetchStrategy)
-    val productionLogosListState = rememberLazyListState(prefetchStrategy = nestedPrefetchStrategy)
+    val companyLogosListState = rememberLazyListState(prefetchStrategy = nestedPrefetchStrategy)
     var lastFocusedCastKey by rememberSaveable(meta.id) { mutableStateOf<String?>(null) }
     var lastFocusedMoreLikeItemId by rememberSaveable(meta.id) { mutableStateOf<String?>(null) }
     var lastFocusedTrailerId by rememberSaveable(meta.id) { mutableStateOf<String?>(null) }
     var lastFocusedCollectionItemId by rememberSaveable(meta.id) { mutableStateOf<String?>(null) }
-    var lastFocusedNetworkCompanyId by rememberSaveable(meta.id) { mutableStateOf<Int?>(null) }
-    var lastFocusedProductionCompanyId by rememberSaveable(meta.id) { mutableStateOf<Int?>(null) }
+    var lastFocusedCompanyId by rememberSaveable(meta.id) { mutableStateOf<Int?>(null) }
     var savedRestoreScrollIndex by rememberSaveable(meta.id) { mutableIntStateOf(-1) }
     var savedRestoreScrollOffset by rememberSaveable(meta.id) { mutableIntStateOf(0) }
     var detailFastScrolling by remember { mutableStateOf(false) }
@@ -1406,8 +1404,6 @@ internal fun MetaDetailsContent(
     val commentsTitleModeFocusRequester = remember { FocusRequester() }
     val commentsEpisodeModeFocusRequester = remember { FocusRequester() }
     val commentsRowEntryFocusRequester = remember { FocusRequester() }
-    val networkSectionFocusRequester = remember { FocusRequester() }
-    val productionSectionFocusRequester = remember { FocusRequester() }
     var pendingRestoreType by rememberSaveable { mutableStateOf<RestoreTarget?>(null) }
     var pendingRestoreEpisodeId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingRestoreCastPersonId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -1882,9 +1878,7 @@ internal fun MetaDetailsContent(
         )
     }
     val ratedVideos = if (isTvShow && showEpisodeImdbRatings) meta.videos else emptyList()
-    val hasRatingsSection = hasRatingsToShow(
-        sites = sites,
-        mine = titleRatingState,
+    val hasRatingsSection = hasEpisodeRatingsToShow(
         episodes = ratedVideos,
         ratings = visibleEpisodeImdbRatings,
         isLoading = isEpisodeRatingsLoading
@@ -1895,6 +1889,7 @@ internal fun MetaDetailsContent(
         MoreLikeThisSource.SIMKL -> tr("Según Simkl", "From Simkl")
         null -> null
     }
+    val seasonCount = seasons.count { it > 0 }
     val showSeasonTabs = isSeries && seasons.isNotEmpty() &&
         !(seasons.size == 1 && meta.apiType.equals("other", ignoreCase = true))
     val showEpisodesRow = isSeries && seasons.isNotEmpty()
@@ -2146,8 +2141,6 @@ internal fun MetaDetailsContent(
                                     canToggleEpisodeComments -> commentsSelectedModeFocusRequester
                                     else -> commentsRowEntryFocusRequester
                                 }
-                                name == "networks" -> networkSectionFocusRequester
-                                name == "production" -> productionSectionFocusRequester
                                 else -> null
                             }
                         }
@@ -2188,7 +2181,7 @@ internal fun MetaDetailsContent(
                     HeroContentSection(
                         meta = meta,
                         nextToWatch = nextToWatch,
-                        seasonCount = seasons.count { it > 0 },
+                        seasonCount = seasonCount,
                         onPlayClick = { if (shufflePoolEmpty) showRandomEpisodeOverlay = true else heroPlayClick() },
                         isPlayEnabled = shufflePoolEmpty || isPlayEnabled,
                         onPlayLongPress = if (!shufflePoolEmpty && isPlayEnabled && (showManualPlayOption || nextToWatch?.isResume == true)) {
@@ -2204,8 +2197,8 @@ internal fun MetaDetailsContent(
                         onToggleMovieWatched = onToggleMovieWatched,
                         ratingState = titleRatingState,
                         onRateClick = { showRatingDialog = true },
-                        imdbRating = imdbRating,
-                        tmdbRating = tmdbRating.takeIf { showStandardOverallRatings },
+                        sites = sites,
+                        sitesPending = isMdbListRatingsActive && mdbListRatings == null,
                         onChooseArtwork = onChooseArtwork,
                         trailerAvailable = trailerButtonEnabled && !trailerUrl.isNullOrBlank(),
                         onTrailerClick = onTrailerButtonClick,
@@ -2461,39 +2454,6 @@ internal fun MetaDetailsContent(
                 }
             }
 
-            fun companiesItem(isNetwork: Boolean) {
-                val companies = if (isNetwork) meta.networks else meta.productionCompanies
-                if (companies.isEmpty()) return
-                item(key = if (isNetwork) "networks" else "production", contentType = "horizontal_row") {
-                    val restoring = pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK
-                    CompanyLogosSection(
-                        title = if (isNetwork) tr("Dónde se emite", "Where it airs") else tr("Quién la produce", "Produced by"),
-                        companies = companies,
-                        listState = if (isNetwork) networkLogosListState else productionLogosListState,
-                        restoreCompanyId = if (!childOverlayVisible && restoring) pendingRestoreCompanyId else null,
-                        restoreFocusToken = if (restoring) restoreFocusToken else 0,
-                        lastFocusedCompanyId = if (isNetwork) lastFocusedNetworkCompanyId else lastFocusedProductionCompanyId,
-                        onLastFocusedCompanyIdChange = {
-                            if (isNetwork) lastFocusedNetworkCompanyId = it else lastFocusedProductionCompanyId = it
-                        },
-                        onRestoreFocusHandled = { clearPendingRestore() },
-                        sectionFocusRequester = if (isNetwork) networkSectionFocusRequester else productionSectionFocusRequester,
-                        windowResetKey = meta.id,
-                        onCompanyClick = { company ->
-                            company.tmdbId?.let { entityId ->
-                                markCompanyRestore(entityId)
-                                onNavigateToTmdbEntityBrowse(
-                                    if (isNetwork) "network" else "company",
-                                    entityId,
-                                    company.name,
-                                    meta.apiType
-                                )
-                            }
-                        }
-                    )
-                }
-            }
-
             if (hasCastSection) {
                 item(key = "cast", contentType = "horizontal_row") {
                     val restoring = pendingRestoreType == RestoreTarget.CAST_MEMBER
@@ -2520,10 +2480,7 @@ internal fun MetaDetailsContent(
 
             if (hasRatingsSection) {
                 item(key = "ratings", contentType = "ratings") {
-                    RatingsSection(
-                        sites = sites,
-                        mine = titleRatingState,
-                        onRateClick = { showRatingDialog = true },
+                    EpisodeRatingsSection(
                         episodes = ratedVideos,
                         ratings = visibleEpisodeImdbRatings,
                         isLoading = isEpisodeRatingsLoading,
@@ -2593,15 +2550,41 @@ internal fun MetaDetailsContent(
                 }
             }
 
-            companiesItem(isNetwork = isTvShow)
-            companiesItem(isNetwork = !isTvShow)
-
             item(key = "details", contentType = "details") {
+                val companies = remember(meta, isTvShow) { titleCompanies(meta, isTvShow) }
                 DetailFactsSection(
                     meta = meta,
+                    seasonCount = seasonCount,
                     showFullReleaseDate = showFullReleaseDate,
                     onOpenSynopsis = { showSynopsisOverlay = true },
-                    focusRequester = detailsSectionFocusRequester
+                    focusRequester = detailsSectionFocusRequester,
+                    companies = if (companies.isEmpty()) null else {
+                        {
+                            val restoring = pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK
+                            CompanyLogosRow(
+                                companies = companies,
+                                listState = companyLogosListState,
+                                restoreCompanyId = if (!childOverlayVisible && restoring) pendingRestoreCompanyId else null,
+                                restoreFocusToken = if (restoring) restoreFocusToken else 0,
+                                lastFocusedCompanyId = lastFocusedCompanyId,
+                                onLastFocusedCompanyIdChange = { lastFocusedCompanyId = it },
+                                onRestoreFocusHandled = { clearPendingRestore() },
+                                sectionFocusRequester = detailsSectionFocusRequester,
+                                windowResetKey = meta.id,
+                                onCompanyClick = { entry ->
+                                    entry.company.tmdbId?.let { entityId ->
+                                        entry.returnId?.let(::markCompanyRestore)
+                                        onNavigateToTmdbEntityBrowse(
+                                            if (entry.isNetwork) "network" else "company",
+                                            entityId,
+                                            entry.company.name,
+                                            meta.apiType
+                                        )
+                                    }
+                                }
+                            )
+                        }
+                    }
                 )
             }
         }

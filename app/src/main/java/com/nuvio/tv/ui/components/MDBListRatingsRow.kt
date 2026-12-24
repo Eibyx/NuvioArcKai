@@ -46,6 +46,27 @@ fun MDBListRatingsRow(
     }
 }
 
+/** The logo of a site that rates titles; the tomato and the popcorn change with the rating. */
+internal fun ratingIcon(provider: String, ratings: MDBListRatings?): Int? = when (provider) {
+    "audience" -> when (ratings?.audienceStatus) {
+        RottenTomatoesStatus.VERIFIED_HOT -> R.drawable.mdblist_audience_verified_hot
+        RottenTomatoesStatus.STALE -> R.drawable.mdblist_audience_stale
+        else -> R.drawable.mdblist_audience
+    }
+    "metacritic" -> R.drawable.mdblist_metacritic
+    "trakt" -> R.raw.mdblist_trakt
+    "imdb" -> R.raw.imdb_logo_2016
+    "tmdb" -> R.raw.mdblist_tmdb
+    "letterboxd" -> R.raw.mdblist_letterboxd
+    "mal" -> R.raw.mdblist_mal
+    "tomatoes" -> when (ratings?.tomatoesStatus) {
+        RottenTomatoesStatus.CERTIFIED_FRESH -> R.raw.mdblist_tomatoes_certified
+        RottenTomatoesStatus.ROTTEN -> R.raw.mdblist_tomatoes_rotten
+        else -> R.raw.mdblist_tomatoes
+    }
+    else -> null
+}
+
 @Composable
 private fun RatingBadge(
     provider: String,
@@ -60,25 +81,7 @@ private fun RatingBadge(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val iconRes = when (provider) {
-            "audience" -> when (ratings.audienceStatus) {
-                RottenTomatoesStatus.VERIFIED_HOT -> R.drawable.mdblist_audience_verified_hot
-                RottenTomatoesStatus.STALE -> R.drawable.mdblist_audience_stale
-                else -> R.drawable.mdblist_audience
-            }
-            "metacritic" -> R.drawable.mdblist_metacritic
-            "trakt" -> R.raw.mdblist_trakt
-            "imdb" -> R.raw.imdb_logo_2016
-            "tmdb" -> R.raw.mdblist_tmdb
-            "letterboxd" -> R.raw.mdblist_letterboxd
-            "mal" -> R.raw.mdblist_mal
-            "tomatoes" -> when (ratings.tomatoesStatus) {
-                RottenTomatoesStatus.CERTIFIED_FRESH -> R.raw.mdblist_tomatoes_certified
-                RottenTomatoesStatus.ROTTEN -> R.raw.mdblist_tomatoes_rotten
-                else -> R.raw.mdblist_tomatoes
-            }
-            else -> return
-        }
+        val iconRes = ratingIcon(provider, ratings) ?: return
         // Every badge goes through Coil, which decodes off the main thread and keeps the icon in memory.
         val model = remember(context, iconRes) {
             ImageRequest.Builder(context)

@@ -6,6 +6,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,24 +42,43 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.nuvio.tv.core.util.tr
+import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.domain.model.MetaCompany
 import com.nuvio.tv.ui.kai.KaiMargin
 import com.nuvio.tv.ui.kai.KaiPressable
-import com.nuvio.tv.ui.kai.KaiSection
+import com.nuvio.tv.ui.kai.kaiInk
 import com.nuvio.tv.ui.kai.kaiNameStyle
+import com.nuvio.tv.ui.kai.kaiNoteStyle
 import com.nuvio.tv.ui.kai.rememberKaiRowSpec
 
 private val LOGO_WIDTH = 132.dp
 private val LOGO_HEIGHT = 56.dp
 
-/** Channels or studios of a title; OK opens what else they made. */
+/** Who shows a title or who makes it. */
+@Immutable
+internal data class TitleCompany(val company: MetaCompany, val isNetwork: Boolean) {
+    /** TMDB counts channels and studios apart, so the same number can be one of each. */
+    val returnId: Int? get() = company.tmdbId?.let { if (isNetwork) -it else it }
+}
+
+/** Channels lead in a series and studios in a film. */
+internal fun titleCompanies(meta: Meta, isTvShow: Boolean): List<TitleCompany> {
+    val networks = meta.networks.map { TitleCompany(it, isNetwork = true) }
+    val studios = meta.productionCompanies.map { TitleCompany(it, isNetwork = false) }
+    return if (isTvShow) networks + studios else studios + networks
+}
+
+/**
+ * Channels and studios of a title in one line, each group with its name over its first logo; OK
+ * opens what else they made.
+ */
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
 @Composable
-fun CompanyLogosSection(
-    title: String,
-    companies: List<MetaCompany>,
+internal fun CompanyLogosRow(
+    companies: List<TitleCompany>,
     listState: LazyListState,
-    onCompanyClick: (MetaCompany) -> Unit = {},
+    onCompanyClick: (TitleCompany) -> Unit,
     restoreCompanyId: Int? = null,
     restoreFocusToken: Int = 0,
     lastFocusedCompanyId: Int? = null,
@@ -70,17 +91,17 @@ fun CompanyLogosSection(
 
     listState.keepDetailRowWindow(
         itemIds = remember(companies) { companies.map { companyWindowId(it) } },
-        lazyKeyAt = { index -> companies.getOrNull(index)?.let { companyLazyKey(title, index, it) } },
+        lazyKeyAt = { index -> companies.getOrNull(index)?.let { companyLazyKey(index, it) } },
         resetKey = windowResetKey
     )
     val firstRequester = remember { FocusRequester() }
     val requesters = remember { mutableMapOf<Int, FocusRequester>() }
-    fun requesterOf(company: MetaCompany): FocusRequester? = when {
+    fun requesterOf(company: TitleCompany): FocusRequester? = when {
         company == companies.first() -> firstRequester
-        else -> company.tmdbId?.let { requesters.getOrPut(it) { FocusRequester() } }
+        else -> company.returnId?.let { requesters.getOrPut(it) { FocusRequester() } }
     }
 
-    val restoreTarget = companies.firstOrNull { it.tmdbId != null && it.tmdbId == restoreCompanyId }
+    val restoreTarget = companies.firstOrNull { it.returnId != null && it.returnId == restoreCompanyId }
         ?.takeIf { restoreFocusToken > 0 }
     var restorePending by remember(restoreCompanyId, restoreFocusToken) { mutableStateOf(restoreTarget != null) }
     var placedFocused by remember(restoreCompanyId, restoreFocusToken) { mutableStateOf(false) }
@@ -88,32 +109,35 @@ fun CompanyLogosSection(
         restoreTarget?.let { requesterOf(it) }?.requestFocusAfterFrames(frames = 0)
     }
 
-    KaiSection(title = title) {
-        CompositionLocalProvider(LocalBringIntoViewSpec provides rememberKaiRowSpec()) {
-            LazyRow(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (sectionFocusRequester != null) Modifier.focusRequester(sectionFocusRequester) else Modifier)
-                    .focusRestorer {
-                        val target = if (restorePending) restoreTarget else {
-                            companies.firstOrNull { it.tmdbId != null && it.tmdbId == lastFocusedCompanyId }
-                        }
-                        target?.let { requesterOf(it) } ?: firstRequester
+    CompositionLocalProvider(LocalBringIntoViewSpec provides rememberKaiRowSpec()) {
+        LazyRow(
+            state = listState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (sectionFocusRequester != null) Modifier.focusRequester(sectionFocusRequester) else Modifier)
+                .focusRestorer {
+                    val target = if (restorePending) restoreTarget else {
+                        companies.firstOrNull { it.returnId != null && it.returnId == lastFocusedCompanyId }
                     }
-                    .focusGroup(),
-                contentPadding = PaddingValues(start = KaiMargin, end = KaiMargin, top = 10.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(13.dp)
-            ) {
-                itemsIndexed(
-                    items = companies,
-                    key = { index, company -> companyLazyKey(title, index, company) },
-                    contentType = { _, _ -> "company" }
-                ) { _, company ->
-                    val isRestoreTarget = restoreTarget != null && company == restoreTarget
-                    val requester = requesterOf(company)
-                    Box(
-                        Modifier.stillWhile(restoreTarget != null).then(
+                    target?.let { requesterOf(it) } ?: firstRequester
+                }
+                .focusGroup(),
+            contentPadding = PaddingValues(start = KaiMargin, end = KaiMargin, top = 10.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(13.dp)
+        ) {
+            itemsIndexed(
+                items = companies,
+                key = { index, company -> companyLazyKey(index, company) },
+                contentType = { _, _ -> "company" }
+            ) { index, company ->
+                val isRestoreTarget = restoreTarget != null && company == restoreTarget
+                val requester = requesterOf(company)
+                val startsGroup = index == 0 || companies[index - 1].isNetwork != company.isNetwork
+                Column(
+                    modifier = Modifier
+                        .padding(start = if (startsGroup && index > 0) 15.dp else 0.dp)
+                        .stillWhile(restoreTarget != null)
+                        .then(
                             if (isRestoreTarget) {
                                 Modifier.onPlaced {
                                     if (placedFocused) return@onPlaced
@@ -123,34 +147,44 @@ fun CompanyLogosSection(
                             } else {
                                 Modifier
                             }
-                        )
-                    ) {
-                        CompanyLogoCard(
-                            company = company,
-                            onClick = { if (company.tmdbId != null) onCompanyClick(company) },
-                            onFocus = { focused ->
-                                if (focused) {
-                                    company.tmdbId?.let(onLastFocusedCompanyIdChange)
-                                    if (isRestoreTarget && restorePending) {
-                                        restorePending = false
-                                        onRestoreFocusHandled()
-                                    }
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = when {
+                            !startsGroup -> ""
+                            company.isNetwork -> tr("Dónde se emite", "Where it airs")
+                            else -> tr("Quién la produce", "Produced by")
+                        },
+                        style = kaiNoteStyle(),
+                        color = kaiInk().copy(alpha = 0.66f),
+                        maxLines = 1
+                    )
+                    CompanyLogoCard(
+                        company = company.company,
+                        onClick = { if (company.company.tmdbId != null) onCompanyClick(company) },
+                        onFocus = { focused ->
+                            if (focused) {
+                                company.returnId?.let(onLastFocusedCompanyIdChange)
+                                if (isRestoreTarget && restorePending) {
+                                    restorePending = false
+                                    onRestoreFocusHandled()
                                 }
-                            },
-                            modifier = if (requester != null) Modifier.focusRequester(requester) else Modifier
-                        )
-                    }
+                            }
+                        },
+                        modifier = if (requester != null) Modifier.focusRequester(requester) else Modifier
+                    )
                 }
             }
         }
     }
 }
 
-private fun companyWindowId(company: MetaCompany): String =
-    "${company.tmdbId ?: company.name}:${company.name}"
+private fun companyWindowId(company: TitleCompany): String =
+    "${company.returnId ?: company.company.name}:${company.company.name}"
 
-private fun companyLazyKey(title: String, index: Int, company: MetaCompany): String =
-    "$title-$index-${company.name}-${company.logo.orEmpty()}"
+private fun companyLazyKey(index: Int, company: TitleCompany): String =
+    "${company.isNetwork}-$index-${company.company.name}-${company.company.logo.orEmpty()}"
 
 /** Always white: those logos are made for paper and most of them are black. */
 @Composable

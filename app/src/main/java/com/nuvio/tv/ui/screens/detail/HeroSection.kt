@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import android.widget.Toast
 import com.nuvio.tv.core.util.tr
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.background
@@ -51,8 +52,6 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.core.tracking.TrackingRatingState
-import com.nuvio.tv.core.util.formatRuntimeMinutes
-import com.nuvio.tv.core.util.parseRuntimeMinutes
 import com.nuvio.tv.domain.model.EpisodeShuffleSettings
 import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.domain.model.NextToWatch
@@ -67,10 +66,8 @@ import com.nuvio.tv.ui.kai.KaiRound
 import com.nuvio.tv.ui.kai.animateFloatValue
 import com.nuvio.tv.ui.kai.kaiBreathing
 import com.nuvio.tv.ui.kai.kaiInk
-import com.nuvio.tv.ui.kai.kaiRating
 import com.nuvio.tv.ui.util.contentTextDirection
 import com.nuvio.tv.ui.util.localizedGenreLabel
-import java.util.Locale
 
 /** Room the hero takes: what follows shows its first row under it. */
 internal val DetailHeroHeight = 346.dp
@@ -80,7 +77,7 @@ internal val DetailHeroHeight = 346.dp
  * artwork.
  */
 @Composable
-fun HeroContentSection(
+internal fun HeroContentSection(
     meta: Meta,
     nextToWatch: NextToWatch?,
     seasonCount: Int,
@@ -103,8 +100,8 @@ fun HeroContentSection(
     onRandomEpisodeClick: () -> Unit = {},
     randomEpisodeFocusRequester: FocusRequester? = null,
     onChooseArtwork: () -> Unit = {},
-    imdbRating: Double? = null,
-    tmdbRating: Float? = null,
+    sites: List<SiteRating> = emptyList(),
+    sitesPending: Boolean = false,
     playButtonFocusRequester: FocusRequester? = null,
     restorePlayFocusToken: Int = 0,
     onHeroActionFocused: () -> Unit = {},
@@ -116,27 +113,8 @@ fun HeroContentSection(
     val canToggleWatched = remember(meta) {
         meta.isWatchedAsOneItem() || meta.isSeriesWithWatchableEpisodes()
     }
-    val facts = remember(meta, seasonCount, imdbRating, tmdbRating) {
-        buildList {
-            meta.releaseInfo?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
-            meta.genres.take(2)
-                .map { localizedGenreLabel(context, it) }
-                .mapIndexed { index, genre -> if (index == 0) genre else genre.replaceFirstChar(Char::lowercase) }
-                .joinToString(", ")
-                .takeIf { it.isNotBlank() }
-                ?.let(::add)
-            if (seasonCount > 0) {
-                add(if (seasonCount == 1) tr("1 temporada", "1 season") else tr("$seasonCount temporadas", "$seasonCount seasons"))
-            } else {
-                parseRuntimeMinutes(meta.runtime)?.let(::formatRuntimeMinutes)?.let(::add)
-            }
-            val imdb = kaiRating(imdbRating?.toString())
-            when {
-                imdb != null -> add(imdb)
-                tmdbRating != null && tmdbRating > 0f ->
-                    add(String.format(Locale.getDefault(), tr("%.1f en TMDB", "%.1f on TMDB"), tmdbRating))
-            }
-        }
+    val facts = remember(meta, seasonCount) {
+        heroFacts(meta, seasonCount) { localizedGenreLabel(context, it) }
     }
     val onFocus: (Boolean) -> Unit = { focused -> if (focused) onHeroActionFocused() }
 
@@ -152,17 +130,25 @@ fun HeroContentSection(
             title = meta.name,
             ink = ink,
             maxWidth = 380.dp,
-            maxHeight = 142.dp,
+            maxHeight = 138.dp,
             titleStyle = MaterialTheme.typography.displaySmall.copy(fontSize = if (meta.name.length > 24) 38.sp else 54.sp),
-            modifier = Modifier.width(380.dp).height(142.dp)
+            modifier = Modifier.width(380.dp).height(138.dp)
         )
-        Spacer(Modifier.height(12.dp))
+        // While the sites answer their line is already there, so the logo does not jump.
+        if (sites.isNotEmpty() || sitesPending || ratingState.rating != null) {
+            Spacer(Modifier.height(15.dp))
+            TitleRatingsRow(sites = sites, mine = ratingState.rating, ink = ink)
+            Spacer(Modifier.height(9.dp))
+        } else {
+            Spacer(Modifier.height(12.dp))
+        }
         KaiFacts(facts = facts, ink = ink, modifier = Modifier.widthIn(max = 620.dp))
         meta.description?.takeIf { it.isNotBlank() }?.let { synopsis ->
-            Spacer(Modifier.height(5.dp))
+            // The line of the focus is drawn outside of the text: it keeps clear of the facts.
+            Spacer(Modifier.height(5.dp + SYNOPSIS_EDGE))
             HeroSynopsis(synopsis = synopsis, onOpen = onShowFullDescription, onFocus = onFocus)
         }
-        Spacer(Modifier.height(15.dp))
+        Spacer(Modifier.height(17.dp))
         Row(
             modifier = Modifier
                 .then(
@@ -212,16 +198,24 @@ fun HeroContentSection(
                     onFocus = onFocus
                 )
             }
-            if (ratingState.isAvailable) {
-                val mine = ratingState.rating
-                KaiRound(
-                    icon = if (mine != null) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                    name = if (mine != null) tr("Tu nota: ${formatRating(mine)}", "Your rating: ${formatRating(mine)}") else tr("Ponerle nota", "Rate it"),
-                    selected = mine != null,
-                    onClick = onRateClick,
-                    onFocus = onFocus
-                )
-            }
+            val mine = ratingState.rating
+            KaiRound(
+                icon = if (mine != null) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                name = if (mine != null) tr("Tu nota: ${formatRating(mine)}", "Your rating: ${formatRating(mine)}") else tr("Ponerle nota", "Rate it"),
+                selected = mine != null,
+                onClick = {
+                    if (ratingState.isAvailable) {
+                        onRateClick()
+                    } else {
+                        Toast.makeText(
+                            context,
+                            tr("Para ponerle nota, conecta Trakt, Simkl o AniList en Ajustes", "To rate it, connect Trakt, Simkl or AniList in Settings"),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                },
+                onFocus = onFocus
+            )
             if (trailerAvailable) {
                 KaiRound(
                     icon = Icons.Rounded.Theaters,
@@ -339,13 +333,17 @@ internal fun DetailLoading() {
                 .background(ink.copy(alpha = 0.14f), RoundedCornerShape(corner))
         )
     }
-    Column(Modifier.fillMaxSize().padding(start = KaiMargin, top = 108.dp)) {
+    Column(Modifier.fillMaxSize().padding(start = KaiMargin, top = 76.dp)) {
         Block(290.dp, 86.dp, 18.dp, 0)
-        Spacer(Modifier.height(18.dp))
-        Block(300.dp, 13.dp, 7.dp, 1)
         Spacer(Modifier.height(11.dp))
+        Block(230.dp, RATINGS_ROW_HEIGHT, 8.dp, 1)
+        Spacer(Modifier.height(11.dp))
+        Block(300.dp, 13.dp, 7.dp, 1)
+        Spacer(Modifier.height(16.dp))
         Block(430.dp, 13.dp, 7.dp, 2)
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(7.dp))
+        Block(390.dp, 13.dp, 7.dp, 2)
+        Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) {
             Block(146.dp, 42.dp, 21.dp, 2)
             repeat(4) { Block(40.dp, 40.dp, 20.dp, 3 + it) }
