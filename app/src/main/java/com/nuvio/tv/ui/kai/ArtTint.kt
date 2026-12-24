@@ -264,7 +264,7 @@ private fun shineOf(color: Int): Float =
     (((color shr 16) and 0xFF) * 0.30f + ((color shr 8) and 0xFF) * 0.59f + (color and 0xFF) * 0.11f) / 255f
 
 // How bright the picture may be left under light letters, and how dark under dark ones.
-private const val MOST_UNDER_LIGHT = 0.52f
+private const val MOST_UNDER_LIGHT = 0.51f
 private const val LEAST_UNDER_DARK = 0.56f
 private const val DARK_VEIL_SHINE = 0.06f
 private const val LIGHT_VEIL_SHINE = 0.95f
