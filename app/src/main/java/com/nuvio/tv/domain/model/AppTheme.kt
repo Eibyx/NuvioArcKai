@@ -1,6 +1,7 @@
 package com.nuvio.tv.domain.model
 
 enum class AppTheme(val displayName: String) {
+    NUVIO("Nuvio"),
     CUSTOM("Custom"),
     GOLD("Gold"),
     JADE("Jade"),

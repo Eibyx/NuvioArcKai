@@ -108,6 +108,15 @@ import coil3.request.ImageRequest
 import coil3.request.CachePolicy
 import coil3.request.crossfade
 import coil3.request.transformations
+import com.nuvio.tv.core.artwork.ArtworkChoices
+import com.nuvio.tv.ui.kai.CARD_GROWS_FROM
+import com.nuvio.tv.ui.kai.CARD_GROW_SPEC
+import com.nuvio.tv.ui.kai.KAI_CARD_GROWTH
+import com.nuvio.tv.ui.kai.KaiAppearance
+import com.nuvio.tv.ui.kai.KaiRowFocus
+import com.nuvio.tv.ui.kai.kaiInk
+import com.nuvio.tv.ui.kai.kaiRing
+import com.nuvio.tv.ui.kai.rememberCardShift
 import com.nuvio.tv.core.image.collectionCover
 import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.FocusedPosterTrailerPlaybackTarget
@@ -167,6 +176,8 @@ internal val LocalFastScrollActive = compositionLocalOf<State<Boolean>> { mutabl
 private fun ModernContinueWatchingRowItem(
     payload: ModernPayload.ContinueWatching,
     requester: FocusRequester,
+    rowFocus: KaiRowFocus,
+    cardIndex: Int,
     isTargetItem: Boolean = false,
     cardWidth: Dp,
     imageHeight: Dp,
@@ -215,10 +226,13 @@ private fun ModernContinueWatchingRowItem(
         cardStyle = continueWatchingCardStyle,
         cornerRadius = continueWatchingCornerRadius,
         isFocused = isCardFocused,
+        rowFocus = rowFocus,
+        cardIndex = cardIndex,
         modifier = modifier
             .focusRequester(requester)
             .onFocusChanged {
                 isCardFocused = it.isFocused
+                rowFocus.onCard(cardIndex, it.isFocused)
                 if (it.isFocused) {
                     focusEventId += 1
                 }
@@ -232,6 +246,8 @@ private fun ModernCatalogRowItem(
     item: ModernCarouselItem,
     payload: ModernPayload,
     requester: FocusRequester,
+    rowFocus: KaiRowFocus,
+    cardIndex: Int,
     isTargetItem: Boolean = false,
     useLandscapePosters: Boolean,
     alwaysShowLandscapeClearlogo: Boolean = false,
@@ -406,7 +422,10 @@ private fun ModernCatalogRowItem(
         },
         onFocusStateChanged = { focused ->
             isCardFocused = focused
+            rowFocus.onCard(cardIndex, focused)
         },
+        rowFocus = rowFocus,
+        cardIndex = cardIndex,
         onClick = {
             latestOnFocused()
             item.metaPreview?.let { latestOnItemFocus(it) }
@@ -440,9 +459,10 @@ private fun ModernCatalogRowItem(
 internal fun ModernRowSection(
     row: HeroCarouselRow,
     isActiveRow: () -> Boolean,
+    isAboveActiveRow: () -> Boolean,
+    headroom: Dp,
     rowFocusRequester: FocusRequester,
     isVerticalRowsScrollingState: State<Boolean>,
-    rowTitleBottom: Dp,
     defaultBringIntoViewSpec: BringIntoViewSpec,
     focusStateCatalogRowScrollIndex: Int,
     focusStateCatalogRowScrollAnchor: String?,
@@ -530,31 +550,53 @@ internal fun ModernRowSection(
         pinnedItemKey.value = null
         pinSpent.value = true
     }
+    // The rows already passed fade out instead of being cut under the synopsis, and only the row
+    // in use shows its name: the next one just lets its posters peek out.
+    val rowPassed by remember(isAboveActiveRow) { derivedStateOf { isAboveActiveRow() } }
+    val rowInUse by remember(isActiveRow) { derivedStateOf { isActiveRow() } }
+    val rowAlpha = animateFloatAsState(
+        targetValue = if (rowPassed) 0f else 1f,
+        animationSpec = tween(if (rowPassed) 140 else 260),
+        label = "rowAlpha"
+    )
+    val titleAlpha = animateFloatAsState(
+        targetValue = if (rowInUse) 1f else 0f,
+        animationSpec = tween(if (rowInUse) 260 else 120),
+        label = "rowTitleAlpha"
+    )
+    val rowFocus = remember(rowKey) { KaiRowFocus() }
     Column(
-        modifier = Modifier.then(
-            if (blockingFocusExit.value) {
-                Modifier.focusProperties {
-                    up = FocusRequester.Cancel
-                    down = FocusRequester.Cancel
-                }
-            } else Modifier
-        )
+        modifier = Modifier
+            .graphicsLayer { alpha = rowAlpha.value }
+            .then(
+                if (blockingFocusExit.value) {
+                    Modifier.focusProperties {
+                        up = FocusRequester.Cancel
+                        down = FocusRequester.Cancel
+                    }
+                } else Modifier
+            )
     ) {
         val titleMediumStyle = MaterialTheme.typography.titleMedium
         val rowTitleStyle = remember(titleMediumStyle) {
-            titleMediumStyle.copy(fontWeight = FontWeight.SemiBold)
+            titleMediumStyle.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 20.sp)
         }
         val rowTitle = row.title
-        val textColor = NuvioTheme.colors.TextPrimary
-        val textModifier = remember(rowTitleBottom) {
-            Modifier.padding(start = 52.dp, bottom = rowTitleBottom)
+        Box(
+            modifier = Modifier
+                .height(HomeRowMetrics.titleHeight)
+                .padding(horizontal = HomeRowMetrics.start)
+                .graphicsLayer { alpha = titleAlpha.value },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Text(
+                text = rowTitle,
+                style = rowTitleStyle.directedFor(rowTitle),
+                color = kaiInk(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
-        Text(
-            text = rowTitle,
-            style = rowTitleStyle.directedFor(rowTitle),
-            color = textColor,
-            modifier = textModifier
-        )
 
         val rowListState = rowListStates.getOrPut(row.key) {
             // Resolved when the row is built, so a refresh that already moved the card is seen.
@@ -653,7 +695,7 @@ internal fun ModernRowSection(
         }
 
         val density = LocalDensity.current
-        val rowStartPadding = 52.dp
+        val rowStartPadding = HomeRowMetrics.start
         val context = LocalContext.current
         val imageLoader = context.imageLoader
 
@@ -844,18 +886,16 @@ internal fun ModernRowSection(
                             }
                         return (offset + size) - targetForTrailingEdge
                     } else {
-                        val childSmallerThanParent = childSize <= containerSize
-                        val initialTarget = parentStartOffsetPx.toFloat()
-                        val spaceAvailable = containerSize - initialTarget
-
-                        val targetForLeadingEdge =
-                            if (childSmallerThanParent && spaceAvailable < childSize) {
-                                containerSize - childSize
-                            } else {
-                                initialTarget
-                            }
-
-                        return offset - targetForLeadingEdge
+                        // The row stays still while the focus walks over the posters in view, and
+                        // only moves when the next one would not fit once it has grown.
+                        val beforeStart = offset - parentStartOffsetPx
+                        val grown = childSize * KAI_CARD_GROWTH
+                        val pastEnd = offset + grown + parentStartOffsetPx - containerSize
+                        return when {
+                            beforeStart < 0f || grown > containerSize -> beforeStart
+                            pastEnd > 0f -> pastEnd
+                            else -> 0f
+                        }
                     }
                 }
             }
@@ -924,8 +964,8 @@ internal fun ModernRowSection(
                             ?: FocusRequester.Default
                     }
                     .focusGroup(),
-                contentPadding = PaddingValues(horizontal = rowStartPadding),
-                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+                contentPadding = PaddingValues(start = rowStartPadding, end = rowStartPadding, top = headroom),
+                horizontalArrangement = Arrangement.spacedBy(HomeRowMetrics.spacing)
             ) {
                 itemsIndexed(
                     items = row.items.list,
@@ -974,6 +1014,8 @@ internal fun ModernRowSection(
                             ModernContinueWatchingRowItem(
                                 payload = payload,
                                 requester = requester,
+                                rowFocus = rowFocus,
+                                cardIndex = index,
                                 isTargetItem = isTargetItem,
                                 cardWidth = continueWatchingCardWidth,
                                 imageHeight = continueWatchingCardHeight,
@@ -1027,6 +1069,8 @@ internal fun ModernRowSection(
                                 item = item,
                                 payload = payload,
                                 requester = requester,
+                                rowFocus = rowFocus,
+                                cardIndex = index,
                                 isTargetItem = isTargetItem,
                                 useLandscapePosters = useLandscapePosters,
                                 alwaysShowLandscapeClearlogo = alwaysShowLandscapeClearlogo,
@@ -1092,6 +1136,8 @@ private fun ModernCarouselCard(
     enrichedLogoUrl: String? = null,
     enrichedBackdropUrl: String? = null,
     focusRequester: FocusRequester,
+    rowFocus: KaiRowFocus,
+    cardIndex: Int,
     onFocused: () -> Unit,
     onFocusStateChanged: (Boolean) -> Unit = {},
     onClick: () -> Unit,
@@ -1144,7 +1190,11 @@ private fun ModernCarouselCard(
             frozenLogoUrl.value = enrichedLogoUrl
         }
     }
-    val effectiveLogoUrl = frozenLogoUrl.value?.takeIf { !it.isPlaceholder() }
+    // The artwork the user picked wins over the frozen one, and is read here so that picking
+    // another redraws the card at once.
+    val chosenArtwork = (item.payload as? ModernPayload.Catalog)
+        ?.let { ArtworkChoices.of(it.itemId, item.metaPreview?.imdbId) }
+    val effectiveLogoUrl = chosenArtwork?.logo ?: frozenLogoUrl.value?.takeIf { !it.isPlaceholder() }
     // Freeze the backdrop URL for landscape cards - prevents image reload when enrichment updates backdrop.
     val dataFrozenBackdrop = item.heroPreview.frozenBackdropUrl?.takeIf { !it.isPlaceholder() }
     val frozenBackdropUrl = remember(item.key) { mutableStateOf(dataFrozenBackdrop ?: item.heroPreview.backdrop?.takeIf { !it.isPlaceholder() }) }
@@ -1155,7 +1205,7 @@ private fun ModernCarouselCard(
     if (!useLandscapeOverlayTreatment && !enrichedBackdropUrl.isNullOrBlank() && frozenBackdropUrl.value != enrichedBackdropUrl) {
         frozenBackdropUrl.value = enrichedBackdropUrl
     }
-    val effectiveBackdropUrl = frozenBackdropUrl.value?.takeIf { !it.isPlaceholder() }
+    val effectiveBackdropUrl = chosenArtwork?.backdrop ?: frozenBackdropUrl.value?.takeIf { !it.isPlaceholder() }
     var isFocused by remember { mutableStateOf(false) }
     val payload = item.payload as? ModernPayload.CollectionFolder
     val isCollectionFolder = item.payload is ModernPayload.CollectionFolder
@@ -1187,11 +1237,8 @@ private fun ModernCarouselCard(
     } else {
         item.imageUrl ?: item.heroPreview.poster ?: item.heroPreview.backdrop
     }
-    val imageUrl = when {
-        payload == null -> baseImageUrl
-        !payload.focusGifEnabled -> baseImageUrl
-        else -> baseImageUrl
-    }
+    val showsBackdrop = useLandscapeOverlayTreatment || (focusedPosterBackdropExpandEnabled && isBackdropExpanded)
+    val imageUrl = (if (showsBackdrop) chosenArtwork?.backdrop else chosenArtwork?.poster) ?: baseImageUrl
     // GIF overlay: shown on top of the base image only when focused and loaded
     val focusGifUrl = when {
         payload == null -> null
@@ -1275,16 +1322,13 @@ private fun ModernCarouselCard(
     var longPressTriggered by remember { mutableStateOf(false) }
     val longPressKeyTracker = rememberLongPressKeyTracker()
     val backgroundCardColor = NuvioTheme.colors.BackgroundCard
-    val focusRingBorder = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs)
     val titleMedium = MaterialTheme.typography.titleMedium
     val backgroundPainter = com.nuvio.tv.ui.components.rememberPosterPlaceholderPainter(cardShape, backgroundCardColor)
     val loadingPainter = com.nuvio.tv.ui.components.rememberPosterPlaceholderPainter(cardShape, backgroundCardColor, breathing = true)
-    val focusedBorder = remember(cardShape, focusRingBorder) {
-        Border(
-            border = focusRingBorder,
-            shape = cardShape
-        )
-    }
+    val focusedBorder = kaiRing(cardCornerRadius)
+    val grows = KaiAppearance.growingCards && !isBackdropExpanded
+    val shift = rememberCardShift(rowFocus, cardIndex, grows)
+    val shiftPx = with(density) { (cardWidth * (KAI_CARD_GROWTH - 1f)).toPx() }
     // While the user is dragging the list via held DPAD (see LazyColumn-level fast
     // scroll takeover in ModernHomeContent), hide focus chrome entirely — the list is
     // sliding like a touch swipe and showing a border / glow jittering across every
@@ -1380,7 +1424,11 @@ private fun ModernCarouselCard(
             shape = cardShape,
             containerColor = backgroundCardColor,
             focusedBorder = effectiveFocusedBorder,
-            focusedGlow = effectiveFocusGlow
+            focusedGlow = effectiveFocusGlow,
+            focusedScale = if (grows && !isFastScrolling) KAI_CARD_GROWTH else 1f,
+            transformOrigin = CARD_GROWS_FROM,
+            focusSpec = CARD_GROW_SPEC,
+            shiftPx = { shift.value * shiftPx }
         ) {
             Box(
                 modifier = Modifier
@@ -1537,12 +1585,13 @@ private fun ModernCarouselCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer { translationX = shift.value * shiftPx }
                     .padding(horizontal = NuvioTheme.spacing.xs)
             ) {
                 Text(
                     text = item.title,
                     style = labelTitleStyle.directedFor(item.title),
-                    color = NuvioTheme.colors.TextPrimary,
+                    color = kaiInk(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

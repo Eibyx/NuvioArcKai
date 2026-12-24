@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.components
 
 import android.os.Build
 import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -75,6 +77,9 @@ fun LightweightCard(
     focusedBorder: Border = Border.None,
     focusedGlow: Glow = Glow.None,
     focusedScale: Float = 1f,
+    transformOrigin: TransformOrigin = TransformOrigin.Center,
+    focusSpec: AnimationSpec<Float>? = null,
+    shiftPx: () -> Float = { 0f },
     content: @Composable ColumnScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -86,7 +91,7 @@ fun LightweightCard(
     )
     val scale = animateFloatAsState(
         targetValue = if (focused && !pressed) focusedScale else 1f,
-        animationSpec = tween(
+        animationSpec = focusSpec ?: tween(
             durationMillis = if (focused && !pressed) FOCUS_SCALE_DURATION_MS else UNFOCUS_SCALE_DURATION_MS,
             easing = SCALE_EASING
         ),
@@ -137,9 +142,13 @@ fun LightweightCard(
                     }
                     onLongClick { false }
                 }
+                // Inside the focusable: a list scrolls to where the card rests, not to where it
+                // is in the middle of growing or moving aside.
                 .graphicsLayer {
+                    this.transformOrigin = transformOrigin
                     scaleX = scale.value
                     scaleY = scale.value
+                    translationX = shiftPx()
                 }
                 .then(
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

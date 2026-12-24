@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.screens.home
 
 import com.nuvio.tv.ui.theme.NuvioTheme
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -10,7 +11,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,6 +25,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,6 +50,13 @@ import com.nuvio.tv.domain.model.LibraryListTab
 import com.nuvio.tv.domain.model.LibrarySourceMode
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.isSeriesLikeType
+import com.nuvio.tv.ui.components.posteroptions.ChooseArtworkButton
+import com.nuvio.tv.ui.kai.ArtworkPicker
+import com.nuvio.tv.ui.kai.KaiAppearance
+import com.nuvio.tv.ui.kai.artworkTarget
+import com.nuvio.tv.ui.kai.KaiHomeSection
+import com.nuvio.tv.ui.kai.KaiPageBox
+import com.nuvio.tv.ui.kai.KaiPill
 import com.nuvio.tv.ui.components.ErrorState
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.LocalStartupLoadingState
@@ -478,6 +490,10 @@ fun HomeScreen(
                 onNavigateToDetail(item.id, item.apiType, selectedPoster.addonBaseUrl)
                 posterOptionsTarget = null
             },
+            onChooseArtwork = {
+                posterOptionsTarget = null
+                ArtworkPicker.open(item.artworkTarget())
+            },
             onToggleLibrary = {
                 if (uiState.librarySourceMode != LibrarySourceMode.LOCAL) {
                     viewModel.openPosterListPicker(item, selectedPoster.addonBaseUrl)
@@ -590,6 +606,44 @@ private fun ClassicHomeRoute(
 }
 
 @Composable
+private fun KaiEmptySection(section: KaiHomeSection, loading: Boolean, onShowAll: () -> Unit) {
+    val requester = com.nuvio.tv.LocalContentFocusRequester.current
+    LaunchedEffect(section) {
+        repeat(2) { withFrameNanos { } }
+        runCatching { requester.requestFocus() }
+    }
+    KaiPageBox {
+        Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            val name = when (section) {
+                KaiHomeSection.MOVIES -> "películas"
+                KaiHomeSection.SERIES -> "series"
+                else -> "anime"
+            }
+            Text(
+                text = if (loading) "Cargando $name…" else "Todavía no hay catálogos de $name",
+                style = MaterialTheme.typography.headlineSmall,
+                color = NuvioTheme.colors.TextPrimary
+            )
+            Text(
+                text = "Instala un add-on con catálogos de $name en Ajustes, Add-ons.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = NuvioTheme.colors.TextSecondary
+            )
+            KaiPill(
+                text = "Ver todo",
+                onClick = onShowAll,
+                height = 36.dp,
+                modifier = Modifier.focusRequester(requester)
+            )
+        }
+    }
+}
+
+@Composable
 private fun GridHomeRoute(
     viewModel: HomeViewModel,
     uiState: HomeUiState,
@@ -680,9 +734,28 @@ private fun ModernHomeRoute(
             viewModel.onEvent(HomeEvent.OnRemoveContinueWatching(contentId, season, episode, isNextUp))
         }
     }
-    val saveModernFocusState = remember(viewModel) {
+    val section = KaiAppearance.homeSection
+    val sectionPresentation = remember(modernPresentation, section) { modernPresentation.only(section) }
+    val saveModernFocusState = remember(viewModel, section) {
         { vi: Int, vo: Int, rk: String?, ikm: Map<String, String>, m: Map<String, Int>, ma: Map<String, String>, ri: Int, ii: Int ->
-            viewModel.saveFocusState(vi, vo, rk, ikm, m, ma, ri, ii)
+            if (section == KaiHomeSection.ALL) {
+                viewModel.saveFocusState(vi, vo, rk, ikm, m, ma, ri, ii)
+            } else {
+                HomeSectionFocus.save(
+                    section,
+                    HomeScreenFocusState(
+                        verticalScrollIndex = vi,
+                        verticalScrollOffset = vo,
+                        focusedRowKey = rk,
+                        focusedItemKeyByRow = ikm,
+                        focusedRowIndex = ri,
+                        focusedItemIndex = ii,
+                        catalogRowScrollStates = m,
+                        catalogRowScrollAnchors = ma,
+                        hasSavedFocus = true
+                    )
+                )
+            }
             // Authoritative: this is the row that actually held focus when Home went away.
             viewModel.setLiveFocusedRowKey(rk)
         }
@@ -692,10 +765,21 @@ private fun ModernHomeRoute(
             viewModel.preloadAdjacentItem(item)
         }
     }
+    // Back leaves a section before it opens the menu.
+    BackHandler(enabled = section != KaiHomeSection.ALL) { KaiAppearance.homeSection = KaiHomeSection.ALL }
+    if (section != KaiHomeSection.ALL && sectionPresentation.rows.list.isEmpty()) {
+        KaiEmptySection(
+            section = section,
+            loading = uiState.isLoading,
+            onShowAll = { KaiAppearance.homeSection = KaiHomeSection.ALL }
+        )
+        return
+    }
+    key(section) {
     ModernHomeContent(
         uiState = uiState,
-        modernPresentation = modernPresentation,
-        focusState = focusState,
+        modernPresentation = sectionPresentation,
+        focusState = if (section == KaiHomeSection.ALL) focusState else HomeSectionFocus.of(section),
         scrollToTopTrigger = scrollToTopTrigger,
         enrichingItemId = enrichingItemId,
         enrichedPreviews = enrichedPreviews,
@@ -728,6 +812,7 @@ private fun ModernHomeRoute(
             { catalogKey: String -> viewModel.requestLazyCatalogLoad(catalogKey) }
         }
     )
+    }
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -742,7 +827,8 @@ private fun HomePosterOptionsDialog(
     onDismiss: () -> Unit,
     onDetails: () -> Unit,
     onToggleLibrary: () -> Unit,
-    onToggleWatched: () -> Unit
+    onToggleWatched: () -> Unit,
+    onChooseArtwork: () -> Unit
 ) {
     val primaryFocusRequester = remember { FocusRequester() }
 
@@ -767,6 +853,8 @@ private fun HomePosterOptionsDialog(
         ) {
             Text(stringResource(R.string.cw_action_go_to_details))
         }
+
+        ChooseArtworkButton(onChooseArtwork)
 
         Button(
             onClick = onToggleLibrary,

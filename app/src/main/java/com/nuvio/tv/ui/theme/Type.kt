@@ -32,7 +32,15 @@ val OpenSansFamily = FontFamily(
     Font(R.font.opensans_variable, FontWeight.Bold)
 )
 
+val OutfitFamily = FontFamily(
+    Font(R.font.outfit_variable, FontWeight.Normal),
+    Font(R.font.outfit_variable, FontWeight.Medium),
+    Font(R.font.outfit_variable, FontWeight.SemiBold),
+    Font(R.font.outfit_variable, FontWeight.Bold)
+)
+
 fun getFontFamily(appFont: AppFont): FontFamily = when (appFont) {
+    AppFont.OUTFIT -> OutfitFamily
     AppFont.INTER -> InterFamily
     AppFont.DM_SANS -> DMSansFamily
     AppFont.OPEN_SANS -> OpenSansFamily

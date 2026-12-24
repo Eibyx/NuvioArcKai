@@ -87,7 +87,8 @@ internal fun ModernHomeRowsList(
     onFastScrollingChanged: (Boolean) -> Unit,
     contentFocusRequester: FocusRequester,
     rowsViewportHeight: Dp,
-    catalogBottomPadding: Dp,
+    rowCardHeight: Dp,
+    rowIndexByKey: StableMap<String, Int>,
     verticalRowBringIntoViewSpec: BringIntoViewSpec,
     onRowItemFocusedInternal: (String, Int, Boolean) -> Unit,
     onNavigateToDetail: (String, String, String) -> Unit,
@@ -290,8 +291,6 @@ internal fun ModernHomeRowsList(
                 .fillMaxWidth()
                 .recompositionHighlighter()
                 .height(rowsViewportHeight)
-                .padding(bottom = catalogBottomPadding)
-                .clipToBounds()
                 .focusRequester(contentFocusRequester)
                 .focusRestorer { focusRestorerRequester() }
                 .onPreviewKeyEvent { event ->
@@ -367,13 +366,13 @@ internal fun ModernHomeRowsList(
                     },
                 ),
             contentPadding = PaddingValues(bottom = rowsViewportHeight),
-            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl)
+            verticalArrangement = Arrangement.spacedBy(HomeRowMetrics.rowSpacing(rowCardHeight))
         ) {
             itemsIndexed(
                 items = carouselRows.list,
                 key = { _, row -> row.key },
                 contentType = { _, row -> row.apiType ?: "modern_home_row" }
-            ) { _, row ->
+            ) { rowIndex, row ->
                 val stableOnContinueWatchingOptions = remember(onContinueWatchingOptions) {
                     { item: ContinueWatchingItem -> onContinueWatchingOptions(item) }
                 }
@@ -426,11 +425,20 @@ internal fun ModernHomeRowsList(
                         }
                     }
                 }
+                val latestRowIndex = rememberUpdatedState(rowIndex)
+                val latestRowIndexByKey = rememberUpdatedState(rowIndexByKey)
+                val isAboveActiveRowLambda = remember(row.key) {
+                    {
+                        val active = activeRowKey.value?.let { latestRowIndexByKey.value[it] } ?: 0
+                        latestRowIndex.value < active
+                    }
+                }
                 ModernRowSection(
                     row = row,
                     isActiveRow = isActiveRowLambda,
+                    isAboveActiveRow = isAboveActiveRowLambda,
+                    headroom = HomeRowMetrics.headroom(rowCardHeight),
                     rowFocusRequester = rowFocusRequesters.getOrPut(row.key) { FocusRequester() },
-                    rowTitleBottom = 14.dp, // rowTitleBottom
                     defaultBringIntoViewSpec = defaultBringIntoViewSpec,
                     focusStateCatalogRowScrollIndex = focusState.catalogRowScrollStates[row.key] ?: 0,
                     focusStateCatalogRowScrollAnchor = focusState.catalogRowScrollAnchors[row.key],

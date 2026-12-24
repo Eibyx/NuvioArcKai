@@ -31,7 +31,26 @@ internal const val MODERN_HERO_TEXT_WIDTH_FRACTION = 0.42f
 internal const val MODERN_HERO_MEDIA_WIDTH_FRACTION = 0.72f
 internal const val MODERN_TRAILER_OVERSCAN_ZOOM = 1.35f
 internal const val MODERN_HERO_FOCUS_DEBOUNCE_MS = 450L
-internal val MODERN_ROW_HEADER_FOCUS_INSET = 40.dp
+
+/**
+ * Measures of the Home rows. They live together because the list needs to know, before drawing
+ * anything, where the card in focus ends up once it has grown.
+ */
+internal object HomeRowMetrics {
+    val start = 36.dp
+    val spacing = 12.dp
+    val titleHeight = 20.dp
+    /** Between the card and its ring, plus the ring. */
+    private val ring = 10.dp
+    private val peek = 36.dp
+    private val gap = 28.dp
+
+    fun headroom(cardHeight: androidx.compose.ui.unit.Dp) = cardHeight * (com.nuvio.tv.ui.kai.KAI_CARD_GROWTH - 1f) + ring
+    fun cardTop(cardHeight: androidx.compose.ui.unit.Dp) = titleHeight + headroom(cardHeight)
+    fun viewport(cardHeight: androidx.compose.ui.unit.Dp) = cardTop(cardHeight) + cardHeight + gap + peek
+    /** Negative: the title of a row lies over the row above, which is where its posters peek out. */
+    fun rowSpacing(cardHeight: androidx.compose.ui.unit.Dp) = gap - cardTop(cardHeight)
+}
 internal const val MODERN_CONTINUE_WATCHING_ROW_KEY = "continue_watching"
 internal const val MODERN_UPCOMING_ROW_KEY = "upcoming_section"
 internal val MODERN_LANDSCAPE_LOGO_GRADIENT = Brush.verticalGradient(

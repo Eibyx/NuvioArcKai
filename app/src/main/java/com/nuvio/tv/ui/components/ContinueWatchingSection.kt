@@ -52,6 +52,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
@@ -70,6 +71,13 @@ import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
 import com.nuvio.tv.ui.screens.home.ContinueWatchingItem
 import com.nuvio.tv.ui.screens.home.canMarkWatched
+import com.nuvio.tv.ui.kai.CARD_GROWS_FROM
+import com.nuvio.tv.ui.kai.CARD_GROW_SPEC
+import com.nuvio.tv.ui.kai.KAI_CARD_GROWTH
+import com.nuvio.tv.ui.kai.KaiAppearance
+import com.nuvio.tv.ui.kai.KaiRowFocus
+import com.nuvio.tv.ui.kai.kaiRing
+import com.nuvio.tv.ui.kai.rememberCardShift
 import com.nuvio.tv.ui.theme.NuvioTheme
 import androidx.compose.ui.platform.LocalContext
 import coil3.compose.AsyncImage
@@ -467,7 +475,9 @@ fun ContinueWatchingCard(
     isFocused: Boolean = false,
     cornerRadius: Dp = NuvioTheme.radii.md,
     posterTitleOverride: TextStyle? = null,
-    showAiredBadge: Boolean = true
+    showAiredBadge: Boolean = true,
+    rowFocus: KaiRowFocus? = null,
+    cardIndex: Int = 0
 ) {
     val isPosterStyle = cardStyle == ContinueWatchingCardStyle.POSTER
     val isWideStyle = cardStyle == ContinueWatchingCardStyle.WIDE
@@ -641,15 +651,19 @@ fun ContinueWatchingCard(
         builder.build()
     }
 
-    val bgColor = NuvioTheme.colors.Background
-    val badgeBackground = remember(bgColor, nextUp) {
+    // Written over a still, so it is dark with white text on the light theme too.
+    val bgColor = Color(0xFF07060C)
+    val badgeBackground = remember(nextUp) {
         when {
             nextUp?.isPremiere == true -> CwPremiereBadgeColor
             nextUp?.isNewSeasonRelease == true -> CwNewSeasonBadgeColor
             nextUp?.isReleaseAlert == true -> CwNewEpisodeBadgeColor
-            else -> bgColor.copy(alpha = 0.8f)
+            else -> bgColor.copy(alpha = 0.66f)
         }
     }
+    val grows = rowFocus != null && KaiAppearance.growingCards
+    val shift = rememberCardShift(rowFocus, cardIndex, grows)
+    val shiftPx = with(density) { (cardWidth * (KAI_CARD_GROWTH - 1f)).toPx() }
     
     val bgCardColor = NuvioTheme.colors.BackgroundCard
     val backgroundPainter = rememberPosterPlaceholderPainter(cwCardShape, bgCardColor)
@@ -697,14 +711,11 @@ fun ContinueWatchingCard(
         shape = cwCardShape,
         containerColor = Color.Transparent,
         // With text under the artwork the card border would ring the text too, so the artwork draws its own.
-        focusedBorder = if (textBelowArtwork) {
-            Border.None
-        } else {
-            Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = cwCardShape
-            )
-        }
+        focusedBorder = if (textBelowArtwork) Border.None else kaiRing(cornerRadius),
+        focusedScale = if (grows) KAI_CARD_GROWTH else 1f,
+        transformOrigin = if (grows) CARD_GROWS_FROM else TransformOrigin.Center,
+        focusSpec = if (grows) CARD_GROW_SPEC else null,
+        shiftPx = { shift.value * shiftPx }
     ) {
         if (isWideStyle) {
             WideCardContent(
@@ -864,7 +875,7 @@ fun ContinueWatchingCard(
                         Text(
                             text = badgeText,
                             style = MaterialTheme.typography.labelSmall,
-                            color = NuvioTheme.colors.TextPrimary
+                            color = Color.White
                         )
                     }
                 }
@@ -882,7 +893,7 @@ fun ContinueWatchingCard(
                                 if (isPosterStyle) {
                                     Modifier
                                         .clip(RoundedCornerShape(999.dp))
-                                        .background(NuvioTheme.colors.Background.copy(alpha = 0.7f))
+                                        .background(bgColor.copy(alpha = 0.7f))
                                         .padding(NuvioTheme.spacing.xxs)
                                 } else {
                                     Modifier
@@ -894,14 +905,14 @@ fun ContinueWatchingCard(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(1.5.dp))
                                 .height(3.dp)
-                                .background(Color.Black.copy(alpha = 0.3f))
+                                .background(Color.White.copy(alpha = 0.28f))
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(progressFraction)
                                     .clip(RoundedCornerShape(1.5.dp))
                                     .height(3.dp)
-                                    .background(NuvioTheme.colors.Secondary)
+                                    .background(NuvioTheme.focusRing.brush())
                             )
                         }
                     }
@@ -1127,7 +1138,7 @@ private fun ContinueWatchingCardText(
         Text(
             text = episodeStr,
             style = MaterialTheme.typography.labelMedium,
-            color = NuvioTheme.colors.TextPrimary
+            color = Color.White.copy(alpha = 0.86f)
         )
     }
 
@@ -1135,14 +1146,14 @@ private fun ContinueWatchingCardText(
         text = titleText,
         focused = titleMarqueeActive,
         style = titleStyle,
-        color = NuvioTheme.colors.TextPrimary
+        color = Color.White
     )
 
     episodeTitle?.let { title ->
         Text(
             text = title,
             style = MaterialTheme.typography.bodySmall,
-            color = NuvioTheme.extendedColors.textSecondary,
+            color = Color.White.copy(alpha = 0.72f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -1190,6 +1201,13 @@ fun ContinueWatchingOptionsDialog(
         ) {
             Text(stringResource(R.string.cw_action_go_to_details))
         }
+
+        com.nuvio.tv.ui.components.posteroptions.ChooseArtworkButton(
+            onClick = {
+                onDismiss()
+                com.nuvio.tv.ui.kai.ArtworkPicker.open(item.artworkTarget())
+            }
+        )
 
         if (showPlayManually && isPlayEnabled) {
             Button(
@@ -1241,6 +1259,27 @@ fun ContinueWatchingOptionsDialog(
             Text(stringResource(R.string.cw_action_remove))
         }
     }
+}
+
+private fun ContinueWatchingItem.artworkTarget() = when (this) {
+    is ContinueWatchingItem.InProgress -> com.nuvio.tv.ui.kai.ArtworkTarget(
+        id = progress.contentId,
+        imdbId = null,
+        type = progress.contentType,
+        title = progress.name,
+        logo = progress.logo,
+        backdrop = progress.backdrop,
+        poster = progress.poster
+    )
+    is ContinueWatchingItem.NextUp -> com.nuvio.tv.ui.kai.ArtworkTarget(
+        id = info.contentId,
+        imdbId = null,
+        type = info.contentType,
+        title = info.name,
+        logo = info.logo,
+        backdrop = info.backdrop,
+        poster = info.poster
+    )
 }
 
 private fun isSelectKey(keyCode: Int): Boolean {

@@ -46,6 +46,8 @@ import com.nuvio.tv.domain.model.isSeriesLikeType
 import com.nuvio.tv.domain.model.localizedMembershipTitle
 import com.nuvio.tv.domain.model.LibrarySourceMode
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.kai.ArtworkPicker
+import com.nuvio.tv.ui.kai.artworkTarget
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -59,7 +61,8 @@ fun PosterOptionsDialog(
     onDismiss: () -> Unit,
     onDetails: () -> Unit,
     onToggleLibrary: () -> Unit,
-    onToggleWatched: () -> Unit
+    onToggleWatched: () -> Unit,
+    onChooseArtwork: () -> Unit
 ) {
     val primaryFocusRequester = remember { FocusRequester() }
 
@@ -84,6 +87,8 @@ fun PosterOptionsDialog(
         ) {
             Text(stringResource(R.string.cw_action_go_to_details))
         }
+
+        ChooseArtworkButton(onChooseArtwork)
 
         Button(
             onClick = onToggleLibrary,
@@ -124,6 +129,21 @@ fun PosterOptionsDialog(
                 }
             )
         }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+internal fun ChooseArtworkButton(onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = ButtonDefaults.colors(
+            containerColor = NuvioTheme.colors.BackgroundCard,
+            contentColor = NuvioTheme.colors.TextPrimary
+        )
+    ) {
+        Text("Cambiar logo, fondo o póster")
     }
 }
 
@@ -244,6 +264,10 @@ fun PosterOptionsHost(
             onDetails = {
                 onNavigateToDetail(target.id, target.apiType, state.addonBaseUrl)
                 controller.dismiss()
+            },
+            onChooseArtwork = {
+                controller.dismiss()
+                ArtworkPicker.open(target.artworkTarget())
             },
             onToggleLibrary = {
                 if (state.librarySourceMode != LibrarySourceMode.LOCAL) {

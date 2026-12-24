@@ -100,6 +100,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         DeviceMemoryTier.init(this)
         MemoryBudget.init()
         super.onCreate()
+        com.nuvio.tv.ui.kai.KaiAppearance.init(this)
+        com.nuvio.tv.core.artwork.ArtworkChoices.init(this)
         registerActivityLifecycleCallbacks(com.nuvio.tv.core.usenet.UsenetAppLifecycle())
         // Lite edition skips crash reporting (Sentry SDK footprint + a blocking
         // DataStore read on the main thread) and the Android TV launcher-channel sync

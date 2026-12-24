@@ -26,7 +26,31 @@ data class ThemeColorPalette(
     val playerOverlay: Color = Color(0xCC000000)
 )
 
+private val nuvioGradient = listOf(
+    Color(0xFF36D3F3),
+    Color(0xFF7A55F7),
+    Color(0xFFE052E6)
+)
+
 object ThemeColors {
+    val Nuvio = ThemeColorPalette(
+        secondary = Color(0xFF7A55F7),
+        secondaryVariant = Color(0xFFE052E6),
+        accentGradient = nuvioGradient,
+        focusRing = Color(0xFF8FA6FF),
+        focusRingGradient = nuvioGradient,
+        focusBackground = Color(0xFF2A2250),
+        background = Color(0xFF0C0B14),
+        backgroundElevated = Color(0xFF171523),
+        backgroundCard = Color(0xFF1D1B2B),
+        surface = Color(0xFF1A1828),
+        surfaceVariant = Color(0xFF272439),
+        panel = Color(0xFF171523),
+        field = Color(0xFF211E32),
+        menu = Color(0xFF1A1828),
+        modal = Color(0xFF171523)
+    )
+
     val Crimson = ThemeColorPalette(
         secondary = NuvioPrimitives.red500,
         secondaryVariant = NuvioPrimitives.red600,
@@ -96,6 +120,7 @@ object ThemeColors {
         customColors: CustomThemeColors = CustomThemeColors.Default
     ): ThemeColorPalette {
         return when (theme) {
+            AppTheme.NUVIO -> Nuvio
             AppTheme.CUSTOM -> customColors.toColorPalette()
             AppTheme.GOLD -> SupporterThemeColors.Gold
             AppTheme.JADE -> SupporterThemeColors.Jade

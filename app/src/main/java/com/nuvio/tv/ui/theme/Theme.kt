@@ -3,11 +3,14 @@ package com.nuvio.tv.ui.theme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Typography
 import androidx.tv.material3.darkColorScheme
+import androidx.tv.material3.lightColorScheme
 import com.nuvio.tv.domain.model.AppFont
 import com.nuvio.tv.domain.model.AppTheme
 import com.nuvio.tv.domain.model.CustomThemeColors
@@ -41,9 +44,11 @@ val LocalNuvioExtendedColors = staticCompositionLocalOf {
 
 val LocalNuvioTextStyles = staticCompositionLocalOf { NuvioTextStyles }
 
-val LocalAppTheme = staticCompositionLocalOf { AppTheme.WHITE }
+val LocalAppTheme = staticCompositionLocalOf { AppTheme.NUVIO }
 
-val LocalThemePalette = staticCompositionLocalOf { ThemeColors.White }
+val LocalThemePalette = staticCompositionLocalOf { ThemeColors.Nuvio }
+
+private val LocalDarkPalette = staticCompositionLocalOf { ThemeColors.Nuvio }
 
 val LocalSettingsUiStyle = staticCompositionLocalOf { SettingsUiStyle.CLASSIC }
 
@@ -60,33 +65,99 @@ fun NuvioTheme(
     amoledSurfacesMode: Boolean = false,
     settingsUiStyle: SettingsUiStyle = SettingsUiStyle.CLASSIC,
     customThemeColors: CustomThemeColors = CustomThemeColors.Default,
+    lightMode: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val palette = androidx.compose.runtime.remember(appTheme, customThemeColors) {
+    val darkPalette = remember(appTheme, customThemeColors) {
         ThemeColors.getColorPalette(appTheme, customThemeColors)
     }
-    val focusRingStyle = createFocusRingStyle(palette)
-    val colorScheme = NuvioColorScheme(
-        palette = palette,
-        amoledMode = amoledMode,
-        amoledSurfacesMode = amoledSurfacesMode
-    )
-    val typography = buildNuvioTypography(getFontFamily(appFont))
-    val textStyles = buildNuvioTextStyles(typography)
+    val typography = remember(appFont) { buildNuvioTypography(getFontFamily(appFont)) }
+    CompositionLocalProvider(
+        LocalAppTheme provides appTheme,
+        LocalDarkPalette provides darkPalette,
+        LocalSettingsUiStyle provides settingsUiStyle
+    ) {
+        ThemedColors(
+            palette = if (lightMode) remember(darkPalette) { darkPalette.toLight() } else darkPalette,
+            typography = typography,
+            amoledMode = amoledMode && !lightMode,
+            amoledSurfacesMode = amoledSurfacesMode && !lightMode,
+            isLight = lightMode,
+            content = content
+        )
+    }
+}
 
-    val materialColorScheme = darkColorScheme(
-        primary = colorScheme.Primary,
-        onPrimary = colorScheme.OnPrimary,
-        secondary = colorScheme.Secondary,
-        onSecondary = colorScheme.OnSecondary,
-        background = colorScheme.Background,
-        surface = colorScheme.Surface,
-        surfaceVariant = colorScheme.SurfaceVariant,
-        onBackground = colorScheme.TextPrimary,
-        onSurface = colorScheme.TextPrimary,
-        onSurfaceVariant = colorScheme.TextSecondary,
-        error = colorScheme.Error
+/** The same theme on dark, whatever the app shows: what sits on top of a video. */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun NuvioDarkTheme(content: @Composable () -> Unit) {
+    if (!NuvioTheme.colors.isLight) {
+        content()
+        return
+    }
+    ThemedColors(
+        palette = LocalDarkPalette.current,
+        typography = MaterialTheme.typography,
+        amoledMode = false,
+        amoledSurfacesMode = false,
+        isLight = false,
+        content = content
     )
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun ThemedColors(
+    palette: ThemeColorPalette,
+    typography: Typography,
+    amoledMode: Boolean,
+    amoledSurfacesMode: Boolean,
+    isLight: Boolean,
+    content: @Composable () -> Unit
+) {
+    val focusRingStyle = remember(palette) { createFocusRingStyle(palette) }
+    val colorScheme = remember(palette, amoledMode, amoledSurfacesMode, isLight) {
+        NuvioColorScheme(
+            palette = palette,
+            amoledMode = amoledMode,
+            amoledSurfacesMode = amoledSurfacesMode,
+            isLight = isLight
+        )
+    }
+    val textStyles = remember(typography) { buildNuvioTextStyles(typography) }
+
+    val materialColorScheme = remember(colorScheme) {
+        if (isLight) {
+            lightColorScheme(
+                primary = colorScheme.Primary,
+                onPrimary = colorScheme.OnPrimary,
+                secondary = colorScheme.Secondary,
+                onSecondary = colorScheme.OnSecondary,
+                background = colorScheme.Background,
+                surface = colorScheme.Surface,
+                surfaceVariant = colorScheme.SurfaceVariant,
+                onBackground = colorScheme.TextPrimary,
+                onSurface = colorScheme.TextPrimary,
+                onSurfaceVariant = colorScheme.TextSecondary,
+                error = colorScheme.Error
+            )
+        } else {
+            darkColorScheme(
+                primary = colorScheme.Primary,
+                onPrimary = colorScheme.OnPrimary,
+                secondary = colorScheme.Secondary,
+                onSecondary = colorScheme.OnSecondary,
+                background = colorScheme.Background,
+                surface = colorScheme.Surface,
+                surfaceVariant = colorScheme.SurfaceVariant,
+                onBackground = colorScheme.TextPrimary,
+                onSurface = colorScheme.TextPrimary,
+                onSurfaceVariant = colorScheme.TextSecondary,
+                error = colorScheme.Error
+            )
+        }
+    }
 
     val extendedColors = NuvioExtendedColors(
         backgroundElevated = colorScheme.BackgroundElevated,
@@ -102,9 +173,7 @@ fun NuvioTheme(
         LocalNuvioColors provides colorScheme,
         LocalNuvioExtendedColors provides extendedColors,
         LocalNuvioTextStyles provides textStyles,
-        LocalAppTheme provides appTheme,
         LocalThemePalette provides palette,
-        LocalSettingsUiStyle provides settingsUiStyle,
         LocalNuvioFocusRingStyle provides focusRingStyle
     ) {
         MaterialTheme(

@@ -177,7 +177,6 @@ import com.nuvio.tv.domain.model.ProfileBackgroundSelection
 import com.nuvio.tv.domain.model.resolveProfileBackgroundSelection
 import com.nuvio.tv.domain.model.SettingsUiStyle
 import com.nuvio.tv.domain.model.resolveAppTheme
-import com.nuvio.tv.domain.model.resolveCustomThemeColors
 import com.nuvio.tv.domain.deeplink.AppDeepLink
 import com.nuvio.tv.domain.repository.AddonRepository
 import com.nuvio.tv.ui.components.NuvioScrollDefaults
@@ -202,6 +201,11 @@ import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.theme.NuvioPrimitives
 import com.nuvio.tv.ui.theme.NuvioRadii
 import com.nuvio.tv.ui.theme.NuvioStrokes
+import com.nuvio.tv.ui.kai.KaiAppearance
+import com.nuvio.tv.ui.kai.KaiHomeSection
+import com.nuvio.tv.ui.kai.KaiMenuHandle
+import com.nuvio.tv.ui.kai.KaiMenuItem
+import com.nuvio.tv.ui.kai.KaiTopMenu
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.theme.ThemeColors
 import com.nuvio.tv.ui.theme.accentBrush
@@ -251,10 +255,10 @@ data class DrawerItem(
 )
 
 private data class MainUiPrefs(
-    val theme: AppTheme = AppTheme.WHITE,
+    val theme: AppTheme = AppTheme.NUVIO,
     val customThemeColors: CustomThemeColors = CustomThemeColors.Default,
     val memberAccess: MemberAccess = MemberAccess.None,
-    val font: AppFont = AppFont.INTER,
+    val font: AppFont = AppFont.OUTFIT,
     val amoledMode: Boolean = false,
     val amoledSurfacesMode: Boolean = false,
     val hasChosenLayout: Boolean? = null,
@@ -533,10 +537,7 @@ open class MainActivity : ComponentActivity() {
                     themeDataStore.themeSelection,
                     memberAccessRepository.access
                 ) { selection, memberAccess ->
-                    selection.copy(
-                        theme = resolveAppTheme(selection.theme, memberAccess.entitlements),
-                        customColors = resolveCustomThemeColors(selection.customColors, memberAccess.tier)
-                    ) to memberAccess
+                    selection.copy(theme = resolveAppTheme(selection.theme)) to memberAccess
                 }
                 // Group flows into two batches to reduce intermediate flow allocations.
                 // Each batch uses a single combine() instead of chaining .combine() calls,
@@ -549,7 +550,7 @@ open class MainActivity : ComponentActivity() {
                     experienceModeDataStore.mode,
                 ) { themeAndAccess, font, amoledMode, amoledSurfacesMode, experienceMode ->
                     MainUiPrefs(
-                        theme = themeAndAccess.first.theme ?: AppTheme.WHITE,
+                        theme = resolveAppTheme(themeAndAccess.first.theme),
                         customThemeColors = themeAndAccess.first.customColors,
                         memberAccess = themeAndAccess.second,
                         font = font,
@@ -634,7 +635,8 @@ open class MainActivity : ComponentActivity() {
                 appFont = mainUiPrefs.font,
                 amoledMode = mainUiPrefs.amoledMode,
                 amoledSurfacesMode = mainUiPrefs.amoledSurfacesMode,
-                settingsUiStyle = mainUiPrefs.settingsUiStyle
+                settingsUiStyle = mainUiPrefs.settingsUiStyle,
+                lightMode = KaiAppearance.light
             ) {
                 val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
                 val bringIntoViewSpec = if (mainUiPrefs.smoothBringIntoViewEnabled) {
@@ -692,7 +694,7 @@ open class MainActivity : ComponentActivity() {
                             .apply()
                     }
                     val activeTheme = mainUiPrefs.theme
-                    if (splashPreferencesReady && activeTheme != AppTheme.WHITE) {
+                    if (splashPreferencesReady && activeTheme != AppTheme.NUVIO) {
                         splashPrefs.edit().putString("theme_$activeProfileId", activeTheme.name).apply()
                     } else if (splashPreferencesReady) {
                         splashPrefs.edit().remove("theme_$activeProfileId").apply()
@@ -711,7 +713,7 @@ open class MainActivity : ComponentActivity() {
                         ?: activeTheme.takeIf { splashPreferencesReady }
                         ?: splashPrefs.getString("theme_$activeProfileId", null)
                             ?.let { name -> AppTheme.entries.firstOrNull { it.name == name } }
-                        ?: AppTheme.WHITE
+                        ?: AppTheme.NUVIO
                     SplashBackground(
                         profileColorHex = if (hasFocusedOverride) focusedSplashColor else (colorHex ?: fallbackColor),
                         backgroundUrl = resolvedBgUrl,
@@ -1244,7 +1246,21 @@ open class MainActivity : ComponentActivity() {
                         }
                         Box(modifier = Modifier.fillMaxSize()) {
                             CompositionLocalProvider(LocalNavViewModelStoreOwner provides navViewModelStoreOwner) {
-                                if (modernSidebarEnabled) {
+                                if (KaiAppearance.topMenu) {
+                                    KaiTopMenuScaffold(
+                                        longPressBackHeld = longPressBackHeld,
+                                        navController = navController,
+                                        startDestination = startDestination,
+                                        currentRoute = currentRoute,
+                                        rootRoutes = rootRoutes,
+                                        activeProfileName = activeProfile?.name ?: "",
+                                        activeProfileColorHex = activeProfile?.avatarColorHex ?: "#7A55F7",
+                                        activeProfileAvatarImageUrl = activeProfileAvatarImageUrl,
+                                        onSwitchProfile = handleSwitchProfile,
+                                        onNavigate = { optimisticRoute = it },
+                                        onExitApp = handleExitApp
+                                    )
+                                } else if (modernSidebarEnabled) {
                                     ModernSidebarScaffold(
                                         longPressBackHeld = longPressBackHeld,
                                         navController = navController,
@@ -1313,6 +1329,7 @@ open class MainActivity : ComponentActivity() {
                              * `MainAppContent.kt` at the same level.
                              */
                             RewatchPromptOverlay(repository = rewatchConsentRepository)
+                            com.nuvio.tv.ui.kai.ArtworkPickerHost()
                             AmbientModeHost(
                                 controller = ambientIdleController,
                                 allowed = currentRoute?.startsWith("player/") != true &&
@@ -1503,6 +1520,219 @@ private fun SidebarFocusRecoveryEffect(
         repeat(SIDEBAR_FOCUS_RECOVERY_ATTEMPTS) {
             repeat(2) { withFrameNanos { } }
             if (runCatching { requester.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+        }
+    }
+}
+
+private const val KAI_MENU_MOVIES = "kai:movies"
+private const val KAI_MENU_SERIES = "kai:series"
+private const val KAI_MENU_ANIME = "kai:anime"
+
+/**
+ * The menu lives above the screen and only comes down when the focus tries to go past the top, or
+ * with Back. The rest of the time the artwork has the whole screen for itself.
+ */
+@Composable
+private fun KaiTopMenuScaffold(
+    longPressBackHeld: MutableState<Boolean>,
+    navController: NavHostController,
+    startDestination: String,
+    currentRoute: String?,
+    rootRoutes: Set<String>,
+    activeProfileName: String,
+    activeProfileColorHex: String,
+    activeProfileAvatarImageUrl: String?,
+    onSwitchProfile: () -> Unit,
+    onNavigate: (String) -> Unit,
+    onExitApp: () -> Unit
+) {
+    val items = remember(rootRoutes) {
+        buildList {
+            add(KaiMenuItem(Screen.Search.route, "Buscar", com.nuvio.tv.ui.kai.KaiSearchIcon))
+            add(KaiMenuItem(Screen.Home.route, "Inicio"))
+            add(KaiMenuItem(Screen.Library.route, "Biblioteca"))
+            add(KaiMenuItem(KAI_MENU_MOVIES, "Películas"))
+            add(KaiMenuItem(KAI_MENU_SERIES, "Series"))
+            add(KaiMenuItem(KAI_MENU_ANIME, "Anime"))
+            if (Screen.Discover.route in rootRoutes) add(KaiMenuItem(Screen.Discover.route, "Descubrir"))
+            add(KaiMenuItem(Screen.Calendar.route, "Estrenos"))
+        }
+    }
+    val requesters = remember(items) {
+        (items.map { it.id } + Screen.Settings.route).associateWith { FocusRequester() }
+    }
+    val rootRoute = rootRoutes.firstOrNull { currentRoute == it || currentRoute?.startsWith("$it/") == true }
+    val selectedId = when {
+        rootRoute != Screen.Home.route -> rootRoute
+        KaiAppearance.homeSection == KaiHomeSection.MOVIES -> KAI_MENU_MOVIES
+        KaiAppearance.homeSection == KaiHomeSection.SERIES -> KAI_MENU_SERIES
+        KaiAppearance.homeSection == KaiHomeSection.ANIME -> KAI_MENU_ANIME
+        else -> Screen.Home.route
+    }
+    val hasMenu = currentRoute in rootRoutes
+    var open by remember { mutableStateOf(false) }
+    var focusMenu by remember { mutableStateOf(false) }
+    var focusContent by remember { mutableStateOf(false) }
+    val contentFocusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+
+    fun openMenu() {
+        open = true
+        focusMenu = true
+    }
+
+    fun closeMenu(backToContent: Boolean) {
+        open = false
+        focusMenu = false
+        focusContent = backToContent
+    }
+
+    LaunchedEffect(currentRoute) {
+        longPressBackHeld.value = false
+        open = false
+        focusMenu = false
+    }
+    BackHandler(enabled = hasMenu && !open) { openMenu() }
+    BackHandler(enabled = hasMenu && open) {
+        if (!longPressBackHeld.value) onExitApp()
+    }
+    LaunchedEffect(open, focusMenu, selectedId) {
+        if (!open || !focusMenu) return@LaunchedEffect
+        val requester = requesters[selectedId] ?: requesters.getValue(Screen.Home.route)
+        repeat(SIDEBAR_FOCUS_RECOVERY_ATTEMPTS) {
+            withFrameNanos { }
+            if (runCatching { requester.requestFocus() }.getOrDefault(false)) {
+                focusMenu = false
+                return@LaunchedEffect
+            }
+        }
+        focusMenu = false
+    }
+    LaunchedEffect(open, focusContent) {
+        if (open || !focusContent) return@LaunchedEffect
+        repeat(2) { withFrameNanos { } }
+        runCatching { contentFocusRequester.requestFocus() }
+        focusContent = false
+    }
+
+    val goTo: (String) -> Unit = { route ->
+        keyboardController?.hide()
+        onNavigate(route)
+        navigateToDrawerRoute(navController = navController, currentRoute = currentRoute, targetRoute = route)
+        closeMenu(backToContent = currentRoute == route)
+    }
+    val goToHome: (KaiHomeSection) -> Unit = { section ->
+        if (KaiAppearance.homeSection != section) KaiAppearance.homeSection = section
+        goTo(Screen.Home.route)
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.key == Key.Back) {
+                        if (
+                            keyEvent.type == KeyEventType.KeyDown &&
+                            hasMenu && !open &&
+                            keyEvent.nativeKeyEvent.isLongPress
+                        ) {
+                            if (!longPressBackHeld.value) {
+                                longPressBackHeld.value = true
+                                openMenu()
+                            }
+                            return@onPreviewKeyEvent true
+                        }
+                        if (longPressBackHeld.value) {
+                            if (keyEvent.type == KeyEventType.KeyUp) longPressBackHeld.value = false
+                            return@onPreviewKeyEvent true
+                        }
+                    }
+                    false
+                }
+                .onKeyEvent { keyEvent ->
+                    if (
+                        hasMenu && !open &&
+                        keyEvent.type == KeyEventType.KeyDown &&
+                        keyEvent.key == Key.DirectionUp
+                    ) {
+                        // Holding Up must stop at the first row, not end up inside the menu.
+                        if (!focusManager.moveFocus(FocusDirection.Up) && keyEvent.nativeKeyEvent.repeatCount == 0) {
+                            openMenu()
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                }
+        ) {
+            CompositionLocalProvider(
+                LocalSidebarExpanded provides open,
+                LocalRootContentInset provides NuvioTheme.spacing.none,
+                LocalContentFocusRequester provides contentFocusRequester
+            ) {
+                NuvioNavHost(
+                    navController = navController,
+                    startDestination = startDestination,
+                    hideBuiltInHeaders = false,
+                    discoverIsRoot = Screen.Discover.route in rootRoutes
+                )
+            }
+        }
+        if (hasMenu) {
+            val menu = animateFloatAsState(
+                targetValue = if (open) 1f else 0f,
+                animationSpec = tween(if (open) 320 else 200, easing = com.nuvio.tv.ui.kai.KaiEaseOut),
+                label = "kaiMenu"
+            )
+            val menuOnScreen by remember { derivedStateOf { menu.value > 0f } }
+            KaiMenuHandle(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .graphicsLayer { alpha = 1f - menu.value }
+            )
+            if (open || menuOnScreen) {
+                KaiTopMenu(
+                    items = items,
+                    selectedId = selectedId,
+                    requesters = requesters,
+                    onItem = { item ->
+                        when (item.id) {
+                            KAI_MENU_MOVIES -> goToHome(KaiHomeSection.MOVIES)
+                            KAI_MENU_SERIES -> goToHome(KaiHomeSection.SERIES)
+                            KAI_MENU_ANIME -> goToHome(KaiHomeSection.ANIME)
+                            Screen.Home.route -> goToHome(KaiHomeSection.ALL)
+                            else -> goTo(item.id)
+                        }
+                    },
+                    onSettings = { goTo(Screen.Settings.route) },
+                    settingsId = Screen.Settings.route,
+                    settingsLabel = "Ajustes",
+                    profileName = activeProfileName,
+                    profileColorHex = activeProfileColorHex,
+                    profileImageUrl = activeProfileAvatarImageUrl,
+                    onProfile = onSwitchProfile,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .graphicsLayer {
+                            alpha = menu.value
+                            translationY = (menu.value - 1f) * 28.dp.toPx()
+                        }
+                        .focusProperties { canFocus = open }
+                        .onPreviewKeyEvent { keyEvent ->
+                            if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            when (keyEvent.key) {
+                                Key.DirectionDown -> {
+                                    closeMenu(backToContent = true)
+                                    true
+                                }
+                                Key.DirectionUp -> true
+                                else -> false
+                            }
+                        }
+                )
+            }
         }
     }
 }

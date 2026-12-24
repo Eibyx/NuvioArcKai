@@ -1,0 +1,151 @@
+package com.nuvio.tv.ui.kai
+
+import android.graphics.Bitmap
+import android.util.LruCache
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import coil3.BitmapImage
+import coil3.Image
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import com.nuvio.tv.ui.util.directedFor
+
+private enum class LogoTone { LIGHT, DARK, COLOURED }
+
+private val tones = LruCache<String, LogoTone>(128)
+
+/**
+ * The logo of a title, or its name in large letters when it has none. A logo made only of white
+ * would vanish on the light theme, and a black one on the dark theme, so those take the ink.
+ */
+@Composable
+fun KaiLogo(
+    url: String?,
+    title: String,
+    ink: Color,
+    modifier: Modifier = Modifier,
+    maxWidth: Dp,
+    maxHeight: Dp,
+    alignment: Alignment = Alignment.BottomStart,
+    titleStyle: TextStyle = MaterialTheme.typography.displaySmall
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    var failed by remember(url) { mutableStateOf(false) }
+    val centred = alignment != Alignment.BottomStart && alignment != Alignment.CenterStart &&
+        alignment != Alignment.TopStart
+    Box(modifier = modifier, contentAlignment = alignment) {
+        if (!url.isNullOrBlank() && !failed) {
+            val widthPx = with(density) { maxWidth.roundToPx() }
+            val heightPx = with(density) { maxHeight.roundToPx() }
+            val model = remember(context, url, widthPx, heightPx) {
+                ImageRequest.Builder(context).data(url).size(widthPx, heightPx).crossfade(180).build()
+            }
+            val light = ink.isDarkInk()
+            AsyncImage(
+                model = model,
+                contentDescription = title,
+                modifier = Modifier.fillMaxSize(),
+                transform = { state ->
+                    if (state !is AsyncImagePainter.State.Success) return@AsyncImage state
+                    val tone = toneOf(url, state.result.image)
+                    val vanishes = (light && tone == LogoTone.LIGHT) || (!light && tone == LogoTone.DARK)
+                    if (vanishes) state.copy(painter = InkPainter(state.painter, ink)) else state
+                },
+                onState = { if (it is AsyncImagePainter.State.Error) failed = true },
+                contentScale = ContentScale.Fit,
+                alignment = alignment
+            )
+        } else if (title.isNotBlank()) {
+            Text(
+                text = title,
+                style = titleStyle.copy(
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = if (titleStyle.fontSize.isSpecified) titleStyle.fontSize * 1.02f else 1.02.em,
+                    letterSpacing = (-0.6).sp,
+                    textAlign = if (centred) TextAlign.Center else TextAlign.Start
+                ).directedFor(title),
+                color = ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+private fun Color.isDarkInk(): Boolean = red * 0.30f + green * 0.59f + blue * 0.11f < 0.5f
+
+private fun toneOf(url: String, image: Image): LogoTone {
+    tones.get(url)?.let { return it }
+    val bitmap = (image as? BitmapImage)?.bitmap ?: return LogoTone.COLOURED
+    return measureTone(bitmap).also { tones.put(url, it) }
+}
+
+private fun measureTone(bitmap: Bitmap): LogoTone {
+    val hsv = FloatArray(3)
+    var visible = 0
+    var light = 0
+    var dark = 0
+    for (row in 0 until 24) {
+        for (column in 0 until 48) {
+            val argb = bitmap.getPixel(
+                ((column + 0.5f) * bitmap.width / 48f).toInt().coerceAtMost(bitmap.width - 1),
+                ((row + 0.5f) * bitmap.height / 24f).toInt().coerceAtMost(bitmap.height - 1)
+            )
+            if ((argb ushr 24) < 150) continue
+            visible++
+            rgbToHsv(argb, hsv)
+            if (hsv[2] > 0.74f && hsv[1] < 0.22f) light++
+            if (hsv[2] < 0.24f) dark++
+        }
+    }
+    return when {
+        visible == 0 -> LogoTone.COLOURED
+        light > visible * 0.72f -> LogoTone.LIGHT
+        dark > visible * 0.80f -> LogoTone.DARK
+        else -> LogoTone.COLOURED
+    }
+}
+
+private class InkPainter(private val logo: Painter, ink: Color) : Painter() {
+    private val filter = ColorFilter.tint(ink)
+    private var alpha = 1f
+
+    override val intrinsicSize: Size get() = logo.intrinsicSize
+
+    override fun applyAlpha(alpha: Float): Boolean {
+        this.alpha = alpha
+        return true
+    }
+
+    override fun DrawScope.onDraw() {
+        with(logo) { draw(size, alpha, filter) }
+    }
+}
