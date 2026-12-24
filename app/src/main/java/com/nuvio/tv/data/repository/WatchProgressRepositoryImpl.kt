@@ -152,6 +152,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
     companion object {
         private const val TAG = "WatchProgressRepo"
         private const val METADATA_MAX_ATTEMPTS = 3
+        private const val ARTWORK_SAVE_INTERVAL_MS = 3_000L
     }
 
     private data class EpisodeMetadata(
@@ -497,9 +498,12 @@ class WatchProgressRepositoryImpl @Inject constructor(
                 } else {
                     watchProgressPreferences.observeAllProgress(profileId)
                         .onEach { items ->
-                            val needsArtwork = items.filter { progress ->
+                            // Only the titles that can be on screen: the latest ones and those left halfway. The
+                            // rest of a long history is hundreds of lookups that nobody sees.
+                            val needsArtwork = items.filterIndexed { index, progress ->
                                 val key = ProfileContentKey(profileId, progress.contentId)
-                                progress.poster == null && progress.backdrop == null &&
+                                (index < metadataHydrationLimit || progress.isInProgress()) &&
+                                    progress.poster == null && progress.backdrop == null &&
                                     synchronized(hydratedProgressKeys) { key !in hydratedProgressKeys } &&
                                     canAttemptMetadata(key)
                             }
@@ -1422,8 +1426,18 @@ class WatchProgressRepositoryImpl @Inject constructor(
     }
 
     private suspend fun hydrateProgressArtwork(items: List<WatchProgress>, profileId: Int) {
+        // Saved in groups: every save stores the whole history again and makes the home work it out again, which
+        // on a TV with a long history took longer than looking the pictures up.
+        val found = mutableListOf<WatchProgress>()
+        var lastSaveMs = metadataClock()
+        suspend fun save() {
+            if (found.isEmpty()) return
+            watchProgressPreferences.fillDisplayMetadata(found.toList(), profileId)
+            found.clear()
+            lastSaveMs = metadataClock()
+        }
         items.take(10).forEach { progress ->
-            if (profileManager.activeProfileId.value != profileId) return
+            if (profileManager.activeProfileId.value != profileId) return save()
             val key = ProfileContentKey(profileId, progress.contentId)
             if (!canAttemptMetadata(key)) return@forEach
             val shouldFetch = metadataMutex.withLock {
@@ -1462,17 +1476,15 @@ class WatchProgressRepositoryImpl @Inject constructor(
                 val hasNewData = posterToSave != null || backdropToSave != null
                     || metadata.logo != null || durationMs > 0
                 if (hasNewData) {
-                    watchProgressPreferences.saveProgress(
-                        progress.copy(
-                            poster = posterToSave,
-                            backdrop = backdropToSave,
-                            logo = progress.logo ?: metadata.logo,
-                            name = progress.name.takeIf { it.isNotBlank() && it != progress.contentId }
-                                ?: metadata.name ?: progress.name,
-                            duration = if (durationMs > 0) durationMs else progress.duration
-                        ),
-                        profileId = profileId
+                    found += progress.copy(
+                        poster = posterToSave,
+                        backdrop = backdropToSave,
+                        logo = progress.logo ?: metadata.logo,
+                        name = progress.name.takeIf { it.isNotBlank() && it != progress.contentId }
+                            ?: metadata.name ?: progress.name,
+                        duration = if (durationMs > 0) durationMs else progress.duration
                     )
+                    if (metadataClock() - lastSaveMs >= ARTWORK_SAVE_INTERVAL_MS) save()
                 }
                 synchronized(hydratedProgressKeys) {
                     hydratedProgressKeys.add(key)
@@ -1488,6 +1500,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
                 }
             }
         }
+        save()
     }
 
     private fun parseRuntimeToMs(raw: String?): Long {

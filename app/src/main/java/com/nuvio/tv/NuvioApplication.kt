@@ -151,8 +151,9 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                 .dns(IPv4FirstDns())
                 .socketFactory(NoDelaySocketFactory)
                 .connectTimeout(4, TimeUnit.SECONDS)
-                .readTimeout(5, TimeUnit.SECONDS)
-                .callTimeout(8, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                // For the whole picture, and a first screen asks for some thirty at once.
+                .callTimeout(20, TimeUnit.SECONDS)
                 .addInterceptor(PlexArtworkInterceptor { if (::plexArtworkSigner.isInitialized) plexArtworkSigner.get() else null })
                 .addNetworkInterceptor(PlexArtworkInterceptor.Token { if (::plexArtworkSigner.isInitialized) plexArtworkSigner.get() else null })
                 .addInterceptor(SiloArtworkInterceptor({ if (::siloArtworkRefresher.isInitialized) siloArtworkRefresher.get() else null }))
@@ -175,6 +176,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         return ImageLoader.Builder(this)
             .components {
                 add(HardwareBitmapSettingInterceptor { imagePerformancePreferences.hardwareBitmapsEnabled })
+                // Outside the next one: a poster with a second address tries that one first.
+                add(com.nuvio.tv.core.image.ImageRetryInterceptor())
                 add(CustomPosterFallbackInterceptor())
                 // An animated GIF/WebP/HEIF from an arbitrary poster URL retains every frame,
                 // dwarfing the poster cache — work this edition drops at any RAM size.

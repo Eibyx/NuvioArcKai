@@ -45,6 +45,7 @@ import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.toBitmap
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -63,18 +64,20 @@ private const val BACKDROP_FADE_OUT_MS = 700
 private const val BLACK_HOLD_MS = 300L
 private const val ALL_FAILED_RETRY_MS = 15_000L
 private const val EMPTY_POLL_MS = 500L
+private const val FIRST_SLIDE_TRIES = 6
 private const val MOTION_DURATION_MS = BACKDROP_FADE_IN_MS + TITLE_DELAY_MS.toInt() + TITLE_FADE_IN_MS +
     SLIDE_HOLD_MS.toInt() + GENRES_FADE_OUT_MS + TITLE_FADE_OUT_MS + BACKDROP_FADE_OUT_MS
 
-private class LoadedSlide(
+internal class LoadedSlide(
     val slide: AmbientSlide,
     val backdrop: ImageBitmap,
     val logo: ImageBitmap?
 )
 
 @Composable
-fun AmbientSlideshow(
+internal fun AmbientSlideshow(
     slides: List<AmbientSlide>,
+    first: LoadedSlide?,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -98,7 +101,8 @@ fun AmbientSlideshow(
         coroutineScope {
             var index = 0
             var misses = 0
-            var pending: Deferred<LoadedSlide?>? = null
+            // Already loaded: the slideshow only opens with a picture to show.
+            var pending: Deferred<LoadedSlide?>? = first?.let { CompletableDeferred(it) }
             while (true) {
                 val available = latestSlides
                 if (available.isEmpty()) {
@@ -229,6 +233,14 @@ fun AmbientSlideshow(
         }
     }
 }
+
+/** The first slide whose picture can be loaded, or null when none of them can. */
+internal suspend fun firstSlideReady(
+    context: Context,
+    slides: List<AmbientSlide>,
+    widthPx: Int,
+    heightPx: Int
+): LoadedSlide? = slides.take(FIRST_SLIDE_TRIES).firstNotNullOfOrNull { loadSlide(context, it, widthPx, heightPx) }
 
 private suspend fun loadSlide(
     context: Context,

@@ -304,6 +304,35 @@ class WatchProgressPreferences @Inject constructor(
     }
 
     /**
+     * Completes saved entries with the pictures, names and lengths found for them, all in one write: each write
+     * stores the whole history again. What an entry already has stays, and so does its position, which may have
+     * moved while the pictures were looked up; an entry deleted meanwhile does not come back.
+     */
+    suspend fun fillDisplayMetadata(
+        found: List<WatchProgress>,
+        profileId: Int = profileManager.activeProfileId.value
+    ) {
+        if (found.isEmpty()) return
+        storageMutex.withLock {
+            ensureStorageLocked(profileId)
+            val current = readBucketsLocked(profileId)
+            val entries = mergeWatchProgressBuckets(current.recent, current.archive)
+            found.forEach { progress ->
+                val key = createKey(progress)
+                val existing = entries[key] ?: return@forEach
+                entries[key] = existing.copy(
+                    name = existing.name.takeIf { it.isNotBlank() && it != existing.contentId } ?: progress.name,
+                    poster = existing.poster ?: progress.poster,
+                    backdrop = existing.backdrop ?: progress.backdrop,
+                    logo = existing.logo ?: progress.logo,
+                    duration = existing.duration.takeIf { it > 0 } ?: progress.duration
+                )
+            }
+            writeBucketsLocked(profileId, current, splitWatchProgressEntries(entries))
+        }
+    }
+
+    /**
      * Remove watch progress for a specific item
      */
     suspend fun removeProgress(

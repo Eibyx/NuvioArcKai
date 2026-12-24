@@ -406,6 +406,48 @@ class WatchProgressPreferencesStorageTest {
         assertFalse(harness.preferences.getAllRawEntries().containsKey("boundary"))
     }
 
+    @Test
+    fun `pictures found for many titles are saved in one write`() = runTest {
+        val entries = legacyEntries().mapValues { (_, entry) -> entry.copy(poster = null, backdrop = null) }
+        val harness = harness(entries)
+        harness.preferences.getAllRawEntries()
+        harness.resetUpdateCounts()
+
+        harness.preferences.fillDisplayMetadata(
+            listOf("item0", "item1", "item2").map { entries.getValue(it).copy(poster = "poster-$it") }
+        )
+
+        val result = harness.preferences.getAllRawEntries()
+        assertEquals("poster-item0", result.getValue("item0").poster)
+        assertEquals("poster-item2", result.getValue("item2").poster)
+        assertEquals(1, harness.archive.updateCount)
+        assertEquals(0, harness.recent.updateCount)
+    }
+
+    @Test
+    fun `pictures do not undo what was watched or deleted while they were looked up`() = runTest {
+        val harness = harness(emptyMap())
+        val before = progress("item", lastWatched = 1L).copy(poster = null, duration = 0L)
+        harness.preferences.saveProgress(before)
+        harness.preferences.saveProgress(before.copy(position = 9_000L, lastWatched = 2L, backdrop = "own"))
+
+        harness.preferences.fillDisplayMetadata(
+            listOf(
+                before.copy(poster = "found", backdrop = "found", duration = 60_000L),
+                progress("deleted", lastWatched = 1L)
+            )
+        )
+
+        val result = harness.preferences.getAllRawEntries()
+        assertEquals(setOf("item"), result.keys)
+        val item = result.getValue("item")
+        assertEquals(9_000L, item.position)
+        assertEquals(2L, item.lastWatched)
+        assertEquals("found", item.poster)
+        assertEquals("own", item.backdrop)
+        assertEquals(60_000L, item.duration)
+    }
+
     private fun harness(entries: Map<String, WatchProgress>): Harness {
         val metadata = TestPreferencesDataStore(preferences(entries = entries))
         val recent = TestPreferencesDataStore()

@@ -167,7 +167,7 @@ internal fun HeroContentSection(
                 enabled = isPlayEnabled,
                 onClick = onPlayClick,
                 onLongPress = onPlayLongPress,
-                focusRequester = playButtonFocusRequester.takeIf { isPlayEnabled },
+                focusRequester = playButtonFocusRequester,
                 restoreFocusToken = restorePlayFocusToken,
                 onFocusRestored = {
                     onHeroActionFocused()
@@ -180,13 +180,7 @@ internal fun HeroContentSection(
                 selected = isInLibrary,
                 onClick = onToggleLibrary,
                 onLongClick = onLibraryLongPress,
-                onFocus = onFocus,
-                // Without anything to play the first button cannot take the focus: this one does.
-                modifier = if (playButtonFocusRequester != null && !isPlayEnabled) {
-                    Modifier.focusRequester(playButtonFocusRequester)
-                } else {
-                    Modifier
-                }
+                onFocus = onFocus
             )
             if (canToggleWatched) {
                 KaiRound(
@@ -303,15 +297,27 @@ internal fun PlayButton(
     LaunchedEffect(restoreFocusToken) {
         if (restoreFocusToken > 0) focusRequester?.requestFocusAfterFrames()
     }
+    val context = LocalContext.current
     KaiPill(
         text = text.orEmpty(),
         icon = Icons.Rounded.PlayArrow,
         selected = true,
-        enabled = enabled,
+        // Without anything to play it keeps the focus and says why. If it let it go, the page would open on
+        // the button that takes the title off the list, one press away from losing it.
+        dimmed = !enabled,
         height = 42.dp,
         fontSize = 15.sp,
-        onClick = onClick,
-        onLongClick = onLongPress,
+        onClick = {
+            if (enabled) onClick() else Toast.makeText(
+                context,
+                tr(
+                    "Ningún complemento activo tiene enlaces para este título, o aún no responden. Revísalos en Ajustes, Complementos.",
+                    "No active add-on has links for this title, or they have not answered yet. Check them in Settings, Add-ons."
+                ),
+                Toast.LENGTH_LONG
+            ).show()
+        },
+        onLongClick = onLongPress.takeIf { enabled },
         onFocus = { focused -> if (focused) onFocusRestored() },
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)

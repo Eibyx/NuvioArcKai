@@ -6,6 +6,7 @@ import android.util.LruCache
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,10 +41,12 @@ import coil3.request.crossfade
 import coil3.request.transformations
 import com.nuvio.tv.ui.util.TrimTransparentEdges
 import com.nuvio.tv.ui.util.directedFor
+import kotlinx.coroutines.delay
 
 internal enum class LogoTone { LIGHT, DARK, COLOURED }
 
 private val tones = LruCache<String, LogoTone>(128)
+private const val LATE_LOGO_MS = 900L
 
 /**
  * The logo of a title, or its name in large letters when it has none. A logo made only of white
@@ -63,6 +66,13 @@ fun KaiLogo(
     val context = LocalContext.current
     val density = LocalDensity.current
     var failed by remember(url) { mutableStateOf(false) }
+    var arrived by remember(url) { mutableStateOf(false) }
+    // A logo that takes long leaves a hole where the name should be, so the name is written until it comes.
+    var late by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(url) {
+        delay(LATE_LOGO_MS)
+        late = true
+    }
     val centred = alignment != Alignment.BottomStart && alignment != Alignment.CenterStart &&
         alignment != Alignment.TopStart
     Box(modifier = modifier, contentAlignment = alignment) {
@@ -86,11 +96,15 @@ fun KaiLogo(
                     val vanishes = (light && tone == LogoTone.LIGHT) || (!light && tone == LogoTone.DARK)
                     if (vanishes) state.copy(painter = InkPainter(state.painter, ink)) else state
                 },
-                onState = { if (it is AsyncImagePainter.State.Error) failed = true },
+                onState = {
+                    if (it is AsyncImagePainter.State.Error) failed = true
+                    if (it is AsyncImagePainter.State.Success) arrived = true
+                },
                 contentScale = ContentScale.Fit,
                 alignment = alignment
             )
-        } else if (title.isNotBlank()) {
+        }
+        if (title.isNotBlank() && (url.isNullOrBlank() || failed || (late && !arrived))) {
             Text(
                 text = title,
                 style = titleStyle.copy(

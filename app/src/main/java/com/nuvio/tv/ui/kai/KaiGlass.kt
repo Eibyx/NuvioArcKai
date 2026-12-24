@@ -384,6 +384,8 @@ fun KaiPill(
     icon: ImageVector? = null,
     selected: Boolean = false,
     enabled: Boolean = true,
+    /** Looks switched off but takes the focus, for a button that explains why it cannot do its work. */
+    dimmed: Boolean = false,
     solidOnFocus: Boolean = true,
     height: Dp = 30.dp,
     fontSize: androidx.compose.ui.unit.TextUnit = 12.5.sp,
@@ -401,7 +403,7 @@ fun KaiPill(
         contentAlignment = Alignment.Center
     ) { focused ->
         val solid = selected || (focused && solidOnFocus)
-        KaiPillBody(solid = solid, focused = focused, height = height, dim = !enabled) {
+        KaiPillBody(solid = solid, focused = focused, height = height, dim = !enabled || dimmed) {
             val colour = if (solid) kaiOnSolid() else kaiInk()
             if (icon != null) {
                 Icon(icon, contentDescription = null, tint = colour, modifier = Modifier.size(height * 0.5f))

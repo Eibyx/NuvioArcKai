@@ -783,7 +783,9 @@ fun ContinueWatchingCard(
                             Modifier
                         }
                     )
-                    .clip(cwClipShape)
+                    // With the text on the artwork the card itself is this shape: cutting it twice costs more to draw,
+                    // and up to Android 8 the inner cut kept the resting size inside a card that has grown.
+                    .then(if (textBelowArtwork) Modifier.clip(cwClipShape) else Modifier)
                     .then(
                         if (textBelowArtwork && isFocused) {
                             Modifier.border(

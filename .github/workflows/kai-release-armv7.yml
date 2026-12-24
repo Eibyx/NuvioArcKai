@@ -98,6 +98,7 @@ jobs:
             --tests 'com.nuvio.tv.data.repository.KaiAniListCompletionHookTest' \
             --tests 'com.nuvio.tv.ui.screens.player.LibraryFontRegistryTest' \
             --tests 'com.nuvio.tv.ui.screens.player.MpvLowEndTuningTest' --tests 'com.nuvio.tv.ui.screens.player.MpvPictureShapeTest' \
+            --tests 'com.nuvio.tv.data.local.WatchProgressPreferencesStorageTest' --tests 'com.nuvio.tv.core.image.*' \
             --tests 'com.nuvio.tv.ui.screens.player.ParallelRangeChunkLeaseTest' \
             --tests 'com.nuvio.tv.ui.screens.player.SeekJumpTest' \
             --tests 'com.nuvio.tv.ui.screens.detail.TitleFactsTest' \
@@ -189,6 +190,11 @@ jobs:
           - Los códigos QR para conectar AniList, Trakt, Simkl, MDBList, Plex y los servicios debrid salen a pantalla completa: antes, en la TV, se cortaban y no se podían escanear.
           - mpv trabaja menos en los videos que la TV no puede decodificar: los dibuja a 720p junto con sus subtítulos ASS, usa siempre la decodificación ligera y deja libre la memoria de las imágenes del inicio. Se cambia en Ajustes, Reproducción, Imagen: "Verlos más fluidos".
           - mpv: con la pantalla "sin bordes" o con zoom crece solo la imagen; los subtítulos ya no se cortan abajo.
+          - El protector de pantalla de la app solo se abre cuando ya tiene una imagen: si internet iba lento dejaba la TV en negro.
+          - Después de entrar con tu cuenta, el inicio se calma antes: las portadas del historial se buscan solo para lo reciente y lo que tienes a medias, y se guardan juntas.
+          - Una portada que no llega a tiempo se vuelve a pedir sola. Antes, si tardaba más de 8 segundos, la tarjeta se quedaba vacía hasta volver a entrar.
+          - Si el logo de un título tarda, mientras tanto se lee su nombre. Y si un título no tiene enlaces, el botón lo explica; antes el control caía en "Quitar de mi lista".
+          - Botones del reproductor: ya no se encogen al presionarlos.
           - Al cerrar un video o cambiar a otro ya no se puede quedar perdido un trozo de memoria de la descarga (ExoPlayer).
           - Las ventanas de la app salen con su ancho completo. Android las dejaba a la mitad y el texto se apretaba.
           - Ajustes ordenados: "Reproducción" junta el reproductor, el sonido, la imagen, todo lo de subtítulos y lo automático. "Complementos y servicios" junta los complementos, los servicios debrid, las nubes y Usenet. Ya no hay secciones repetidas ni con nombres de marcas, en español y en inglés.

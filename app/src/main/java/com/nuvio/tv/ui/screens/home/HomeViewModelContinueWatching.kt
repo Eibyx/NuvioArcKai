@@ -64,6 +64,7 @@ private const val CW_MAX_NEXT_UP_LOOKUPS = 32
 private const val CW_MAX_NEXT_UP_CONCURRENCY = 4
 private const val CW_MAX_ENRICHMENT_CONCURRENCY = 4
 private const val CW_PROGRESS_DEBOUNCE_MS = 500L
+private const val CW_BADGE_SAVE_EVERY = 16
 
 private data class ProgressSnapshot(
     val items: List<WatchProgress>,
@@ -861,13 +862,18 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                     // First-time: resolve as fast as possible so badges appear quickly.
                     if (firstTimeGroups.isNotEmpty()) {
                         val metaSemaphore = Semaphore(2)
-                        firstTimeGroups.map { group ->
-                            async {
-                                metaSemaphore.withPermit {
-                                    resolveBadgeGroup(group)
+                        // Saved part by part: with a long history this takes minutes on a TV, and closing the
+                        // app before the end used to lose all of it and start again the next time.
+                        firstTimeGroups.chunked(CW_BADGE_SAVE_EVERY).forEach { part ->
+                            part.map { group ->
+                                async {
+                                    metaSemaphore.withPermit {
+                                        resolveBadgeGroup(group)
+                                    }
                                 }
-                            }
-                        }.awaitAll()
+                            }.awaitAll()
+                            publishBadgeUpdate(allWatchedEpisodes)
+                        }
                     }
 
                     // Revalidation: process gently to avoid CPU/memory spikes.
