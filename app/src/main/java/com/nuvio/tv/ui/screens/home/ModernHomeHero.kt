@@ -216,9 +216,9 @@ private fun heroFacts(preview: HeroPreview, showRating: Boolean): List<String> {
             genres.mapIndexed { index, genre -> if (index == 0) genre else genre.lowercase() }
                 .joinToString(", "),
             preview.runtimeText,
+            if (showRating) kaiRating(preview.imdbText) else null,
             heroAgeRatingBadgeText(preview.ageRatingText),
-            status,
-            if (showRating) kaiRating(preview.imdbText) else null
+            status?.lowercase()?.replaceFirstChar(Char::uppercase)
         ).filter { it.isNotBlank() }
     }
 }

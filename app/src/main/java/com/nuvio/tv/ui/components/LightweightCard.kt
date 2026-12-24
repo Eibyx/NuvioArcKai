@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.components
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import android.os.Build
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.core.AnimationSpec
@@ -10,7 +12,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,7 +84,9 @@ fun LightweightCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
+    // Not read from the interactions: the focus a screen asks for as it opens can come before
+    // anyone listens to them, and the card would stay without its ring.
+    var focused by remember { mutableStateOf(false) }
     val pressed by interactionSource.collectIsPressedAsState()
     val zIndex = animateFloatAsState(
         targetValue = if (focused) FOCUSED_Z_INDEX else NON_FOCUSED_Z_INDEX,
@@ -112,6 +115,7 @@ fun LightweightCard(
         Box(
             modifier = modifier
                 .onFocusChanged {
+                    focused = it.isFocused
                     if (!it.isFocused && pressed) {
                         coroutineScope.launch {
                             interactionSource.emit(PressInteraction.Release(pressInteraction))

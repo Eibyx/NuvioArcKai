@@ -2,10 +2,6 @@
 
 package com.nuvio.tv.ui.screens.player
 
-import com.nuvio.tv.ui.theme.NuvioTheme
-
-import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,13 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,29 +22,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Card
-import androidx.tv.material3.Border
-import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.Subtitle
 import com.nuvio.tv.ui.components.LoadingIndicator
-import kotlinx.coroutines.delay
+import com.nuvio.tv.ui.kai.kaiGlass
+import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 private enum class SyncStage {
     WAIT_FOR_SYNC,
@@ -107,19 +93,9 @@ internal fun SubtitleTimingDialog(
 
     Box(
         modifier = modifier
-            .fillMaxWidth(if (stage == SyncStage.PICK_LINE) 0.94f else 0.6f)
-            .clip(RoundedCornerShape(NuvioTheme.spacing.xl))
-            .background(
-                if (stage == SyncStage.PICK_LINE) {
-                    Color(0x2E090909)
-                } else {
-                    Color(0x47090909)
-                }
-            )
-            .padding(
-                horizontal = if (stage == SyncStage.PICK_LINE) 26.dp else 34.dp,
-                vertical = if (stage == SyncStage.PICK_LINE) 20.dp else 30.dp
-            )
+            .fillMaxWidth(if (stage == SyncStage.PICK_LINE) 0.86f else 0.5f)
+            .kaiGlass(rememberKaiPlayerColors().panel, KaiPanelShape)
+            .padding(horizontal = 24.dp, vertical = 18.dp)
     ) {
         when (stage) {
             SyncStage.WAIT_FOR_SYNC -> {
@@ -160,27 +136,17 @@ private fun SyncPromptPanel(
     ) {
         Text(
             text = stringResource(R.string.subtitle_timing_press_sync),
-            style = MaterialTheme.typography.headlineSmall,
-            color = Color.White
+            style = MaterialTheme.typography.titleMedium,
+            color = Color.White,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
 
-        Card(
+        KaiPlayerPill(
+            text = stringResource(R.string.subtitle_timing_sync_button),
             onClick = onCaptureNow,
-            modifier = Modifier
-                .focusRequester(focusRequester),
-            colors = CardDefaults.colors(
-                containerColor = Color.White.copy(alpha = 0.14f),
-                focusedContainerColor = Color.White.copy(alpha = 0.26f)
-            ),
-            shape = CardDefaults.shape(RoundedCornerShape(14.dp))
-        ) {
-            Text(
-                text = stringResource(R.string.subtitle_timing_sync_button),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = Color.White,
-                modifier = Modifier.padding(horizontal = 28.dp, vertical = NuvioTheme.spacing.md)
-            )
-        }
+            height = 44.dp,
+            modifier = Modifier.focusRequester(focusRequester)
+        )
     }
 }
 
@@ -245,7 +211,7 @@ private fun CueSelectionPanel(
             Text(
                 text = statusMessage,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF9BE2AF)
+                color = Color.White
             )
         }
 
@@ -336,62 +302,13 @@ private fun CueRow(
     focusRequester: FocusRequester?,
     onClick: () -> Unit
 ) {
-    var isFocused by remember { mutableStateOf(false) }
-    val focusedContainer = MaterialTheme.colorScheme.secondary.copy(alpha = 0.9f)
-    val focusedTextColor = MaterialTheme.colorScheme.onSecondary
-
-    Card(
+    KaiPlayerRow(
+        text = sanitizeCuePreviewText(cue.text),
+        trailing = formatAutoSyncTimestamp(cue.startTimeMs),
         onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .onFocusChanged { isFocused = it.isFocused },
-        colors = CardDefaults.colors(
-            containerColor = if (isFocused) {
-                focusedContainer
-            } else {
-                Color.White.copy(alpha = 0.07f)
-            },
-            focusedContainerColor = focusedContainer
-        ),
-        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-        border = CardDefaults.border(
-            border = Border(
-                border = BorderStroke(NuvioTheme.spacing.hairline, Color.Transparent),
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
-            ),
-            focusedBorder = Border(
-                border = BorderStroke(NuvioTheme.spacing.hairline, Color.Transparent),
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
-            )
-        ),
-        scale = CardDefaults.scale(focusedScale = 1.015f, pressedScale = 1f)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(rowHeight)
-                .padding(horizontal = NuvioTheme.spacing.lg, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg),
-            verticalAlignment = Alignment.Top
-        ) {
-            Text(
-                text = formatAutoSyncTimestamp(cue.startTimeMs),
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = if (isFocused) focusedTextColor.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.78f),
-                modifier = Modifier.width(72.dp)
-            )
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Text(
-                    text = sanitizeCuePreviewText(cue.text),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (isFocused) focusedTextColor else Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
+        height = rowHeight,
+        modifier = Modifier.then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+    )
 }
 
 private fun sanitizeCuePreviewText(text: String): String {

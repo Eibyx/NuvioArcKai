@@ -66,7 +66,6 @@ import com.nuvio.tv.ui.screens.settings.SettingsDetailHeader
 import com.nuvio.tv.ui.screens.settings.SettingsGroupCard
 import com.nuvio.tv.ui.screens.settings.SettingsStandaloneScaffold
 import com.nuvio.tv.ui.screens.settings.SettingsVerticalScrollIndicators
-import com.nuvio.tv.ui.screens.settings.settingsHeaderInset
 import com.nuvio.tv.ui.screens.stream.StreamBackdrop
 import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -143,8 +142,7 @@ fun PartyScreen(
                 label = "partyScreenMode",
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .padding(start = settingsHeaderInset()),
+                    .fillMaxWidth(),
             ) { target ->
                 when (target) {
                     PartyScreenMode.Join -> JoinContent(

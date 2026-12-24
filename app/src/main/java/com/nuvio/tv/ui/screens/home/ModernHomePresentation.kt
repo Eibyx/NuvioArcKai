@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.ui.util.rowTitle
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import com.nuvio.tv.LocaleCache
@@ -306,7 +307,7 @@ internal fun buildModernHomePresentation(
                     val placeholderTitle = if (input.showCatalogTypeSuffix) {
                         homeRow.displayTitle
                     } else {
-                        homeRow.catalogName.replaceFirstChar { it.uppercase() }
+                        rowTitle(homeRow.catalogName, homeRow.apiType, null)
                     }
                     val placeholderRow = HeroCarouselRow(
                         key = stableRowKey,

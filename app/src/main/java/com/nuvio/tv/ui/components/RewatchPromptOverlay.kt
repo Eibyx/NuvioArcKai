@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.kai.kaiDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -112,8 +113,8 @@ private fun RewatchQuestion(
         AmbientDialogEffect(onLeave)
         Box(
             modifier = modifier
-                .clip(RoundedCornerShape(NuvioTheme.radii.xl))
-                .background(NuvioTheme.colors.BackgroundCard)
+                .clip(RoundedCornerShape(26.dp))
+                .kaiDialog(RoundedCornerShape(26.dp))
         ) {
             Column(
                 modifier = Modifier

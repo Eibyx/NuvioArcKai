@@ -8,130 +8,79 @@ import org.junit.Test
 class SettingsCatalogTest {
 
     @Test
-    fun `primary profile in advanced debug build sees every category in group order`() {
-        val categories = visibleSettingsCategories(
-            isPrimaryProfile = true,
-            isEssentialMode = false,
-            isDebugBuild = true
-        )
-
+    fun `advanced debug build sees every section in order`() {
         assertEquals(
             listOf(
-                SettingsCategory.ACCOUNT,
-                SettingsCategory.PROFILES,
+                SettingsCategory.PROFILE,
                 SettingsCategory.APPEARANCE,
-                SettingsCategory.LAYOUT,
-                SettingsCategory.CONTENT_DISCOVERY,
+                SettingsCategory.HOME,
+                SettingsCategory.DETAILS,
                 SettingsCategory.PLAYBACK,
-                SettingsCategory.INTEGRATION,
+                SettingsCategory.SUBTITLES,
+                SettingsCategory.CLOUD,
+                SettingsCategory.PHONE,
                 SettingsCategory.TRACKING,
-                SettingsCategory.ADVANCED,
+                SettingsCategory.ADDONS,
+                SettingsCategory.NETWORK,
                 SettingsCategory.ABOUT,
                 SettingsCategory.DEBUG
             ),
-            categories
+            visibleSettingsCategories(isEssentialMode = false, isDebugBuild = true)
         )
-    }
-
-    @Test
-    fun `secondary profile does not see account or profiles`() {
-        val categories = visibleSettingsCategories(
-            isPrimaryProfile = false,
-            isEssentialMode = false,
-            isDebugBuild = false
-        )
-
-        assertFalse(SettingsCategory.ACCOUNT in categories)
-        assertFalse(SettingsCategory.PROFILES in categories)
-        assertEquals(SettingsCategory.APPEARANCE, categories.first())
     }
 
     @Test
     fun `debug is hidden in release builds and in essential mode`() {
-        assertFalse(SettingsCategory.DEBUG in visibleSettingsCategories(true, isEssentialMode = false, isDebugBuild = false))
-        assertFalse(SettingsCategory.DEBUG in visibleSettingsCategories(true, isEssentialMode = true, isDebugBuild = true))
+        assertFalse(SettingsCategory.DEBUG in visibleSettingsCategories(isEssentialMode = false, isDebugBuild = false))
+        assertFalse(SettingsCategory.DEBUG in visibleSettingsCategories(isEssentialMode = true, isDebugBuild = true))
     }
 
     @Test
-    fun `experience never appears in the rail`() {
+    fun `essential mode leaves out only the fine tuning`() {
+        val all = visibleSettingsCategories(isEssentialMode = false, isDebugBuild = false)
+        val essential = visibleSettingsCategories(isEssentialMode = true, isDebugBuild = false)
+
+        assertEquals(setOf(SettingsCategory.DETAILS, SettingsCategory.SUBTITLES), all.toSet() - essential.toSet())
+        assertTrue(all.containsAll(essential))
+    }
+
+    @Test
+    fun `profile is first and about is the last regular section`() {
         allCombinations().forEach { categories ->
-            assertFalse(SettingsCategory.EXPERIENCE in categories)
+            assertEquals(SettingsCategory.PROFILE, categories.first())
+            assertEquals(SettingsCategory.ABOUT, (categories - SettingsCategory.DEBUG).last())
         }
     }
 
     @Test
-    fun `about is the last regular category`() {
+    fun `account, tracking and addons are reachable in every configuration`() {
         allCombinations().forEach { categories ->
-            val withoutDebug = categories - SettingsCategory.DEBUG
-            assertEquals(SettingsCategory.ABOUT, withoutDebug.last())
+            assertTrue(SettingsCategory.PROFILE in categories)
+            assertTrue(SettingsCategory.TRACKING in categories)
+            assertTrue(SettingsCategory.ADDONS in categories)
+            assertTrue(SettingsCategory.CLOUD in categories)
         }
     }
 
     @Test
-    fun `each group is contiguous in every configuration`() {
+    fun `no section is listed twice and the order never changes`() {
         allCombinations().forEach { categories ->
-            val groupRuns = categories.map { it.group }.fold(mutableListOf<SettingsRailGroup>()) { runs, group ->
-                if (runs.lastOrNull() != group) runs.add(group)
-                runs
-            }
-            assertEquals(groupRuns.distinct(), groupRuns)
+            assertEquals(categories.distinct(), categories)
+            assertEquals(categories.sortedBy { it.ordinal }, categories)
         }
     }
 
     @Test
-    fun `dividers are placed only where the group changes`() {
-        val categories = visibleSettingsCategories(
-            isPrimaryProfile = true,
-            isEssentialMode = false,
-            isDebugBuild = true
-        )
-        val dividerBefore = categories.indices.filter { categories.startsNewGroup(it) }.map { categories[it] }
+    fun `every section has its own name`() {
+        val titles = SettingsCategory.entries.map { settingsSection(it).title }
 
-        assertEquals(
-            listOf(
-                SettingsCategory.APPEARANCE,
-                SettingsCategory.CONTENT_DISCOVERY,
-                SettingsCategory.INTEGRATION,
-                SettingsCategory.ADVANCED
-            ),
-            dividerBefore
-        )
-        assertFalse(categories.startsNewGroup(0))
-    }
-
-    @Test
-    fun `secondary profile rail starts without a divider`() {
-        val categories = visibleSettingsCategories(
-            isPrimaryProfile = false,
-            isEssentialMode = true,
-            isDebugBuild = false
-        )
-        assertFalse(categories.startsNewGroup(0))
-        assertTrue(categories.startsNewGroup(categories.indexOf(SettingsCategory.CONTENT_DISCOVERY)))
-    }
-
-    @Test
-    fun `watch party shows for every profile only while available`() {
-        listOf(true, false).forEach { primary ->
-            val available = visibleSettingsCategories(primary, isEssentialMode = false, isDebugBuild = false, isWatchPartyAvailable = true)
-            val unavailable = visibleSettingsCategories(primary, isEssentialMode = false, isDebugBuild = false, isWatchPartyAvailable = false)
-            assertTrue(SettingsCategory.WATCH_PARTY in available)
-            assertFalse(SettingsCategory.WATCH_PARTY in unavailable)
-        }
-        assertEquals(
-            listOf(SettingsCategory.ACCOUNT, SettingsCategory.PROFILES, SettingsCategory.WATCH_PARTY),
-            visibleSettingsCategories(true, isEssentialMode = false, isDebugBuild = false, isWatchPartyAvailable = true).take(3)
-        )
+        assertTrue(titles.all(String::isNotBlank))
+        assertEquals(titles.distinct(), titles)
+        SettingsCategory.entries.forEach { assertEquals(it, settingsSection(it).category) }
     }
 
     private fun allCombinations(): List<List<SettingsCategory>> =
-        listOf(true, false).flatMap { primary ->
-            listOf(true, false).flatMap { essential ->
-                listOf(true, false).flatMap { debug ->
-                    listOf(true, false).map { watchParty ->
-                        visibleSettingsCategories(primary, essential, debug, watchParty)
-                    }
-                }
-            }
+        listOf(true, false).flatMap { essential ->
+            listOf(true, false).map { debug -> visibleSettingsCategories(essential, debug) }
         }
 }

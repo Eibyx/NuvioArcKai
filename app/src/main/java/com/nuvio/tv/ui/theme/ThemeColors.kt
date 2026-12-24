@@ -134,6 +134,11 @@ object ThemeColors {
             AppTheme.AMBER -> Amber
             AppTheme.ROSE -> Rose
             AppTheme.WHITE -> White
+            AppTheme.AMETHYST -> KaiThemeColors.Amethyst
+            AppTheme.BLOSSOM -> KaiThemeColors.Blossom
+            AppTheme.LAGOON -> KaiThemeColors.Lagoon
+            AppTheme.SUNSET -> KaiThemeColors.Sunset
+            AppTheme.SKY -> KaiThemeColors.Sky
         }
     }
 }

@@ -2,25 +2,20 @@
 
 package com.nuvio.tv.ui.screens.settings
 
-import com.nuvio.tv.ui.theme.NuvioTheme
-
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Process
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -28,58 +23,81 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import android.widget.Toast
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.Border
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
+import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.LocaleCache
 import com.nuvio.tv.R
+import com.nuvio.tv.core.artwork.FanartKeyStore
 import com.nuvio.tv.domain.model.AppIconOption
 import com.nuvio.tv.domain.model.AppTheme
 import com.nuvio.tv.domain.model.CustomThemeColors
-import com.nuvio.tv.domain.model.SettingsUiStyle
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.kai.ArtColors
+import com.nuvio.tv.ui.kai.KaiAppearance
+import com.nuvio.tv.ui.kai.KaiArtwork
+import com.nuvio.tv.ui.kai.KaiBackdropStyle
+import com.nuvio.tv.ui.kai.KaiGlass
+import com.nuvio.tv.ui.kai.KaiHeading
+import com.nuvio.tv.ui.kai.KaiPressable
+import com.nuvio.tv.ui.kai.KaiTextField
+import com.nuvio.tv.ui.kai.KaiThemeMode
+import com.nuvio.tv.ui.kai.kaiGlass
+import com.nuvio.tv.ui.kai.kaiInk
+import com.nuvio.tv.ui.kai.kaiSolid
+import com.nuvio.tv.ui.kai.lit
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
+import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.theme.ThemeColors
 import com.nuvio.tv.ui.theme.accentBrush
 import com.nuvio.tv.ui.theme.getFontFamily
-import kotlinx.coroutines.delay
+import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Locale
+import javax.inject.Inject
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 @Composable
 fun ThemeSettingsScreen(
@@ -89,8 +107,8 @@ fun ThemeSettingsScreen(
     BackHandler { onBackPress() }
 
     SettingsStandaloneScaffold(
-        title = stringResource(R.string.appearance_title),
-        subtitle = stringResource(R.string.appearance_subtitle)
+        title = "Apariencia",
+        subtitle = ""
     ) {
         ThemeSettingsContent(viewModel = viewModel)
     }
@@ -143,193 +161,113 @@ fun ThemeSettingsContent(
         }
     }
 
-    val styleFocusRequesters = remember { SettingsUiStyle.entries.associateWith { FocusRequester() } }
-    val firstThemeFocusRequester = remember { FocusRequester() }
+    val modeRequesters = remember { KaiThemeMode.entries.associateWith { FocusRequester() } }
+    val backdropRequesters = remember { KaiBackdropStyle.entries.associateWith { FocusRequester() } }
     val customThemeFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(showCustomThemeDialog, uiState.availableThemes) {
-        if (AppTheme.CUSTOM !in uiState.availableThemes) {
-            val wasEditing = showCustomThemeDialog
-            showCustomThemeDialog = false
-            restoreCustomThemeFocus = false
-            if (wasEditing) firstThemeFocusRequester.requestFocusAfterFrames()
-        } else if (!showCustomThemeDialog && restoreCustomThemeFocus) {
+    LaunchedEffect(showCustomThemeDialog) {
+        if (!showCustomThemeDialog && restoreCustomThemeFocus) {
             restoreCustomThemeFocus = false
             customThemeFocusRequester.requestFocusAfterFrames()
         }
     }
-    val appliedSettingsUiStyle = NuvioTheme.settingsUiStyle
-    LaunchedEffect(Unit) {
-        if (viewModel.consumeStyleFocusRestore()) {
-            styleFocusRequesters[appliedSettingsUiStyle]?.requestFocusAfterFrames()
-        }
-    }
 
-    val themeScrollState = rememberScrollState()
-    val themeRowState = rememberLazyListState()
-    var initialTheme by remember { mutableStateOf<AppTheme?>(null) }
-    LaunchedEffect(uiState.themesLoaded) {
-        if (!uiState.themesLoaded || initialTheme != null) return@LaunchedEffect
-        initialTheme = uiState.selectedTheme
-        val selectedIndex = uiState.availableThemes.indexOf(initialTheme)
-        if (selectedIndex < 0) return@LaunchedEffect
-        themeRowState.scrollToItem(selectedIndex)
-        initialFocusRequester?.requestFocusAfterFrames()
-    }
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
+    SettingsScroll(
+        title = "Apariencia",
+        explanation = "Los colores, el fondo y la letra de toda la app. Lo que elijas se ve al instante."
+    ) {
+        SettingsBlockTitle("Tema")
+        Row(
             modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(themeScrollState),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .fillMaxWidth()
+                .then(if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester) else Modifier)
+                .settingsOptionRow(modeRequesters.getValue(KaiAppearance.mode)),
+            horizontalArrangement = Arrangement.spacedBy(13.dp)
         ) {
-            SettingsDetailHeader(
-                title = stringResource(R.string.appearance_title),
-                subtitle = stringResource(R.string.appearance_subtitle)
-            )
-
-            SettingsGroupCard(
-                modifier = Modifier.fillMaxWidth(),
-                title = stringResource(R.string.appearance_color_theme),
-                subtitle = stringResource(R.string.appearance_color_theme_subtitle)
-            ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    LazyRow(
-                        state = themeRowState,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .settingsOptionRow(firstThemeFocusRequester),
-                        contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.xs, vertical = NuvioTheme.spacing.xs),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        itemsIndexed(
-                            items = uiState.availableThemes,
-                            key = { _, theme -> theme.name }
-                        ) { themeIndex, theme ->
-                            ThemeSwatchChip(
-                                theme = theme,
-                                customColors = uiState.customThemeColors,
-                                isSelected = theme == uiState.selectedTheme,
-                                onClick = {
-                                    if (theme == AppTheme.CUSTOM) {
-                                        restoreCustomThemeFocus = true
-                                        showCustomThemeDialog = true
-                                    } else {
-                                        viewModel.onEvent(ThemeSettingsEvent.SelectTheme(theme))
-                                    }
-                                },
-                                modifier = if (
-                                    uiState.themesLoaded &&
-                                    theme == initialTheme &&
-                                    initialFocusRequester != null
-                                ) {
-                                    Modifier.focusRequester(initialFocusRequester)
-                                } else {
-                                    Modifier
-                                }.then(
-                                    if (themeIndex == 0) {
-                                        Modifier.focusRequester(firstThemeFocusRequester)
-                                    } else {
-                                        Modifier
-                                    }
-                                ).then(
-                                    if (theme == AppTheme.CUSTOM) Modifier.focusRequester(customThemeFocusRequester)
-                                    else Modifier
-                                )
-                            )
-                        }
-                    }
-                    SettingsHorizontalScrollIndicators(state = themeRowState)
-                }
-                SettingsToggleRow(
-                    title = stringResource(R.string.appearance_amoled_mode),
-                    subtitle = stringResource(R.string.appearance_amoled_mode_subtitle),
-                    checked = uiState.amoledMode,
-                    onToggle = {
-                        viewModel.onEvent(ThemeSettingsEvent.ToggleAmoledMode(!uiState.amoledMode))
-                    }
-                )
-                if (uiState.amoledMode) {
-                    SettingsToggleRow(
-                        title = stringResource(R.string.appearance_amoled_surfaces_mode),
-                        subtitle = stringResource(R.string.appearance_amoled_surfaces_mode_subtitle),
-                        checked = uiState.amoledSurfacesMode,
-                        onToggle = {
-                            viewModel.onEvent(
-                                ThemeSettingsEvent.ToggleAmoledSurfacesMode(!uiState.amoledSurfacesMode)
-                            )
-                        }
-                    )
-                }
-            }
-
-            SettingsGroupCard(
-                modifier = Modifier.fillMaxWidth(),
-                title = stringResource(R.string.appearance_settings_style),
-                subtitle = stringResource(R.string.appearance_settings_style_subtitle)
-            ) {
-                val firstAvailableStyle = uiState.availableSettingsUiStyles.firstOrNull()
-                    ?: SettingsUiStyle.entries.first()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min)
-                        .padding(horizontal = NuvioTheme.spacing.xs, vertical = NuvioTheme.spacing.xs)
-                        .settingsOptionRow(styleFocusRequesters.getValue(firstAvailableStyle)),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    uiState.availableSettingsUiStyles.forEach { style ->
-                        SettingsStyleOptionCard(
-                            style = style,
-                            isSelected = style == uiState.settingsUiStyle,
-                            onClick = { viewModel.onEvent(ThemeSettingsEvent.SelectSettingsUiStyle(style)) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .focusRequester(styleFocusRequesters.getValue(style))
-                        )
-                    }
-                }
-            }
-
-            SettingsGroupCard(
-                modifier = Modifier.fillMaxWidth(),
-                title = stringResource(R.string.appearance_launcher_artwork),
-                subtitle = stringResource(R.string.appearance_launcher_artwork_subtitle)
-            ) {
-                SettingsActionRow(
-                    title = stringResource(R.string.appearance_app_icon_and_banner),
-                    subtitle = stringResource(R.string.appearance_app_icon_and_banner_subtitle),
-                    value = appIconState.selected.localizedName(),
-                    enabled = appIconState.pending == null,
-                    onClick = {
-                        viewModel.onEvent(ThemeSettingsEvent.DismissAppIconFailure)
-                        showAppIconDialog = true
-                    }
-                )
-            }
-
-            AmbientModeSettingsCard()
-
-            SettingsGroupCard(
-                modifier = Modifier.fillMaxWidth(),
-                title = stringResource(R.string.appearance_font_and_language),
-                subtitle = stringResource(R.string.appearance_font_and_language_subtitle)
-            ) {
-                SettingsActionRow(
-                    title = stringResource(R.string.appearance_font),
-                    subtitle = stringResource(R.string.appearance_font_subtitle),
-                    value = uiState.selectedFont.displayName,
-                    onClick = { showFontDialog = true }
-                )
-                SettingsActionRow(
-                    title = stringResource(R.string.appearance_language),
-                    subtitle = stringResource(R.string.appearance_language_subtitle),
-                    value = currentLocaleName,
-                    onClick = { showLanguageDialog = true }
+            KaiThemeMode.entries.forEach { mode ->
+                ThemeModeCard(
+                    mode = mode,
+                    selected = KaiAppearance.mode == mode,
+                    onClick = { KaiAppearance.chooseMode(mode) },
+                    modifier = Modifier.weight(1f).focusRequester(modeRequesters.getValue(mode))
                 )
             }
         }
-        SettingsVerticalScrollIndicators(state = themeScrollState)
+
+        SettingsBlockTitle("Color", "Pinta el anillo de lo que eliges, los botones y las barras. Todos están libres.")
+        ColorPanel(
+            themes = uiState.availableThemes,
+            customColors = uiState.customThemeColors,
+            selected = uiState.selectedTheme,
+            customRequester = customThemeFocusRequester,
+            onPick = { theme ->
+                if (theme == AppTheme.CUSTOM) {
+                    restoreCustomThemeFocus = true
+                    showCustomThemeDialog = true
+                } else {
+                    viewModel.onEvent(ThemeSettingsEvent.SelectTheme(theme))
+                }
+            }
+        )
+
+        SettingsBlockTitle("Fondo", "Lo que hay detrás de las pantallas. Con la imagen, los colores de la app cambian según la serie o película.")
+        Row(
+            modifier = Modifier.fillMaxWidth().settingsOptionRow(backdropRequesters.getValue(KaiAppearance.backdrop)),
+            horizontalArrangement = Arrangement.spacedBy(13.dp)
+        ) {
+            listOf(KaiBackdropStyle.IMAGE, KaiBackdropStyle.GRADIENT, KaiBackdropStyle.PLAIN).forEach { style ->
+                BackdropCard(
+                    style = style,
+                    selected = KaiAppearance.backdrop == style,
+                    onClick = { KaiAppearance.chooseBackdrop(style) },
+                    modifier = Modifier.weight(1f).focusRequester(backdropRequesters.getValue(style))
+                )
+            }
+        }
+        SettingsToggleRow(
+            title = "Negro total",
+            subtitle = "En el tema oscuro cambia el gris por negro puro. Sirve en pantallas OLED; en una TV LED casi no se nota.",
+            checked = uiState.amoledMode,
+            onToggle = { viewModel.onEvent(ThemeSettingsEvent.ToggleAmoledMode(!uiState.amoledMode)) }
+        )
+        if (uiState.amoledMode) {
+            SettingsToggleRow(
+                title = "También en ventanas y tarjetas",
+                subtitle = "El negro puro llega a las ventanas, los menús y las tarjetas, no solo al fondo.",
+                checked = uiState.amoledSurfacesMode,
+                onToggle = {
+                    viewModel.onEvent(ThemeSettingsEvent.ToggleAmoledSurfacesMode(!uiState.amoledSurfacesMode))
+                }
+            )
+        }
+
+        SettingsBlockTitle("Logos, fondos y pósters")
+        FanartKeyRow()
+
+        SettingsBlockTitle("Letra, idioma e ícono")
+        SettingsActionRow(
+            title = "Letra de la app",
+            subtitle = "La letra de los menús y los textos. La de los subtítulos se elige aparte, en Subtítulos y letras.",
+            value = uiState.selectedFont.displayName,
+            onClick = { showFontDialog = true }
+        )
+        SettingsActionRow(
+            title = "Idioma de la app",
+            subtitle = "En qué idioma están los menús. Al cambiarlo, la app se vuelve a abrir sola.",
+            value = currentLocaleName,
+            onClick = { showLanguageDialog = true }
+        )
+        SettingsActionRow(
+            title = "Ícono y portada en la TV",
+            subtitle = "El dibujo con el que aparece la app en el menú de tu TV. Al cambiarlo se cierra y la abres de nuevo.",
+            value = appIconState.selected.localizedName(),
+            enabled = appIconState.pending == null,
+            onClick = {
+                viewModel.onEvent(ThemeSettingsEvent.DismissAppIconFailure)
+                showAppIconDialog = true
+            }
+        )
+
+        AmbientModeSettingsCard()
     }
 
     if (showCustomThemeDialog && AppTheme.CUSTOM in uiState.availableThemes) {
@@ -423,188 +361,389 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+/** Title of a group of choices, with a line that says what they change. */
 @Composable
-private fun ThemeSwatchChip(
+internal fun SettingsBlockTitle(text: String, note: String? = null) {
+    KaiHeading(text = text, note = note, modifier = Modifier.padding(start = 4.dp, top = 9.dp, bottom = 1.dp))
+}
+
+@Composable
+private fun ThemeModeCard(mode: KaiThemeMode, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(17.dp)
+    val name = when (mode) {
+        KaiThemeMode.DARK -> "Oscuro"
+        KaiThemeMode.LIGHT -> "Claro"
+        KaiThemeMode.BY_TIME -> "Según la hora"
+    }
+    val explanation = when (mode) {
+        KaiThemeMode.DARK -> "Para ver de noche"
+        KaiThemeMode.LIGHT -> "Fondos blancos, letras oscuras"
+        KaiThemeMode.BY_TIME -> "Claro de 7 a. m. a 7 p. m."
+    }
+    val ink = kaiInk()
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        KaiPressable(
+            onClick = onClick,
+            shape = shape,
+            focusedScale = 1.03f,
+            modifier = Modifier.semantics {
+                contentDescription = name
+                role = Role.RadioButton
+                this.selected = selected
+            }
+        ) {
+            ThemePreview(
+                mode = mode,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(98.dp)
+                    .clip(shape)
+                    .border(if (selected) 2.dp else 1.dp, if (selected) kaiSolid() else ink.copy(alpha = 0.16f), shape)
+            )
+        }
+        Row(
+            modifier = Modifier.padding(start = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = ink, modifier = Modifier.size(15.dp))
+            Column {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 13.5.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                    ),
+                    color = ink,
+                    maxLines = 1
+                )
+                Text(
+                    text = explanation,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                    color = ink.copy(alpha = 0.7f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/** The home screen in small, drawn with the colours in use: no pictures to load. */
+@Composable
+private fun ThemePreview(mode: KaiThemeMode, modifier: Modifier) {
+    val art = KaiArtwork.current ?: rememberFlatArt()
+    val accent = NuvioTheme.focusRing.brush()
+    val dark = remember(art) { art.page(false) }
+    val light = remember(art) { art.page(true) }
+    Canvas(modifier) {
+        fun screen(isLight: Boolean) {
+            drawImage(
+                image = if (isLight) light else dark,
+                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                filterQuality = FilterQuality.Low
+            )
+            val ink = if (isLight) art.tint.lightInk else Color.White
+            val left = size.width * 0.07f
+            fun bar(top: Float, width: Float, height: Float, alpha: Float) = drawRoundRect(
+                color = ink.copy(alpha = alpha),
+                topLeft = Offset(left, size.height * top),
+                size = Size(size.width * width, size.height * height),
+                cornerRadius = CornerRadius(size.height * height / 2f)
+            )
+            bar(top = 0.13f, width = 0.36f, height = 0.13f, alpha = 0.95f)
+            bar(top = 0.33f, width = 0.28f, height = 0.045f, alpha = 0.6f)
+            bar(top = 0.41f, width = 0.22f, height = 0.045f, alpha = 0.4f)
+            val cardTop = size.height * 0.58f
+            val cardHeight = size.height * 0.32f
+            val cardWidth = size.width * 0.115f
+            val gap = size.width * 0.02f
+            val round = CornerRadius(size.height * 0.05f)
+            repeat(6) { index ->
+                val wide = if (index == 0) cardWidth * 1.9f else cardWidth
+                val x = left + if (index == 0) 0f else cardWidth * 1.9f + gap + (index - 1) * (cardWidth + gap)
+                val glass = if (isLight) Color.White.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.2f)
+                drawRoundRect(glass, Offset(x, cardTop), Size(wide, cardHeight), round)
+                if (index == 0) {
+                    drawRoundRect(accent, Offset(x, cardTop), Size(wide, cardHeight), round, style = Stroke(1.6.dp.toPx()))
+                }
+            }
+        }
+        when (mode) {
+            KaiThemeMode.DARK -> screen(false)
+            KaiThemeMode.LIGHT -> screen(true)
+            KaiThemeMode.BY_TIME -> {
+                screen(false)
+                val slice = Path().apply {
+                    moveTo(size.width * 0.62f, 0f)
+                    lineTo(size.width, 0f)
+                    lineTo(size.width, size.height)
+                    lineTo(size.width * 0.38f, size.height)
+                    close()
+                }
+                clipPath(slice) { screen(true) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberFlatArt(): ArtColors {
+    val accent = NuvioTheme.colors.Secondary
+    return remember(accent) { ArtColors.flat(accent) }
+}
+
+@Composable
+private fun ColorPanel(
+    themes: List<AppTheme>,
+    customColors: CustomThemeColors,
+    selected: AppTheme,
+    customRequester: FocusRequester,
+    onPick: (AppTheme) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .kaiGlass(KaiGlass.quiet(NuvioTheme.colors.isLight), settingsGroupShape())
+            .padding(horizontal = 12.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp)
+    ) {
+        themes.chunked(COLORS_PER_ROW).forEach { row ->
+            Row(Modifier.fillMaxWidth()) {
+                row.forEach { theme ->
+                    ColorCircle(
+                        theme = theme,
+                        customColors = customColors,
+                        selected = theme == selected,
+                        onClick = { onPick(theme) },
+                        requester = customRequester.takeIf { theme == AppTheme.CUSTOM },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                repeat(COLORS_PER_ROW - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColorCircle(
     theme: AppTheme,
     customColors: CustomThemeColors,
-    isSelected: Boolean,
+    selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    requester: FocusRequester?,
+    modifier: Modifier
 ) {
-    var isFocused by remember { mutableStateOf(false) }
     val palette = remember(theme, customColors) { ThemeColors.getColorPalette(theme, customColors) }
-    val chipShape = RoundedCornerShape(18.dp)
-    val label = theme.localizedName()
-
-    Card(
-        onClick = onClick,
-        modifier = modifier
-            .width(96.dp)
-            .onFocusChanged { state ->
-                val nowFocused = state.isFocused
-                if (isFocused != nowFocused) {
-                    isFocused = nowFocused
-                }
-            },
-        colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.Background,
-            focusedContainerColor = NuvioTheme.colors.Background
-        ),
-        border = CardDefaults.border(
-            border = Border.None,
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = chipShape
-            )
-        ),
-        shape = CardDefaults.shape(chipShape),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
-    ) {
-        Column(
+    val paint = if (theme == AppTheme.CUSTOM && !selected) RainbowBrush else palette.accentBrush()
+    val name = theme.spanishName()
+    val ink = kaiInk()
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        KaiPressable(
+            onClick = onClick,
+            shape = CircleShape,
+            focusedScale = 1.1f,
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .fillMaxWidth()
-                .clearAndSetSemantics {
-                    contentDescription = label
+                .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
+                .semantics {
+                    contentDescription = name
                     role = Role.RadioButton
-                    this.selected = isSelected
+                    this.selected = selected
                 }
-                .padding(horizontal = NuvioTheme.spacing.sm, vertical = NuvioTheme.spacing.md),
-            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(palette.accentBrush()),
+                    .size(41.dp)
+                    .background(paint, CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.32f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                if (isSelected) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = stringResource(R.string.cd_selected),
-                        tint = palette.onSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
+                if (selected) {
+                    Icon(Icons.Default.Check, contentDescription = null, tint = palette.onSecondary, modifier = Modifier.size(20.dp))
                 }
             }
-
-            Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
-
-            Text(
-                text = theme.localizedName(),
-                style = MaterialTheme.typography.labelMedium,
-                color = if (isFocused || isSelected) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary,
-                maxLines = 1
-            )
         }
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 11.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            color = ink.copy(alpha = if (selected) 1f else 0.84f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
 @Composable
-private fun SettingsStyleOptionCard(
-    style: SettingsUiStyle,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var isFocused by remember { mutableStateOf(false) }
-    val cardShape = RoundedCornerShape(18.dp)
-
-    Card(
+private fun BackdropCard(style: KaiBackdropStyle, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(17.dp)
+    val isLight = NuvioTheme.colors.isLight
+    val art = KaiArtwork.current ?: rememberFlatArt()
+    val glass = KaiGlass.of(isLight)
+    val ink = kaiInk()
+    val (name, explanation) = when (style) {
+        KaiBackdropStyle.IMAGE -> "Imagen" to "La del título, en toda la pantalla"
+        KaiBackdropStyle.GRADIENT -> "Degradado" to "Solo los colores de la imagen"
+        KaiBackdropStyle.PLAIN -> "Liso" to "Un color parejo, el más liviano"
+    }
+    KaiPressable(
         onClick = onClick,
-        modifier = modifier
-            .onFocusChanged { state ->
-                val nowFocused = state.isFocused
-                if (isFocused != nowFocused) {
-                    isFocused = nowFocused
-                }
-            }
-            .semantics {
-                role = Role.RadioButton
-                this.selected = isSelected
-            },
-        colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.Background,
-            focusedContainerColor = NuvioTheme.colors.Background
-        ),
-        border = CardDefaults.border(
-            border = if (isSelected) Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.hairline),
-                shape = cardShape
-            ) else Border.None,
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = cardShape
-            )
-        ),
-        shape = CardDefaults.shape(cardShape),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
-    ) {
-        Column(
+        shape = shape,
+        focusedScale = 1.02f,
+        modifier = modifier.semantics {
+            contentDescription = name
+            role = Role.RadioButton
+            this.selected = selected
+        }
+    ) { focused ->
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(NuvioTheme.spacing.md)
+                .height(70.dp)
+                .kaiGlass(if (focused || selected) glass.lit() else glass, shape)
+                .padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = style.localizedName(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (isFocused || isSelected) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary,
-                    maxLines = 1,
-                    modifier = Modifier.align(Alignment.CenterStart)
-                )
-                if (isSelected) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        tint = NuvioTheme.colors.Secondary,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .align(Alignment.CenterEnd)
-                    )
+            // The surfaces of the page are see-through, so the colour behind them is written here.
+            val plain = if (isLight) Color(0xFFE9EBF1) else Color(0xFF0D0D12)
+            Canvas(Modifier.size(width = 66.dp, height = 54.dp).clip(RoundedCornerShape(11.dp))) {
+                val whole = IntSize(size.width.roundToInt(), size.height.roundToInt())
+                if (style == KaiBackdropStyle.PLAIN) drawRect(plain) else drawImage(art.page(isLight), dstSize = whole)
+                if (style == KaiBackdropStyle.IMAGE) {
+                    // Hills under a moon: a picture, without loading one.
+                    val tone = if (isLight) art.tint.lightInk else Color.White
+                    drawCircle(tone.copy(alpha = 0.5f), size.height * 0.13f, Offset(size.width * 0.7f, size.height * 0.3f))
+                    listOf(0.55f to 0.22f, 0.72f to 0.34f).forEachIndexed { index, (top, alpha) ->
+                        val hills = Path().apply {
+                            moveTo(0f, size.height)
+                            lineTo(0f, size.height * (top + 0.12f))
+                            lineTo(size.width * (0.28f + index * 0.12f), size.height * top)
+                            lineTo(size.width * (0.55f + index * 0.1f), size.height * (top + 0.16f))
+                            lineTo(size.width * (0.82f - index * 0.06f), size.height * (top + 0.02f))
+                            lineTo(size.width, size.height * (top + 0.14f))
+                            lineTo(size.width, size.height)
+                            close()
+                        }
+                        drawPath(hills, tone.copy(alpha = alpha))
+                    }
                 }
             }
-
-            Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
-
-            Text(
-                text = style.localizedDescription(),
-                style = MaterialTheme.typography.bodySmall,
-                color = NuvioTheme.colors.TextTertiary,
-                maxLines = 2
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
+                    color = ink,
+                    maxLines = 2
+                )
+                Text(
+                    text = explanation,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                    color = ink.copy(alpha = 0.72f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = ink, modifier = Modifier.size(17.dp))
         }
     }
 }
 
+/** The key of Fanart.tv: more artwork to choose from. It is written once and never shown again. */
 @Composable
-private fun SettingsUiStyle.localizedName(): String = when (this) {
-    SettingsUiStyle.CLASSIC -> stringResource(R.string.settings_style_classic)
-    SettingsUiStyle.ZEN -> stringResource(R.string.settings_style_zen)
-    SettingsUiStyle.HORIZON -> stringResource(R.string.settings_style_horizon)
+private fun FanartKeyRow(viewModel: FanartKeyViewModel = hiltViewModel()) {
+    val hasKey by viewModel.hasKey.collectAsStateWithLifecycle()
+    var asking by remember { mutableStateOf(false) }
+    SettingsActionRow(
+        title = "Clave de Fanart.tv",
+        subtitle = "Con tu clave gratuita de fanart.tv salen muchos más logos, fondos y pósters cuando cambias la imagen de una serie. Se guarda cifrada en esta TV.",
+        value = if (hasKey) "Puesta" else "Sin clave",
+        onClick = { asking = true }
+    )
+    if (!asking) return
+    var typed by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    val field = remember { FocusRequester() }
+    LaunchedEffect(Unit) { field.requestFocusAfterFrames() }
+    val save = {
+        viewModel.save(typed) { saved -> if (saved) asking = false else wrong = true }
+    }
+    NuvioDialog(
+        onDismiss = { asking = false },
+        title = "Clave de Fanart.tv",
+        subtitle = "Créala gratis en fanart.tv, en tu perfil, donde dice “API key”. Son 32 letras y números.",
+        width = 560.dp
+    ) {
+        KaiTextField(
+            value = typed,
+            onValueChange = { typed = it; wrong = false },
+            hint = if (hasKey) "Ya hay una puesta. Escribe otra para cambiarla" else "Escribe tu clave",
+            secret = true,
+            onDone = { save() },
+            focusRequester = field
+        )
+        if (wrong) {
+            Text(
+                text = "Esa clave no tiene la forma correcta. Son 32 letras y números, sin espacios.",
+                style = MaterialTheme.typography.bodySmall,
+                color = NuvioTheme.colors.Error
+            )
+        }
+        SettingsDialogActionRow {
+            SettingsDialogActionButton(text = "Guardar", onClick = { save() }, primary = true, enabled = typed.isNotBlank())
+            if (hasKey) {
+                SettingsDialogActionButton(text = "Quitar la clave", onClick = { viewModel.save("") { asking = false } })
+            }
+            SettingsDialogActionButton(text = "Cerrar", onClick = { asking = false })
+        }
+    }
 }
 
-@Composable
-private fun SettingsUiStyle.localizedDescription(): String = when (this) {
-    SettingsUiStyle.CLASSIC -> stringResource(R.string.settings_style_classic_desc)
-    SettingsUiStyle.ZEN -> stringResource(R.string.settings_style_zen_desc)
-    SettingsUiStyle.HORIZON -> stringResource(R.string.settings_style_horizon_desc)
+@HiltViewModel
+internal class FanartKeyViewModel @Inject constructor(private val store: FanartKeyStore) : ViewModel() {
+    val hasKey: StateFlow<Boolean> = store.hasKey
+
+    init {
+        viewModelScope.launch { store.key() }
+    }
+
+    fun save(key: String, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(store.save(key)) }
+    }
 }
 
-@Composable
-private fun AppTheme.localizedName(): String = when (this) {
-    AppTheme.NUVIO -> stringResource(R.string.theme_color_nuvio)
-    AppTheme.CUSTOM -> stringResource(R.string.theme_color_custom)
-    AppTheme.GOLD -> stringResource(R.string.theme_color_gold)
-    AppTheme.JADE -> stringResource(R.string.theme_color_jade)
-    AppTheme.ROSE_GOLD -> stringResource(R.string.theme_color_rose_gold)
-    AppTheme.ARCTIC_BLUE -> stringResource(R.string.theme_color_arctic_blue)
-    AppTheme.GRAPHITE -> stringResource(R.string.theme_color_graphite)
-    AppTheme.CRIMSON -> stringResource(R.string.theme_color_crimson)
-    AppTheme.OCEAN -> stringResource(R.string.theme_color_ocean)
-    AppTheme.VIOLET -> stringResource(R.string.theme_color_violet)
-    AppTheme.EMERALD -> stringResource(R.string.theme_color_emerald)
-    AppTheme.AMBER -> stringResource(R.string.theme_color_amber)
-    AppTheme.ROSE -> stringResource(R.string.theme_color_rose)
-    AppTheme.WHITE -> stringResource(R.string.theme_color_white)
+private const val COLORS_PER_ROW = 10
+
+private val RainbowBrush = Brush.sweepGradient(
+    listOf(
+        Color(0xFFFF6B6B), Color(0xFFFFD166), Color(0xFF7BE495), Color(0xFF4DD6F5),
+        Color(0xFF6C8CFF), Color(0xFFC77DFF), Color(0xFFFF6B6B)
+    )
+)
+
+private fun AppTheme.spanishName(): String = when (this) {
+    AppTheme.NUVIO -> "Nuvio"
+    AppTheme.CUSTOM -> "El tuyo"
+    AppTheme.GOLD -> "Oro"
+    AppTheme.JADE -> "Jade"
+    AppTheme.ROSE_GOLD -> "Oro rosa"
+    AppTheme.ARCTIC_BLUE -> "Azul ártico"
+    AppTheme.GRAPHITE -> "Grafito"
+    AppTheme.AMETHYST -> "Amatista"
+    AppTheme.BLOSSOM -> "Flor"
+    AppTheme.LAGOON -> "Laguna"
+    AppTheme.SUNSET -> "Atardecer"
+    AppTheme.SKY -> "Cielo"
+    AppTheme.CRIMSON -> "Carmesí"
+    AppTheme.OCEAN -> "Océano"
+    AppTheme.VIOLET -> "Violeta"
+    AppTheme.EMERALD -> "Esmeralda"
+    AppTheme.AMBER -> "Ámbar"
+    AppTheme.ROSE -> "Rosa"
+    AppTheme.WHITE -> "Blanco"
 }

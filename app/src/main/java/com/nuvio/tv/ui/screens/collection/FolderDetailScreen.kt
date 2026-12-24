@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.collection
 
+import com.nuvio.tv.ui.util.rowTitle
 import androidx.compose.ui.semantics.clearAndSetSemantics
 
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -818,7 +819,7 @@ private fun RowsContent(
                 }
                 val rowTitle = remember(tab.label, localizedTypeLabel, uiState.catalogTypeSuffixEnabled) {
                     if (uiState.catalogTypeSuffixEnabled && tab.label != tab.typeLabel && localizedTypeLabel.isNotEmpty()) {
-                        "${tab.label} - $localizedTypeLabel"
+                        rowTitle(tab.label, tab.rawType, localizedTypeLabel)
                     } else {
                         tab.label
                     }

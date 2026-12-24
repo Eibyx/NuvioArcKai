@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.settings
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -79,7 +80,8 @@ internal fun UsenetSettingsContent(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(start = 9.dp, top = 23.dp, end = 9.dp, bottom = 30.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "header") {
                 SettingsDetailHeader(

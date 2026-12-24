@@ -3,7 +3,6 @@ package com.nuvio.tv.ui.screens.settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +35,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
-import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.core.logging.AppLogCategory
@@ -45,6 +44,9 @@ import com.nuvio.tv.core.logging.AppLogShareServer
 import com.nuvio.tv.core.qr.QrCodeGenerator
 import com.nuvio.tv.core.server.DeviceIpAddress
 import com.nuvio.tv.ui.components.SourceStatusFilterChip
+import com.nuvio.tv.ui.kai.KaiFullPage
+import com.nuvio.tv.ui.kai.kaiInk
+import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.screens.player.KaiPlaybackDiagnostics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -84,13 +86,14 @@ internal fun AppLogsDialog(onDismiss: () -> Unit) {
     LaunchedEffect(shown.size) { if (shown.isNotEmpty()) listState.scrollToItem(decisions.size + shown.size) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.94f)).padding(32.dp)) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Text(stringResource(R.string.kai_logs_title), style = MaterialTheme.typography.headlineSmall, color = Color.White)
+        KaiFullPage {
+            val ink = kaiInk()
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 28.dp)) {
+                Text(stringResource(R.string.kai_logs_title), style = MaterialTheme.typography.headlineSmall, color = ink)
                 Text(
                     stringResource(R.string.kai_logs_desc),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = ink.copy(alpha = 0.7f),
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
@@ -141,8 +144,14 @@ internal fun AppLogsDialog(onDismiss: () -> Unit) {
                 }
                 share?.let { (url, qr) ->
                     Row(modifier = Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        qr?.let { Image(bitmap = it.asImageBitmap(), contentDescription = null, modifier = Modifier.size(160.dp)) }
-                        Text(stringResource(R.string.kai_logs_phone_hint, url), color = Color.White.copy(alpha = 0.85f))
+                        qr?.let {
+                            Image(
+                                bitmap = it.asImageBitmap(),
+                                contentDescription = null,
+                                modifier = Modifier.size(160.dp).background(Color.White, RoundedCornerShape(20.dp)).padding(12.dp)
+                            )
+                        }
+                        Text(stringResource(R.string.kai_logs_phone_hint, url), color = ink.copy(alpha = 0.85f))
                     }
                 }
                 LazyColumn(
@@ -154,18 +163,18 @@ internal fun AppLogsDialog(onDismiss: () -> Unit) {
                         item(key = "decisions-title") {
                             Text(
                                 stringResource(R.string.kai_logs_decisions),
-                                color = Color.White,
+                                color = ink,
                                 style = MaterialTheme.typography.titleSmall,
                                 modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                             )
                         }
-                        items(decisions.size, key = { "d$it" }) { index -> LogRow(decisions[index], Color(0xFFB3E5FC)) }
+                        items(decisions.size, key = { "d$it" }) { index -> LogRow(decisions[index], NuvioTheme.colors.Success) }
                     }
                     item(key = "log-title") {
                         Text(
                             if (loading) stringResource(R.string.kai_logs_loading)
                             else stringResource(R.string.kai_logs_count, shown.size),
-                            color = Color.White,
+                            color = ink,
                             style = MaterialTheme.typography.titleSmall,
                             modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                         )
@@ -173,9 +182,9 @@ internal fun AppLogsDialog(onDismiss: () -> Unit) {
                     items(shown.size, key = { "l$it" }) { index ->
                         val line = shown[index]
                         val color = when (line.level) {
-                            'E', 'F' -> Color(0xFFFF8A80)
-                            'W' -> Color(0xFFFFE082)
-                            else -> Color.White.copy(alpha = 0.85f)
+                            'E', 'F' -> NuvioTheme.colors.Error
+                            'W' -> NuvioTheme.colors.Rating
+                            else -> ink.copy(alpha = 0.85f)
                         }
                         LogRow(line.text(), color)
                     }
@@ -193,7 +202,7 @@ private fun LogRow(text: String, color: Color) {
         modifier = Modifier.fillMaxWidth(),
         colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
             containerColor = Color.Transparent,
-            focusedContainerColor = Color.White.copy(alpha = 0.12f)
+            focusedContainerColor = kaiInk().copy(alpha = 0.12f)
         )
     ) {
         Text(

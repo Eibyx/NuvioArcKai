@@ -199,9 +199,12 @@ android {
         buildConfigField("String", "SENTRY_DSN", buildConfigString(sentryDsn))
 
         // In-app updater (GitHub Releases)
-        // NuvioLiteKai updates only from its own releases.
+        // NuvioLiteKai updates only from its own releases: the ones whose tag starts with this.
         buildConfigField("String", "GITHUB_OWNER", "\"Eibyx\"")
-        buildConfigField("String", "GITHUB_REPO", "\"NuvioLiteKai\"")
+        buildConfigField("String", "GITHUB_REPO", "\"NuvioArcKai\"")
+        buildConfigField("String", "RELEASE_TAG_PREFIX", "\"lite-\"")
+        manifestPlaceholders["appLabel"] = "@string/app_name"
+        manifestPlaceholders["appBanner"] = "@mipmap/banner"
 
         // Lite edition markers. Defaults for full/playstore; overridden by the lite flavor.
         buildConfigField("boolean", "FEATURE_LITE_EDITION", "false")
@@ -235,6 +238,14 @@ android {
             // instead of replacing it. FileProvider authorities derive from
             // ${applicationId}, so they follow automatically.
             applicationId = "com.eibyx.nuviolitekai"
+            // -PkaiEdition=2 makes NuvioLiteKai 2: the same app with a package, a name, a banner and
+            // releases of its own, to try a new version next to the one already installed.
+            if (providers.gradleProperty("kaiEdition").orNull == "2") {
+                applicationId = "com.eibyx.nuviolitekai2"
+                manifestPlaceholders["appLabel"] = "NuvioLiteKai 2"
+                manifestPlaceholders["appBanner"] = "@mipmap/banner_kai2"
+                buildConfigField("String", "RELEASE_TAG_PREFIX", "\"lite2-\"")
+            }
             // Kept well above every previously side-loaded CI build (max 1046) because
             // Android's installer requires a higher versionCode to update, not just a
             // higher versionName. Bump by 1 per release.

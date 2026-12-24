@@ -1,36 +1,24 @@
 package com.nuvio.tv.ui.screens.settings
 
-import com.nuvio.tv.ui.theme.NuvioTheme
-
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.kai.KaiAppearance
 import com.nuvio.tv.ui.screens.addon.QrCodeOverlay
 
 @Composable
@@ -40,16 +28,14 @@ fun LayoutSettingsScreen(
 ) {
     BackHandler { onBackPress() }
 
-    SettingsStandaloneScaffold(
-        title = stringResource(R.string.layout_title),
-        subtitle = stringResource(R.string.layout_subtitle)
-    ) {
-        LayoutSettingsContent(viewModel = viewModel)
+    SettingsStandaloneScaffold(title = "Inicio", subtitle = "") {
+        LayoutSettingsContent(part = LayoutPart.HOME, viewModel = viewModel)
     }
 }
 
 @Composable
-fun LayoutSettingsContent(
+internal fun LayoutSettingsContent(
+    part: LayoutPart,
     viewModel: LayoutSettingsViewModel = hiltViewModel(),
     initialFocusRequester: FocusRequester? = null,
     essentialMode: Boolean = false
@@ -61,10 +47,7 @@ fun LayoutSettingsContent(
     val sections = visibleLayoutSections(
         essentialMode = essentialMode,
         focusedPosterHasOptions = uiState.focusedPosterHasOptions()
-    )
-    var expandedSections by rememberSaveable(essentialMode) {
-        mutableStateOf(if (essentialMode) listOf(LayoutSection.HOME_LAYOUT.name) else emptyList())
-    }
+    ).filter { it.part == part }
     val customPosterQrFocusRequester = remember { FocusRequester() }
     val streamBadgeQrFocusRequester = remember { FocusRequester() }
 
@@ -73,62 +56,69 @@ fun LayoutSettingsContent(
         Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        SettingsDetailHeader(
-            title = stringResource(R.string.layout_title),
-            subtitle = stringResource(
-                if (essentialMode) R.string.layout_selection_subtitle else R.string.layout_subtitle
-            )
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
+    val pages = sections.map { section ->
+        SettingsPage(
+            id = section.name,
+            name = stringResource(section.title),
+            explanation = stringResource(section.description),
+            icon = section.icon,
+            tag = LayoutSettingsTestTags.section(section)
         ) {
-            SettingsGroupCard(modifier = Modifier.fillMaxSize()) {
-                val listState = rememberLazyListState()
-                Box(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 18.dp),
-                        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-                    ) {
-                        items(items = sections, key = { it.name }) { section ->
-                            val expanded = section.name in expandedSections
-                            SettingsCollapsibleSection(
-                                title = stringResource(section.title),
-                                description = stringResource(section.description),
-                                icon = section.icon,
-                                expanded = expanded,
-                                onToggle = {
-                                    expandedSections = if (expanded) {
-                                        expandedSections - section.name
-                                    } else {
-                                        expandedSections + section.name
-                                    }
-                                },
-                                focusRequester = if (section == sections.first()) initialFocusRequester else null,
-                                modifier = Modifier.testTag(LayoutSettingsTestTags.section(section))
-                            ) {
-                                LayoutSectionContent(
-                                    section = section,
-                                    uiState = uiState,
-                                    streamBadgeUiState = streamBadgeUiState,
-                                    viewModel = viewModel,
-                                    customPosterQrFocusRequester = customPosterQrFocusRequester,
-                                    streamBadgeQrFocusRequester = streamBadgeQrFocusRequester
-                                )
-                            }
-                        }
-                    }
-                    SettingsVerticalScrollIndicators(state = listState)
+            LayoutSectionContent(
+                section = section,
+                uiState = uiState,
+                streamBadgeUiState = streamBadgeUiState,
+                viewModel = viewModel,
+                customPosterQrFocusRequester = customPosterQrFocusRequester,
+                streamBadgeQrFocusRequester = streamBadgeQrFocusRequester
+            )
+        }
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        when (part) {
+            LayoutPart.HOME -> SettingsPages(
+                title = "Inicio",
+                explanation = "Cómo se ve y qué muestra la pantalla de inicio.",
+                pages = pages,
+                initialFocusRequester = initialFocusRequester,
+                before = { first ->
+                    SettingsToggleRow(
+                        title = "Menú escondido arriba",
+                        subtitle = "El menú no ocupa espacio: aparece cuando subes con el control y se esconde al bajar. Si lo apagas, vuelve la barra de siempre a la izquierda.",
+                        checked = KaiAppearance.topMenu,
+                        onToggle = { KaiAppearance.chooseTopMenu(!KaiAppearance.topMenu) },
+                        modifier = first
+                    )
+                    SettingsToggleRow(
+                        title = "Crecer al elegir",
+                        subtitle = "El póster en el que estás se agranda un poco más que los demás, para que se note cuál elegiste.",
+                        checked = KaiAppearance.growingCards,
+                        onToggle = { KaiAppearance.chooseGrowingCards(!KaiAppearance.growingCards) }
+                    )
                 }
-            }
+            )
+            LayoutPart.DETAILS -> SettingsPages(
+                title = "Detalles",
+                explanation = "Qué sale en la página de cada serie y película, y en la lista de fuentes para verla.",
+                pages = pages + listOf(
+                    SettingsPage(
+                        id = "tmdb",
+                        name = "Datos de TMDB",
+                        explanation = "Completa cada título con mejores imágenes, reparto, tráilers y descripciones en tu idioma, sacados de la base de datos TMDB.",
+                        logo = R.raw.mdblist_tmdb,
+                        whole = true
+                    ) { requester -> TmdbSettingsContent(initialFocusRequester = requester) },
+                    SettingsPage(
+                        id = "mdblist",
+                        name = "Notas de MDBList",
+                        explanation = "Junta en un solo lugar las notas de IMDb, Trakt, Rotten Tomatoes, Metacritic, Letterboxd y MyAnimeList.",
+                        logo = R.raw.mdblist_logo,
+                        whole = true
+                    ) { requester -> MDBListSettingsContent(initialFocusRequester = requester) }
+                ),
+                initialFocusRequester = initialFocusRequester
+            )
+        }
 
         if (streamBadgeUiState.isQrModeActive) {
             QrCodeOverlay(
@@ -139,7 +129,6 @@ fun LayoutSettingsContent(
                     streamBadgeQrFocusRequester.requestFocus()
                     viewModel.stopStreamBadgeQrMode()
                 },
-                qrSize = 168.dp,
                 modifier = Modifier.clip(settingsGroupShape())
             )
         }
@@ -153,10 +142,8 @@ fun LayoutSettingsContent(
                     customPosterQrFocusRequester.requestFocus()
                     viewModel.stopCustomPosterQrMode()
                 },
-                qrSize = 168.dp,
                 modifier = Modifier.clip(settingsGroupShape())
             )
-        }
         }
     }
 }

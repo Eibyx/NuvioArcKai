@@ -229,6 +229,15 @@ interface TmdbApi {
         @Query("page") page: Int = 1
     ): Response<TmdbCompanySearchResponse>
 
+    /** Actors, directors and other people whose name matches [query], the best known first. */
+    @GET("search/person")
+    suspend fun searchPeople(
+        @Query("api_key") apiKey: String,
+        @Query("query") query: String,
+        @Query("language") language: String? = null,
+        @Query("include_adult") includeAdult: Boolean = false
+    ): Response<TmdbPersonSearchResponse>
+
     @GET("search/collection")
     suspend fun searchCollections(
         @Query("api_key") apiKey: String,
@@ -283,6 +292,20 @@ interface TmdbApi {
         @Query("query") query: String
     ): Response<TmdbTvSearchResponse>
 }
+
+@JsonClass(generateAdapter = true)
+data class TmdbPersonSearchResponse(
+    @Json(name = "results") val results: List<TmdbPersonSearchResult>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbPersonSearchResult(
+    @Json(name = "id") val id: Int,
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "profile_path") val profilePath: String? = null,
+    @Json(name = "known_for_department") val department: String? = null,
+    @Json(name = "popularity") val popularity: Double? = null
+)
 
 @JsonClass(generateAdapter = true)
 data class TmdbTvSearchResponse(

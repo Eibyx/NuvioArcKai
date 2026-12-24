@@ -1399,6 +1399,7 @@ open class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.nuvio.tv.ui.kai.KaiAppearance.refreshTime()
         ambientIdleController.dismiss()
         if (::jankStats.isInitialized) jankStats.isTrackingEnabled = true
         memberAccessRepository.refreshIfStale()
@@ -1521,6 +1522,21 @@ private fun SidebarFocusRecoveryEffect(
             repeat(2) { withFrameNanos { } }
             if (runCatching { requester.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
         }
+    }
+}
+
+/**
+ * The screens lie on the colours of the last artwork, as sheets of glass. Home and the player have
+ * the whole screen to themselves, so nothing is painted behind them.
+ */
+@Composable
+private fun KaiPageHost(navController: NavHostController, content: @Composable () -> Unit) {
+    val entry by navController.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
+    val ownBackground = route == Screen.Home.route || route?.startsWith("player") == true
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (!ownBackground) com.nuvio.tv.ui.kai.KaiPage()
+        com.nuvio.tv.ui.theme.NuvioGlassTheme(content)
     }
 }
 
@@ -1672,12 +1688,14 @@ private fun KaiTopMenuScaffold(
                 LocalRootContentInset provides NuvioTheme.spacing.none,
                 LocalContentFocusRequester provides contentFocusRequester
             ) {
-                NuvioNavHost(
-                    navController = navController,
-                    startDestination = startDestination,
-                    hideBuiltInHeaders = false,
-                    discoverIsRoot = Screen.Discover.route in rootRoutes
-                )
+                KaiPageHost(navController) {
+                    NuvioNavHost(
+                        navController = navController,
+                        startDestination = startDestination,
+                        hideBuiltInHeaders = false,
+                        discoverIsRoot = Screen.Discover.route in rootRoutes
+                    )
+                }
             }
         }
         if (hasMenu) {
@@ -2028,12 +2046,14 @@ private fun LegacySidebarScaffold(
                 LocalRootContentInset provides rootContentInset,
                 LocalContentFocusRequester provides contentFocusRequester
             ) {
-                NuvioNavHost(
-                    navController = navController,
-                    startDestination = startDestination,
-                    hideBuiltInHeaders = hideBuiltInHeaders,
-                    discoverIsRoot = Screen.Discover.route in rootRoutes
-                )
+                KaiPageHost(navController) {
+                    NuvioNavHost(
+                        navController = navController,
+                        startDestination = startDestination,
+                        hideBuiltInHeaders = hideBuiltInHeaders,
+                        discoverIsRoot = Screen.Discover.route in rootRoutes
+                    )
+                }
             }
         }
     }
@@ -2433,11 +2453,13 @@ private fun ModernSidebarScaffold(
                 LocalSidebarExpanded provides isSidebarExpanded,
                 LocalContentFocusRequester provides contentFocusRequester
             ) {
-                NuvioNavHost(
-                    navController = navController,
-                    startDestination = startDestination,
-                    hideBuiltInHeaders = hideBuiltInHeaders
-                )
+                KaiPageHost(navController) {
+                    NuvioNavHost(
+                        navController = navController,
+                        startDestination = startDestination,
+                        hideBuiltInHeaders = hideBuiltInHeaders
+                    )
+                }
             }
         }
 

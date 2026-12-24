@@ -19,10 +19,14 @@ import com.nuvio.tv.data.local.PlayerSettings
 
 internal typealias PlaybackSettingsUpdate = (suspend PlaybackSettingsViewModel.() -> Unit) -> Unit
 
+/** Section of the settings each page belongs to. */
+internal enum class PlaybackPart { PLAYBACK, SUBTITLES, NETWORK }
+
 internal enum class PlaybackSection(
     @param:StringRes val title: Int,
     @param:StringRes val description: Int,
-    val icon: ImageVector
+    val icon: ImageVector,
+    val part: PlaybackPart = PlaybackPart.PLAYBACK
 ) {
     PLAYER(R.string.playback_section_player_title, R.string.playback_section_player_title_desc, Icons.Default.SmartDisplay),
     STREAM_SELECTION(R.string.playback_section_stream_selection, R.string.playback_section_stream_selection_desc, Icons.AutoMirrored.Filled.PlaylistPlay),
@@ -30,10 +34,10 @@ internal enum class PlaybackSection(
     SKIP_SEGMENTS(R.string.playback_section_skip, R.string.playback_section_skip_desc, Icons.Default.FastForward),
     PLAYER_INTERFACE(R.string.playback_section_interface, R.string.playback_section_interface_desc, Icons.Default.Layers),
     AUDIO(R.string.audio_section, R.string.playback_section_audio_only_desc, Icons.AutoMirrored.Filled.VolumeUp),
-    SUBTITLES(R.string.playback_section_subtitles, R.string.playback_section_subtitles_desc, Icons.Default.Subtitles),
+    SUBTITLES(R.string.playback_section_subtitles, R.string.playback_section_subtitles_desc, Icons.Default.Subtitles, PlaybackPart.SUBTITLES),
     VIDEO(R.string.video_section, R.string.playback_section_video_desc, Icons.Default.VideoSettings),
-    BUFFER_NETWORK(R.string.playback_section_buffer_network, R.string.playback_section_buffer_network_desc, Icons.Default.NetworkCheck),
-    P2P(R.string.settings_p2p_title, R.string.settings_p2p_subtitle, Icons.Default.Hub)
+    BUFFER_NETWORK(R.string.playback_section_buffer_network, R.string.playback_section_buffer_network_desc, Icons.Default.NetworkCheck, PlaybackPart.NETWORK),
+    P2P(R.string.settings_p2p_title, R.string.settings_p2p_subtitle, Icons.Default.Hub, PlaybackPart.NETWORK)
 }
 
 internal fun visiblePlaybackSections(settings: PlayerSettings): List<PlaybackSection> =

@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.kai
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -392,7 +393,7 @@ private fun BoxScope.KaiCaption(name: String, buttonSize: Dp) {
     Box(
         modifier = Modifier
             .matchParentSize()
-            .graphicsLayer { translationY = (buttonSize * 0.5f + 14.dp).toPx() },
+            .graphicsLayer { translationY = (buttonSize * 0.5f + 12.dp).toPx() },
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -405,4 +406,23 @@ private fun BoxScope.KaiCaption(name: String, buttonSize: Dp) {
             modifier = Modifier.wrapContentWidth(unbounded = true)
         )
     }
+}
+
+/** 0..1..0, for what is still loading. */
+@Composable
+internal fun androidx.compose.animation.core.InfiniteTransition.animateFloatValue(): androidx.compose.runtime.State<Float> =
+    animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = tween(900),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "breathing"
+    )
+
+/** Each one a little later than the one before, and dimmer the further it is. */
+internal fun Modifier.kaiBreathing(value: androidx.compose.runtime.State<Float>, index: Int): Modifier = graphicsLayer {
+    val wave = value.value
+    alpha = (0.95f - 0.35f * wave) * (1f - index * 0.14f).coerceAtLeast(0.2f)
 }

@@ -1,16 +1,15 @@
 package com.nuvio.tv.ui.screens.settings
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.nuvio.tv.R
 import com.nuvio.tv.data.local.AVAILABLE_SUBTITLE_LANGUAGES
-import com.nuvio.tv.data.local.LibassRenderScale
 import com.nuvio.tv.data.local.LibassRenderMode
+import com.nuvio.tv.data.local.LibassRenderScale
 import com.nuvio.tv.data.local.PlayerPreference
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.data.local.SubtitleLanguageOption
@@ -37,17 +36,19 @@ internal val SubtitleSettingsOutlineColors = listOf(
     Color.White
 )
 
+/** An external player draws its own subtitles, so these options do nothing there. */
+private val PlayerSettings.ownSubtitles: Boolean get() = playerPreference != PlayerPreference.EXTERNAL
+
 @Composable
-internal fun PlaybackSubtitlesSection(
+internal fun SubtitleLanguageOptions(
     settings: PlayerSettings,
     onUpdate: PlaybackSettingsUpdate,
     onOpenDialog: (PlaybackDialog) -> Unit
 ) {
     val style = settings.subtitleStyle
-    val enabled = settings.playerPreference != PlayerPreference.EXTERNAL
+    val enabled = settings.ownSubtitles
     val languageSelectionEnabled = enabled || settings.externalPlayerForwardSubtitles
 
-    SettingsSectionLabel(text = stringResource(R.string.sub_languages_label))
     SettingsActionRow(
         title = stringResource(R.string.sub_preferred_lang),
         subtitle = null,
@@ -64,9 +65,6 @@ internal fun PlaybackSubtitlesSection(
         enabled = languageSelectionEnabled,
         onClick = { onOpenDialog(PlaybackDialog.SECONDARY_SUBTITLE_LANGUAGE) }
     )
-    autoSyncSettingsItems(enabled = enabled) // AutoSync hook
-    audioSyncSettingsItems(enabled = enabled)
-
     SettingsToggleRow(
         title = stringResource(R.string.sub_use_forced_subtitles),
         subtitle = stringResource(R.string.sub_use_forced_subtitles_desc),
@@ -94,20 +92,23 @@ internal fun PlaybackSubtitlesSection(
         onToggle = { onUpdate { setSubtitleStripSdh(!style.stripSdh) } },
         enabled = enabled
     )
+}
 
-    // Kai: the user's own subtitle folders (TeraBox, Google Drive, internal storage / USB).
-    var showSubtitleFolders by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    SettingsActionRow(
-        title = stringResource(R.string.subtitle_library_settings_title),
-        subtitle = stringResource(R.string.subtitle_library_settings_desc),
-        enabled = enabled,
-        onClick = { showSubtitleFolders = true }
-    )
-    if (showSubtitleFolders && enabled) {
-        SubtitleFoldersDialog(onDismiss = { showSubtitleFolders = false })
-    }
+@Composable
+internal fun SubtitleSyncOptions(settings: PlayerSettings) {
+    autoSyncSettingsItems(enabled = settings.ownSubtitles) // AutoSync hook
+    audioSyncSettingsItems(enabled = settings.ownSubtitles)
+}
 
-    SettingsSectionLabel(text = stringResource(R.string.sub_style_label))
+@Composable
+internal fun SubtitleLookOptions(
+    settings: PlayerSettings,
+    onUpdate: PlaybackSettingsUpdate,
+    onOpenDialog: (PlaybackDialog) -> Unit
+) {
+    val style = settings.subtitleStyle
+    val enabled = settings.ownSubtitles
+
     SettingsActionRow(
         title = stringResource(R.string.sub_appearance),
         subtitle = stringResource(R.string.sub_appearance_desc),
@@ -146,8 +147,16 @@ internal fun PlaybackSubtitlesSection(
             enabled = enabled
         )
     }
+}
 
-    SettingsSectionLabel(text = stringResource(R.string.sub_advanced_section))
+@Composable
+internal fun SubtitleAnimeOptions(
+    settings: PlayerSettings,
+    onUpdate: PlaybackSettingsUpdate,
+    onOpenDialog: (PlaybackDialog) -> Unit
+) {
+    val enabled = settings.ownSubtitles
+
     SettingsToggleRow(
         title = stringResource(R.string.sub_libass),
         subtitle = stringResource(R.string.sub_libass_sub),

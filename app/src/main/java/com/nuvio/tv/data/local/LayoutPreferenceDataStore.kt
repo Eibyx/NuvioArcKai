@@ -188,11 +188,12 @@ class LayoutPreferenceDataStore @Inject constructor(
     val calendarViewMode: Flow<CalendarViewMode> = profileFlow { prefs ->
         prefs[calendarViewModeKey]
             ?.let { stored -> CalendarViewMode.entries.firstOrNull { it.name == stored } }
-            ?: CalendarViewMode.MONTH
+            ?: CalendarViewMode.WEEK
     }
 
     val hasChosenLayout: Flow<Boolean> = profileFlow { prefs ->
-        prefs[hasChosenKey] ?: false
+        // NuvioLiteKai starts on its own home page: there is nothing to choose before seeing it.
+        prefs[hasChosenKey] ?: true
     }
 
     val heroCatalogSelections: Flow<List<String>> = profileFlow { prefs ->
@@ -299,8 +300,9 @@ class LayoutPreferenceDataStore @Inject constructor(
         prefs[classicFocusGradientEnabledKey] ?: false
     }
 
+    // The chosen poster only grows a little: the whole screen already shows its backdrop.
     val focusedPosterBackdropExpandEnabled: Flow<Boolean> = profileFlow { prefs ->
-        prefs[focusedPosterBackdropExpandEnabledKey] ?: true
+        prefs[focusedPosterBackdropExpandEnabledKey] ?: false
     }
 
     val focusedPosterBackdropExpandDelaySeconds: Flow<Int> = profileFlow { prefs ->

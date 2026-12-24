@@ -1,9 +1,7 @@
 package com.nuvio.tv.ui.screens.library
 
 import android.view.KeyEvent as AndroidKeyEvent
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,109 +11,74 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.focusable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MenuDefaults
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
-import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
-import com.nuvio.tv.core.cloud.CloudLibraryFile
+import com.nuvio.tv.R
+import com.nuvio.tv.core.artwork.withChosenArtwork
 import com.nuvio.tv.core.cloud.CloudLibraryItem
 import com.nuvio.tv.core.cloud.CloudLibraryItemType
 import com.nuvio.tv.core.cloud.CloudLibraryPlaybackInfo
-import com.nuvio.tv.domain.model.LibraryListTab
+import com.nuvio.tv.data.anilist.isUnresolvedAniListEntry
+import com.nuvio.tv.data.local.PlayerPreference
 import com.nuvio.tv.domain.model.LibrarySourceMode
 import com.nuvio.tv.domain.model.PosterShape
-import com.nuvio.tv.data.local.PlayerPreference
-import com.nuvio.tv.ui.components.EmptyScreenState
 import com.nuvio.tv.ui.components.GridContentCard
-import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
-import com.nuvio.tv.ui.screens.home.HeroBackdropState
-import com.nuvio.tv.ui.screens.stream.PlayerChoiceDialog
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import com.nuvio.tv.ui.components.PosterCardDefaults
-import com.nuvio.tv.domain.model.localizedTitle
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.components.PosterCardDefaults
+import com.nuvio.tv.ui.kai.KaiPill
+import com.nuvio.tv.ui.kai.KaiTextField
+import com.nuvio.tv.ui.kai.PillShape
+import com.nuvio.tv.ui.kai.kaiDialog
+import com.nuvio.tv.ui.kai.kaiInk
+import com.nuvio.tv.ui.screens.home.HeroBackdropState
+import com.nuvio.tv.ui.screens.settings.TrackingSettingsViewModel
+import com.nuvio.tv.ui.screens.stream.PlayerChoiceDialog
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.localizedContentType
 import com.nuvio.tv.ui.util.localizedGenreLabel
 import kotlinx.coroutines.delay
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.TextStyle
-import com.nuvio.tv.R
-import com.nuvio.tv.data.anilist.isUnresolvedAniListEntry
+import kotlinx.coroutines.launch
 
 private const val KEY_REPEAT_THROTTLE_MS = 80L
 
@@ -136,18 +99,19 @@ private fun localizedTypeLabel(key: String): String = when (key.lowercase()) {
 fun LibraryScreen(
     viewModel: LibraryViewModel = hiltViewModel(),
     serversViewModel: LibraryServersViewModel = hiltViewModel(),
+    trackingViewModel: TrackingSettingsViewModel = hiltViewModel(),
     showBuiltInHeader: Boolean = true,
     onNavigateToDetail: (String, String, String?) -> Unit,
     onNavigateToCatalogSeeAll: (String, String, String) -> Unit = { _, _, _ -> },
     onCloudPlaybackResolved: (CloudLibraryPlaybackInfo) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val tracking by trackingViewModel.uiState.collectAsState()
     val watchedMovieIds by viewModel.watchedMovieIds.collectAsState()
     val watchedSeriesIds by viewModel.watchedSeriesIds.collectAsState()
     val activityContext = LocalContext.current
     val scope = rememberCoroutineScope()
     var showDeleteConfirm by remember(uiState.showManageDialog) { mutableStateOf(false) }
-    var expandedPicker by remember { mutableStateOf<String?>(null) }
     var selectedViewMode by rememberSaveable { mutableStateOf(LibraryViewMode.Saved) }
     val servers by serversViewModel.servers.collectAsState()
     val serverShelves by serversViewModel.shelves.collectAsState()
@@ -183,9 +147,11 @@ fun LibraryScreen(
             keys.firstOrNull() // First in logical order = leftmost in LTR
         }
     }
+    // Eight in a row with the usual size, more or fewer with the size chosen in the settings.
+    val posterWidth = (uiState.posterCardWidthDp * LIBRARY_POSTER_PART).dp
     val posterCardStyle = PosterCardDefaults.Style.copy(
-        width = uiState.posterCardWidthDp.dp,
-        height = (uiState.posterCardWidthDp * 3 / 2).dp,
+        width = posterWidth,
+        height = posterWidth * 1.5f,
         cornerRadius = uiState.posterCardCornerRadiusDp.dp
     )
 
@@ -291,9 +257,9 @@ fun LibraryScreen(
             ) {
                 LoadingIndicator()
                 Text(
-                    text = stringResource(R.string.library_syncing_library),
+                    text = "Trayendo tu biblioteca",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = NuvioTheme.colors.TextSecondary
+                    color = kaiInk().copy(alpha = 0.8f)
                 )
             }
         }
@@ -311,7 +277,6 @@ fun LibraryScreen(
         state = gridState,
         modifier = Modifier
             .fillMaxSize()
-            .background(NuvioTheme.colors.Background)
             .focusRestorer {
                 val lastKey = lastFocusedPosterKey
                 (if (lastKey != null && lastKey in posterFocusRequesters) {
@@ -331,159 +296,165 @@ fun LibraryScreen(
                 }
                 false
             },
-        contentPadding = PaddingValues(start = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl, top = NuvioTheme.spacing.xl, bottom = NuvioTheme.spacing.xxl),
-        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
-        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
+        contentPadding = PaddingValues(start = 36.dp, end = 36.dp, top = 28.dp, bottom = 40.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.library_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = if (showBuiltInHeader) NuvioTheme.colors.TextPrimary else Color.Transparent,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.5.sp
-                )
-                Text(
-                    text = when {
-                        viewMode == LibraryViewMode.Cloud -> stringResource(R.string.library_source_cloud).uppercase()
-                        viewMode == LibraryViewMode.Servers -> stringResource(R.string.library_source_servers).uppercase()
-                        uiState.sourceMode == LibrarySourceMode.TRAKT -> "TRAKT"
-                        uiState.sourceMode == LibrarySourceMode.SIMKL -> "SIMKL"
-                        uiState.sourceMode == LibrarySourceMode.MDBLIST -> "MDBLIST"
-                        uiState.isNuvioAccount -> "NUVIO"
-                        else -> stringResource(R.string.library_source_local)
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (showBuiltInHeader) NuvioTheme.colors.TextTertiary else Color.Transparent,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 2.sp
-                )
-            }
-        }
-
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            LibraryViewModeRow(
-                modes = viewModes,
-                selectedMode = viewMode,
-                primaryFocusRequester = primaryFocusRequester,
-                onSelected = { mode ->
-                    selectedViewMode = mode
-                    expandedPicker = null
+            val sources = tracking.availableLibrarySourceModes.ifEmpty { listOf(uiState.sourceMode) }
+            val places = sources.sortedBy { it == LibrarySourceMode.LOCAL }.map { LibraryPlace.Lists(it) } +
+                LibraryPlace.Cloud +
+                if (hasServers) listOf(LibraryPlace.Servers) else emptyList()
+            LibraryHeader(
+                places = places,
+                selected = when (viewMode) {
+                    LibraryViewMode.Saved -> LibraryPlace.Lists(uiState.sourceMode)
+                    LibraryViewMode.Cloud -> LibraryPlace.Cloud
+                    LibraryViewMode.Servers -> LibraryPlace.Servers
                 },
-                // Refresh belongs to the cloud view only, pinned right in line with the tabs.
-                trailing = if (viewMode == LibraryViewMode.Cloud) {
-                    {
-                        Button(
-                            onClick = viewModel::refreshCloudLibrary,
-                            enabled = !uiState.cloudLibrary.isRefreshing,
-                            colors = ButtonDefaults.colors(
-                                containerColor = NuvioTheme.colors.BackgroundCard,
-                                contentColor = NuvioTheme.colors.TextPrimary
-                            )
-                        ) {
-                            Text(
-                                if (uiState.cloudLibrary.isRefreshing) {
-                                    stringResource(R.string.library_syncing_btn)
-                                } else {
-                                    stringResource(R.string.cloud_library_refresh)
-                                }
-                            )
+                cloudName = uiState.cloudLibrary.providers.singleOrNull()?.providerName ?: "TorBox".takeIf { uiState.cloudLibrary.providers.isEmpty() },
+                primaryFocusRequester = primaryFocusRequester,
+                onSelected = { place ->
+                    when (place) {
+                        is LibraryPlace.Lists -> {
+                            selectedViewMode = LibraryViewMode.Saved
+                            if (place.source != uiState.sourceMode) trackingViewModel.selectLibrarySourceMode(place.source)
                         }
+                        LibraryPlace.Cloud -> selectedViewMode = LibraryViewMode.Cloud
+                        LibraryPlace.Servers -> selectedViewMode = LibraryViewMode.Servers
                     }
-                } else {
-                    null
                 }
             )
         }
 
         if (viewMode == LibraryViewMode.Saved) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                LibrarySelectorsRow(
-                    sourceMode = uiState.sourceMode,
-                    listTabs = uiState.listTabs,
-                    typeTabs = uiState.availableTypeTabs,
-                    sortOptions = uiState.availableSortOptions,
-                    genres = uiState.availableGenres,
-                    years = uiState.availableYears,
-                    selectedListKey = uiState.selectedListKey,
-                    selectedTypeTab = uiState.selectedTypeTab,
-                    selectedSortOption = uiState.selectedSortOption,
-                    selectedGenre = uiState.selectedGenre,
-                    selectedYear = uiState.selectedYear,
-                    selectedWatchedFilter = uiState.selectedWatchedFilter,
-                    primaryFocusRequester = selectorFocusRequester,
-                    upFocusRequester = primaryFocusRequester,
-                    expandedPicker = expandedPicker,
-                    onExpandedChange = { picker, shouldExpand ->
-                        expandedPicker = if (shouldExpand) picker else null
+                val counts = remember(uiState.allItems, uiState.listTabs) {
+                    uiState.listTabs.associate { tab -> tab.key to uiState.allItems.count { tab.key in it.listKeys } }
+                }
+                val everything = LibraryTypeTab.ALL_KEY
+                LibraryPills(
+                    lists = if (uiState.sourceMode == LibrarySourceMode.LOCAL) {
+                        emptyList()
+                    } else {
+                        uiState.listTabs.map { LibraryChoice(it.key, it.inSpanish(), counts[it.key]) }
                     },
-                    onSelectList = { key ->
-                        viewModel.onSelectListTab(key)
-                        expandedPicker = null
-                    },
-                    onSelectType = { type ->
-                        viewModel.onSelectTypeTab(type)
-                        expandedPicker = null
-                    },
-                    onSelectSort = { sort ->
-                        viewModel.onSelectSortOption(sort)
-                        expandedPicker = null
-                    },
-                    onSelectGenre = { key ->
-                        viewModel.onSelectGenre(key)
-                        expandedPicker = null
-                    },
-                    onSelectYear = { key ->
-                        viewModel.onSelectYear(key)
-                        expandedPicker = null
-                    },
-                    onSelectWatchedFilter = { filter ->
-                        viewModel.onSelectWatchedFilter(filter)
-                        expandedPicker = null
+                    selectedList = uiState.selectedListKey,
+                    onSelectList = viewModel::onSelectListTab,
+                    filters = buildList {
+                        if (uiState.availableSortOptions.isNotEmpty()) add {
+                            LibraryFilter(
+                                name = "Orden",
+                                choices = uiState.availableSortOptions.map { LibraryChoice(it.key, it.inWords()) },
+                                selected = uiState.selectedSortOption.key,
+                                neutral = null,
+                                onSelect = { key ->
+                                    uiState.availableSortOptions.firstOrNull { it.key == key }?.let(viewModel::onSelectSortOption)
+                                }
+                            )
+                        }
+                        if (uiState.availableTypeTabs.size > 2) add {
+                            LibraryFilter(
+                                name = "Tipo",
+                                choices = uiState.availableTypeTabs.map { tab ->
+                                    LibraryChoice(
+                                        value = tab.key,
+                                        name = if (tab.key == everything) "Todo" else tab.key.typeInWords(),
+                                        count = tab.label.substringAfterLast("(", "").removeSuffix(")").toIntOrNull()
+                                    )
+                                },
+                                selected = uiState.selectedTypeTab?.key ?: everything,
+                                neutral = everything,
+                                onSelect = { key ->
+                                    uiState.availableTypeTabs.firstOrNull { it.key == key }?.let(viewModel::onSelectTypeTab)
+                                }
+                            )
+                        }
+                        if (uiState.availableGenres.isNotEmpty()) add {
+                            LibraryFilter(
+                                name = "Género",
+                                choices = listOf(LibraryChoice(everything, "Todos")) +
+                                    uiState.availableGenres.map { LibraryChoice(it.key, localizedGenreLabel(it.label), it.count) },
+                                selected = uiState.selectedGenre ?: everything,
+                                neutral = everything,
+                                onSelect = { viewModel.onSelectGenre(it.takeIf { key -> key != everything }) }
+                            )
+                        }
+                        if (uiState.availableYears.isNotEmpty()) add {
+                            LibraryFilter(
+                                name = "Año",
+                                choices = listOf(LibraryChoice(everything, "Todos")) +
+                                    uiState.availableYears.map { LibraryChoice(it.key, it.label, it.count) },
+                                selected = uiState.selectedYear ?: everything,
+                                neutral = everything,
+                                onSelect = { viewModel.onSelectYear(it.takeIf { key -> key != everything }) }
+                            )
+                        }
+                        add {
+                            LibraryFilter(
+                                name = "Visto",
+                                choices = LibraryWatchedFilter.entries.map {
+                                    LibraryChoice(
+                                        it.key,
+                                        when (it) {
+                                            LibraryWatchedFilter.ALL -> "Todo"
+                                            LibraryWatchedFilter.WATCHED -> "Solo lo que ya vi"
+                                            LibraryWatchedFilter.UNWATCHED -> "Solo lo que no he visto"
+                                        }
+                                    )
+                                },
+                                selected = uiState.selectedWatchedFilter.key,
+                                neutral = LibraryWatchedFilter.ALL.key,
+                                onSelect = { key ->
+                                    LibraryWatchedFilter.entries.firstOrNull { it.key == key }?.let(viewModel::onSelectWatchedFilter)
+                                }
+                            )
+                        }
+                        if (uiState.listManagement != null && uiState.isTrackingAuthenticated) {
+                            add {
+                                KaiPill(
+                                    text = "Mis listas",
+                                    icon = Icons.Rounded.Edit,
+                                    onClick = viewModel::onOpenManageLists,
+                                    enabled = !uiState.pendingOperation && !uiState.isSyncing
+                                )
+                            }
+                            add {
+                                KaiPill(
+                                    text = if (uiState.isSyncing) "Actualizando" else "Actualizar",
+                                    icon = Icons.Rounded.Refresh,
+                                    onClick = viewModel::onRefresh,
+                                    enabled = !uiState.pendingOperation && !uiState.isSyncing
+                                )
+                            }
+                        }
                     }
                 )
             }
 
-            if (uiState.listManagement != null && uiState.isTrackingAuthenticated) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    LibraryActionsRow(
-                        pending = uiState.pendingOperation,
-                        isSyncing = uiState.isSyncing,
-                        showManageLists = uiState.listManagement != null,
-                        onManageLists = viewModel::onOpenManageLists,
-                        onRefresh = viewModel::onRefresh
-                    )
-                }
-            }
-
             if (uiState.visibleItems.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    val title = when {
-                        uiState.sourceMode == LibrarySourceMode.TRAKT && !uiState.isTrackingAuthenticated -> stringResource(R.string.library_empty_trakt_not_auth_title)
-                        uiState.sourceMode == LibrarySourceMode.SIMKL && !uiState.isTrackingAuthenticated -> stringResource(R.string.library_empty_simkl_not_auth_title)
-                        uiState.sourceMode == LibrarySourceMode.ANILIST && !uiState.isTrackingAuthenticated -> stringResource(R.string.kai_library_empty_anilist_not_auth_title)
-                        else -> stringResource(R.string.library_empty_title)
+                    val service = when (uiState.sourceMode) {
+                        LibrarySourceMode.TRAKT -> "Trakt"
+                        LibrarySourceMode.SIMKL -> "Simkl"
+                        LibrarySourceMode.ANILIST -> "AniList"
+                        LibrarySourceMode.MDBLIST -> "MDBList"
+                        LibrarySourceMode.LOCAL -> null
                     }
-                    val subtitle = when {
-                        uiState.sourceMode == LibrarySourceMode.TRAKT && !uiState.isTrackingAuthenticated -> stringResource(R.string.library_empty_trakt_not_auth_subtitle)
-                        uiState.sourceMode == LibrarySourceMode.SIMKL && !uiState.isTrackingAuthenticated -> stringResource(R.string.library_empty_simkl_not_auth_subtitle)
-                        uiState.sourceMode == LibrarySourceMode.ANILIST && !uiState.isTrackingAuthenticated -> stringResource(R.string.kai_library_empty_anilist_not_auth_subtitle)
-                        uiState.sourceMode == LibrarySourceMode.TRAKT || uiState.sourceMode == LibrarySourceMode.MDBLIST || uiState.sourceMode == LibrarySourceMode.ANILIST -> stringResource(R.string.library_empty_trakt_hint)
-                        uiState.sourceMode == LibrarySourceMode.SIMKL -> stringResource(R.string.library_empty_simkl_hint)
-                        else -> stringResource(R.string.library_empty_local_hint)
+                    if (service != null && !uiState.isTrackingAuthenticated) {
+                        LibraryNote("Conecta tu cuenta de $service", "Entra a Ajustes, AniList y Trakt, y conecta $service para ver aquí tus listas.")
+                    } else if (uiState.allItems.isEmpty()) {
+                        LibraryNote(
+                            "Tu biblioteca está vacía",
+                            if (service == null) {
+                                "Abre una serie o película y presiona Mi lista. También puedes mantener presionado OK sobre un póster."
+                            } else {
+                                "Lo que agregues en $service, desde aquí o desde el celular, aparecerá en esta pantalla."
+                            }
+                        )
+                    } else {
+                        LibraryNote("Aquí no hay nada", "Prueba con otra lista o quita alguno de los filtros de arriba.")
                     }
-                    EmptyScreenState(
-                        title = title,
-                        subtitle = subtitle,
-                        icon = Icons.Default.BookmarkBorder,
-                        modifier = Modifier.padding(vertical = NuvioTheme.spacing.xl),
-                        height = Dp.Unspecified
-                    )
                 }
             }
 
@@ -518,22 +489,27 @@ fun LibraryScreen(
                         viewModel.posterOptions.show(previewForLongPress, item.addonBaseUrl)
                     }
                 }
-                GridContentCard(
-                    item = previewForLongPress,
-                    posterCardStyle = posterCardStyle,
-                    isWatched = if (isSeries) item.id in watchedSeriesIds else item.id in watchedMovieIds,
-                    focusRequester = posterFocusRequesters[focusKey],
-                    showLabel = true,
-                    onFocused = onFocused,
-                    onClick = onClick,
-                    onLongPress = onLongPress
-                )
+                val advance = item.episodesWatched
+                Column {
+                    GridContentCard(
+                        item = previewForLongPress.withChosenArtwork(),
+                        posterCardStyle = posterCardStyle,
+                        isWatched = if (isSeries) item.id in watchedSeriesIds else item.id in watchedMovieIds,
+                        focusRequester = posterFocusRequesters[focusKey],
+                        // With progress to show, the picture already says which one it is.
+                        showLabel = advance == null,
+                        onFocused = onFocused,
+                        onClick = onClick,
+                        onLongPress = onLongPress
+                    )
+                    if (advance != null) LibraryAdvance(advance, item.episodesTotal, Modifier.width(posterWidth))
+                }
             }
         } else if (viewMode == LibraryViewMode.Servers) {
             libraryServerContent(
                 shelves = serverShelves,
                 posterCardStyle = posterCardStyle,
-                rowInset = NuvioTheme.spacing.xxxl,
+                rowInset = 36.dp,
                 focusTarget = serverFocusTarget,
                 focusedIndexes = serversViewModel.focusedIndexes,
                 onItemFocused = { shelfKey, index ->
@@ -553,64 +529,75 @@ fun LibraryScreen(
             )
         } else {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                CloudLibrarySelectorsRow(
-                    providerOptions = uiState.availableCloudProviders,
-                    typeOptions = uiState.availableCloudTypes,
-                    selectedProviderId = uiState.selectedCloudProviderId,
-                    selectedType = uiState.selectedCloudType,
-                    upFocusRequester = primaryFocusRequester,
-                    expandedPicker = expandedPicker,
-                    onExpandedChange = { picker, shouldExpand ->
-                        expandedPicker = if (shouldExpand) picker else null
-                    },
-                    onSelectProvider = { providerId ->
-                        viewModel.onSelectCloudProvider(providerId)
-                        expandedPicker = null
-                    },
-                    onSelectType = { type ->
-                        viewModel.onSelectCloudType(type)
-                        expandedPicker = null
+                val everything = "__all__"
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    KaiTextField(
+                        value = uiState.cloudSearchQuery,
+                        onValueChange = viewModel::onCloudSearchQueryChange,
+                        hint = "Buscar en mis archivos",
+                        icon = Icons.Rounded.Search,
+                        height = 38.dp,
+                        modifier = Modifier.width(300.dp)
+                    )
+                    LibraryPills(
+                        lists = emptyList(),
+                        selectedList = null,
+                        onSelectList = {},
+                        modifier = Modifier.weight(1f),
+                        filters = buildList {
+                            if (uiState.availableCloudProviders.size > 1) add {
+                                LibraryFilter(
+                                    name = "Nube",
+                                    choices = listOf(LibraryChoice(everything, "Todas")) +
+                                        uiState.availableCloudProviders.map { LibraryChoice(it.key, it.label, it.count) },
+                                    selected = uiState.selectedCloudProviderId ?: everything,
+                                    neutral = everything,
+                                    onSelect = { viewModel.onSelectCloudProvider(it.takeIf { key -> key != everything }) }
+                                )
+                            }
+                            if (uiState.availableCloudTypes.size > 1) add {
+                                LibraryFilter(
+                                    name = "Tipo",
+                                    choices = listOf(LibraryChoice(everything, "Todo")) + uiState.availableCloudTypes.map { option ->
+                                        val type = CloudLibraryItemType.entries.firstOrNull { it.name == option.key }
+                                        LibraryChoice(option.key, type?.inWords() ?: option.label, option.count)
+                                    },
+                                    selected = uiState.selectedCloudType?.name ?: everything,
+                                    neutral = everything,
+                                    onSelect = { key -> viewModel.onSelectCloudType(CloudLibraryItemType.entries.firstOrNull { it.name == key }) }
+                                )
+                            }
+                            add {
+                                KaiPill(
+                                    text = if (uiState.cloudLibrary.isRefreshing) "Actualizando" else "Actualizar",
+                                    icon = Icons.Rounded.Refresh,
+                                    onClick = viewModel::refreshCloudLibrary,
+                                    enabled = !uiState.cloudLibrary.isRefreshing
+                                )
+                            }
+                        }
+                    )
+                }
+            }
+
+            if (uiState.visibleCloudItems.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    when {
+                        uiState.cloudLibrary.isRefreshing -> Box(
+                            Modifier.fillMaxWidth().height(260.dp),
+                            contentAlignment = androidx.compose.ui.Alignment.Center
+                        ) { LoadingIndicator() }
+                        !uiState.cloudLibrary.isEnabled -> LibraryNote(
+                            "Tu nube está apagada",
+                            "Enciéndela en Ajustes, TorBox y nube, para ver aquí todo lo que guardas."
+                        )
+                        !uiState.cloudLibrary.hasConnectedProvider -> LibraryNote(
+                            "Conecta tu TorBox",
+                            "Entra a Ajustes, TorBox y nube, y pon la clave de tu cuenta. Aquí saldrán tus descargas."
+                        )
+                        uiState.cloudSearchQuery.isNotBlank() -> LibraryNote("No encontré ese archivo", "Prueba con menos letras o con otra parte del nombre.")
+                        else -> LibraryNote("Tu nube está vacía", "Lo que descargues en TorBox aparecerá aquí, listo para ver.")
                     }
-                )
-            }
-
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                CloudLibrarySearchRow(
-                    query = uiState.cloudSearchQuery,
-                    onQueryChange = viewModel::onCloudSearchQueryChange
-                )
-            }
-
-            if (uiState.cloudLibrary.isRefreshing && uiState.visibleCloudItems.isEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    CloudLibraryLoadingState()
-                }
-            } else if (!uiState.cloudLibrary.isEnabled) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    EmptyScreenState(
-                        title = stringResource(R.string.cloud_library_disabled_title),
-                        subtitle = stringResource(R.string.cloud_library_disabled_message),
-                        icon = Icons.Default.BookmarkBorder,
-                        height = 260.dp
-                    )
-                }
-            } else if (!uiState.cloudLibrary.hasConnectedProvider) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    EmptyScreenState(
-                        title = stringResource(R.string.cloud_library_connect_title),
-                        subtitle = stringResource(R.string.cloud_library_connect_message),
-                        icon = Icons.Default.BookmarkBorder,
-                        height = 260.dp
-                    )
-                }
-            } else if (uiState.visibleCloudItems.isEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    EmptyScreenState(
-                        title = stringResource(R.string.cloud_library_empty_title),
-                        subtitle = stringResource(R.string.cloud_library_empty_message),
-                        icon = Icons.Default.BookmarkBorder,
-                        height = 260.dp
-                    )
                 }
             }
 
@@ -629,9 +616,9 @@ fun LibraryScreen(
                         }
                     }
                 }
-                CloudLibraryCard(
+                CloudRow(
                     item = item,
-                    isResolving = uiState.resolvingCloudFileKey?.startsWith(item.stableKey) == true,
+                    opening = uiState.resolvingCloudFileKey?.startsWith(item.stableKey) == true,
                     onClick = onClick
                 )
             }
@@ -683,9 +670,9 @@ fun LibraryScreen(
     }
 
     activeCloudItem?.let { item ->
-        CloudFilePickerDialog(
+        CloudFilesDialog(
             item = item,
-            resolvingFileKey = uiState.resolvingCloudFileKey,
+            openingKey = uiState.resolvingCloudFileKey,
             onPlay = { file ->
                 viewModel.resolveCloudPlayback(item, file) { info ->
                     activeCloudItem = null
@@ -727,12 +714,12 @@ fun LibraryScreen(
         ) {
             Text(
                 text = transientMessage,
-                style = MaterialTheme.typography.bodyMedium,
-                color = NuvioTheme.colors.TextPrimary,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                color = kaiInk(),
                 modifier = Modifier
-                    .padding(top = NuvioTheme.spacing.xl)
-                    .background(NuvioTheme.colors.BackgroundElevated, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 18.dp, vertical = 10.dp)
+                    .padding(top = 24.dp)
+                    .kaiDialog(PillShape)
+                    .padding(horizontal = 20.dp, vertical = 11.dp)
             )
         }
     }
@@ -747,849 +734,36 @@ fun LibraryScreen(
     )
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun LibraryViewModeRow(
-    modes: List<LibraryViewMode>,
-    selectedMode: LibraryViewMode,
-    primaryFocusRequester: FocusRequester,
-    onSelected: (LibraryViewMode) -> Unit,
-    /** Optional action pinned to the right of the tabs (used for the cloud refresh button). */
-    trailing: (@Composable () -> Unit)? = null
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
-            modes.forEach { mode ->
-                val selected = mode == selectedMode
-                Button(
-                    onClick = { onSelected(mode) },
-                    modifier = Modifier
-                        .then(if (selected) Modifier.focusRequester(primaryFocusRequester) else Modifier)
-                        .semantics {
-                            role = Role.Tab
-                            this.selected = selected
-                        },
-                    colors = ButtonDefaults.colors(
-                        containerColor = if (selected) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.BackgroundCard,
-                        contentColor = NuvioTheme.colors.TextPrimary
-                    )
-                ) {
-                    Text(
-                        text = when (mode) {
-                            LibraryViewMode.Saved -> stringResource(R.string.library_source_saved)
-                            LibraryViewMode.Cloud -> stringResource(R.string.library_source_cloud)
-                            LibraryViewMode.Servers -> stringResource(R.string.library_source_servers)
-                        }
-                    )
-                }
-            }
-        }
-        trailing?.invoke()
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun CloudLibrarySelectorsRow(
-    providerOptions: List<FilterOption>,
-    typeOptions: List<FilterOption>,
-    selectedProviderId: String?,
-    selectedType: CloudLibraryItemType?,
-    upFocusRequester: FocusRequester,
-    expandedPicker: String?,
-    onExpandedChange: (String, Boolean) -> Unit,
-    onSelectProvider: (String?) -> Unit,
-    onSelectType: (CloudLibraryItemType?) -> Unit
-) {
-    val allLabel = stringResource(R.string.cloud_library_provider_all)
-    val typeAllLabel = stringResource(R.string.cloud_library_type_all)
-    val selectedProviderLabel = providerOptions.firstOrNull { it.key == selectedProviderId }?.label ?: allLabel
-    val selectedTypeLabel = selectedType?.localizedLabel() ?: typeAllLabel
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-    ) {
-        LibraryDropdownPicker(
-            modifier = Modifier.weight(1f),
-            upFocusRequester = upFocusRequester,
-            title = stringResource(R.string.cloud_library_select_provider),
-            value = selectedProviderLabel,
-            selectedValue = selectedProviderId ?: "__all__",
-            expanded = expandedPicker == "cloud_provider",
-            options = listOf(LibraryOption(allLabel, "__all__")) + providerOptions.map {
-                LibraryOption("${it.label} (${it.count})", it.key)
-            },
-            onExpandedChange = { onExpandedChange("cloud_provider", it) },
-            onSelect = { option ->
-                onSelectProvider(if (option.value == "__all__") null else option.value)
-            }
-        )
-
-        LibraryDropdownPicker(
-            modifier = Modifier.weight(1f),
-            upFocusRequester = upFocusRequester,
-            title = stringResource(R.string.cloud_library_select_type),
-            value = selectedTypeLabel,
-            selectedValue = selectedType?.name ?: "__all__",
-            expanded = expandedPicker == "cloud_type",
-            options = listOf(LibraryOption(typeAllLabel, "__all__")) + typeOptions.map {
-                LibraryOption("${it.label} (${it.count})", it.key)
-            },
-            onExpandedChange = { onExpandedChange("cloud_type", it) },
-            onSelect = { option ->
-                onSelectType(CloudLibraryItemType.entries.firstOrNull { it.name == option.value })
-            }
-        )
-    }
-}
-
-@Composable
-private fun CloudLibraryItemType.localizedLabel(): String =
-    when (this) {
-        CloudLibraryItemType.Torrent -> stringResource(R.string.cloud_library_type_torrents)
-        CloudLibraryItemType.Usenet -> stringResource(R.string.cloud_library_type_usenet)
-        CloudLibraryItemType.WebDownload -> stringResource(R.string.cloud_library_type_web)
-        CloudLibraryItemType.File -> stringResource(R.string.cloud_library_type_files)
-    }
-
-/**
- * Free-text filter over the already-loaded cloud library. Purely local: it never triggers a
- * provider request, it just narrows [LibraryUiState.visibleCloudItems]. Filtering is applied on
- * every keystroke, so results narrow live as you type.
- */
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun CloudLibrarySearchRow(
-    query: String,
-    onQueryChange: (String) -> Unit
-) {
-    var editing by remember { mutableStateOf(false) }
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
-    val fieldFocusRequester = remember { FocusRequester() }
-    val editorFocusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(editing) {
-        if (editing) {
-            editorFocusRequester.requestFocus()
-            keyboardController?.show()
-        }
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-    ) {
-        Surface(
-            onClick = { editing = true },
-            modifier = Modifier
-                .weight(1f)
-                .focusRequester(fieldFocusRequester),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                focusedContainerColor = NuvioTheme.colors.BackgroundCard
-            ),
-            border = ClickableSurfaceDefaults.border(
-                border = Border(
-                    border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border),
-                    shape = RoundedCornerShape(NuvioTheme.radii.md)
-                ),
-                focusedBorder = Border(
-                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                    shape = RoundedCornerShape(NuvioTheme.radii.md)
-                )
-            ),
-            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f)
-        ) {
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = NuvioTheme.spacing.lg, vertical = 14.dp)
-                    .focusRequester(editorFocusRequester)
-                    .focusProperties { canFocus = editing }
-                    .onFocusChanged {
-                        if (!it.isFocused && editing) {
-                            editing = false
-                            keyboardController?.hide()
-                        }
-                    }
-                    .onPreviewKeyEvent { event ->
-                        val native = event.nativeKeyEvent
-                        if (native.action != AndroidKeyEvent.ACTION_DOWN) {
-                            return@onPreviewKeyEvent false
-                        }
-                        val direction = when (native.keyCode) {
-                            AndroidKeyEvent.KEYCODE_DPAD_UP -> FocusDirection.Up
-                            AndroidKeyEvent.KEYCODE_DPAD_DOWN -> FocusDirection.Down
-                            else -> return@onPreviewKeyEvent false
-                        }
-                        editing = false
-                        keyboardController?.hide()
-                        focusManager.moveFocus(direction)
-                        true
-                    },
-                readOnly = !editing,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        editing = false
-                        keyboardController?.hide()
-                        fieldFocusRequester.requestFocus()
-                    }
-                ),
-                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                    color = NuvioTheme.colors.TextPrimary,
-                                            textDirection = TextDirection.Content
-                ),
-                cursorBrush = SolidColor(
-                    if (editing) NuvioTheme.colors.FocusRing else Color.Transparent
-                ),
-                decorationBox = { innerTextField ->
-                    if (query.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.cloud_library_search_label),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = NuvioTheme.colors.TextTertiary
-                        )
-                    }
-                    innerTextField()
-                }
-            )
-        }
-
-        if (query.isNotEmpty()) {
-            Button(
-                onClick = {
-                    onQueryChange("")
-                    editing = false
-                },
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
-            ) {
-                Text(stringResource(R.string.cloud_library_search_clear))
-            }
-        }
-    }
-}
-
-@Composable
-private fun CloudLibraryLoadingState() {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(260.dp),
-        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        LoadingIndicator()
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = stringResource(R.string.library_syncing_library),
-            style = MaterialTheme.typography.bodyMedium,
-            color = NuvioTheme.colors.TextSecondary
-        )
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun CloudLibraryCard(
-    item: CloudLibraryItem,
-    isResolving: Boolean,
-    onClick: () -> Unit
-) {
-    val fileLine = cloudLibraryFileLine(item)
-    Card(
-        onClick = { if (!isResolving) onClick() },
-        modifier = Modifier.fillMaxWidth(),
-        shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
-        colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.FocusBackground
-        ),
-        border = CardDefaults.border(
-            border = Border(border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border), shape = RoundedCornerShape(10.dp)),
-            focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = RoundedCornerShape(10.dp))
-        ),
-        scale = CardDefaults.scale(focusedScale = 1.02f)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
-            Text(
-                text = item.name,
-                style = MaterialTheme.typography.titleSmall,
-                color = NuvioTheme.colors.TextPrimary,
-                fontWeight = FontWeight.SemiBold
-            )
-            fileLine?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NuvioTheme.colors.TextSecondary
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-            ) {
-                Text(
-                    modifier = Modifier.weight(1f),
-                    text = cloudLibraryMetadata(item),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = NuvioTheme.colors.TextTertiary
-                )
-                Text(
-                    text = if (isResolving) {
-                        stringResource(R.string.cloud_library_opening)
-                    } else {
-                        cloudLibraryPlayableLabel(item)
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (item.playableFiles.isEmpty()) NuvioTheme.colors.TextTertiary else NuvioTheme.colors.Primary
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun cloudLibraryFileLine(item: CloudLibraryItem): String? =
-    when (val count = item.playableFiles.size) {
-        0 -> stringResource(R.string.cloud_library_no_playable_files)
-        1 -> item.playableFiles.first().name.takeIf { it != item.name }
-        else -> stringResource(R.string.cloud_library_playable_file_count, count)
-    }
-
-@Composable
-private fun cloudLibraryPlayableLabel(item: CloudLibraryItem): String =
-    when (val count = item.playableFiles.size) {
-        0 -> stringResource(R.string.cloud_library_no_playable_files)
-        1 -> stringResource(R.string.cloud_library_one_playable_file)
-        else -> stringResource(R.string.cloud_library_playable_file_count, count)
-    }
-
-@Composable
-private fun cloudLibraryMetadata(item: CloudLibraryItem): String {
-    val parts = listOfNotNull(
-        item.providerName.takeIf { it.isNotBlank() },
-        item.type.localizedLabel(),
-        item.status?.takeIf { it.isNotBlank() } ?: stringResource(R.string.cloud_library_status_ready),
-        formatCloudSize(item.sizeBytes)
-    )
-    return parts.joinToString(" • ")
-}
-
-private fun formatCloudSize(sizeBytes: Long?): String? {
-    val bytes = sizeBytes ?: return null
-    if (bytes <= 0L) return null
-    val gb = bytes / 1_000_000_000.0
-    return if (gb >= 1.0) {
-        String.format(java.util.Locale.US, "%.1f GB", gb)
-    } else {
-        val mb = bytes / 1_000_000.0
-        String.format(java.util.Locale.US, "%.0f MB", mb)
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun CloudFilePickerDialog(
-    item: CloudLibraryItem,
-    resolvingFileKey: String?,
-    onPlay: (CloudLibraryFile) -> Unit,
-    onDismiss: () -> Unit
-) {
-    NuvioDialog(
-        onDismiss = onDismiss,
-        title = stringResource(R.string.cloud_library_file_picker_title),
-        subtitle = item.name,
-        width = 860.dp,
-        suppressFirstKeyUp = false
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 420.dp),
-            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
-        ) {
-            items(item.playableFiles, key = { it.stableKey }) { file ->
-                val resolving = resolvingFileKey == "${item.stableKey}:${file.stableKey}"
-                Card(
-                    onClick = { if (!resolving) onPlay(file) },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.colors(
-                        containerColor = NuvioTheme.colors.BackgroundCard,
-                        focusedContainerColor = NuvioTheme.colors.FocusBackground
-                    ),
-                    shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
-                    scale = CardDefaults.scale(focusedScale = 1f)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
-                    ) {
-                        Text(
-                            text = file.name,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = NuvioTheme.colors.TextPrimary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        formatCloudSize(file.sizeBytes)?.let { size ->
-                            Text(
-                                text = size,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = NuvioTheme.colors.TextSecondary
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.cloud_library_play_file),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = NuvioTheme.colors.Primary
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun LibrarySelectorsRow(
-    sourceMode: LibrarySourceMode,
-    listTabs: List<LibraryListTab>,
-    typeTabs: List<LibraryTypeTab>,
-    sortOptions: List<LibrarySortOption>,
-    genres: List<FilterOption>,
-    years: List<FilterOption>,
-    selectedListKey: String?,
-    selectedTypeTab: LibraryTypeTab?,
-    selectedSortOption: LibrarySortOption,
-    selectedGenre: String?,
-    selectedYear: String?,
-    selectedWatchedFilter: LibraryWatchedFilter,
-    primaryFocusRequester: FocusRequester,
-    upFocusRequester: FocusRequester,
-    expandedPicker: String?,
-    onExpandedChange: (String, Boolean) -> Unit,
-    onSelectList: (String) -> Unit,
-    onSelectType: (LibraryTypeTab) -> Unit,
-    onSelectSort: (LibrarySortOption) -> Unit,
-    onSelectGenre: (String?) -> Unit,
-    onSelectYear: (String?) -> Unit,
-    onSelectWatchedFilter: (LibraryWatchedFilter) -> Unit
-) {
-    val selectedListLabel = listTabs.firstOrNull { it.key == selectedListKey }?.localizedTitle()
-        ?: stringResource(R.string.action_select)
-    val selectedTypeLabel = selectedTypeTab?.let {
-        if (it.key == LibraryTypeTab.ALL_KEY) stringResource(R.string.library_type_all) else localizedTypeLabel(it.key)
-    } ?: stringResource(R.string.library_type_all)
-    val selectedSortLabel = stringResource(selectedSortOption.labelResId)
-    val allLabel = stringResource(R.string.library_type_all)
-    val selectedGenreLabel = selectedGenre?.let { localizedGenreLabel(it) } ?: allLabel
-    val selectedYearLabel = selectedYear ?: allLabel
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-        ) {
-            if (sourceMode != LibrarySourceMode.LOCAL) {
-                LibraryDropdownPicker(
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(primaryFocusRequester),
-                    upFocusRequester = upFocusRequester,
-                    title = stringResource(R.string.library_filter_list),
-                    value = selectedListLabel,
-                    selectedValue = selectedListKey,
-                    expanded = expandedPicker == "list",
-                    options = listTabs.map { LibraryOption(it.localizedTitle(), it.key) },
-                    onExpandedChange = { onExpandedChange("list", it) },
-                    onSelect = { onSelectList(it.value) }
-                )
-            }
-
-            LibraryDropdownPicker(
-                modifier = if (sourceMode != LibrarySourceMode.LOCAL) {
-                    Modifier.weight(1f)
-                } else {
-                    Modifier
-                        .weight(1f)
-                        .focusRequester(primaryFocusRequester)
-                },
-                upFocusRequester = upFocusRequester,
-                title = stringResource(R.string.library_filter_type),
-                value = selectedTypeLabel,
-                selectedValue = selectedTypeTab?.key,
-                expanded = expandedPicker == "type",
-                options = typeTabs.map {
-                    val label = if (it.key == LibraryTypeTab.ALL_KEY) it.label else {
-                        val countPart = it.label.substringAfterLast("(", "").removeSuffix(")")
-                        val localizedName = localizedTypeLabel(it.key)
-                        if (countPart.isNotBlank()) "$localizedName ($countPart)" else localizedName
-                    }
-                    LibraryOption(label, it.key)
-                },
-                onExpandedChange = { onExpandedChange("type", it) },
-                onSelect = { option ->
-                    typeTabs.firstOrNull { it.key == option.value }?.let(onSelectType)
-                }
-            )
-
-            if (sortOptions.isNotEmpty()) {
-                LibraryDropdownPicker(
-                    modifier = Modifier.weight(1f),
-                    upFocusRequester = upFocusRequester,
-                    title = stringResource(R.string.library_filter_sort),
-                    value = selectedSortLabel,
-                    selectedValue = selectedSortOption.key,
-                    expanded = expandedPicker == "sort",
-                    options = sortOptions.map { LibraryOption(stringResource(it.labelResId), it.key) },
-                    onExpandedChange = { onExpandedChange("sort", it) },
-                    onSelect = { option ->
-                        sortOptions.firstOrNull { it.key == option.value }?.let(onSelectSort)
-                    }
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-        ) {
-            if (genres.isNotEmpty()) {
-                val genreAllOption = LibraryOption(allLabel, "__all__")
-                LibraryDropdownPicker(
-                    modifier = Modifier.weight(1f),
-                    title = stringResource(R.string.library_filter_genre),
-                    value = selectedGenreLabel,
-                    selectedValue = selectedGenre ?: "__all__",
-                    expanded = expandedPicker == "genre",
-                    options = listOf(genreAllOption) + genres.map {
-                        LibraryOption("${localizedGenreLabel(it.label)} (${it.count})", it.key)
-                    },
-                    onExpandedChange = { onExpandedChange("genre", it) },
-                    onSelect = { option ->
-                        onSelectGenre(if (option.value == "__all__") null else option.value)
-                    }
-                )
-            }
-
-            if (years.isNotEmpty()) {
-                val yearAllOption = LibraryOption(allLabel, "__all__")
-                LibraryDropdownPicker(
-                    modifier = Modifier.weight(1f),
-                    title = stringResource(R.string.library_filter_year),
-                    value = selectedYearLabel,
-                    selectedValue = selectedYear ?: "__all__",
-                    expanded = expandedPicker == "year",
-                    options = listOf(yearAllOption) + years.map {
-                        LibraryOption("${it.label} (${it.count})", it.key)
-                    },
-                    onExpandedChange = { onExpandedChange("year", it) },
-                    onSelect = { option ->
-                        onSelectYear(if (option.value == "__all__") null else option.value)
-                    }
-                )
-            }
-
-            val watchedFilterLabel = stringResource(selectedWatchedFilter.labelResId)
-            LibraryDropdownPicker(
-                modifier = Modifier.weight(1f),
-                title = stringResource(R.string.library_filter_watched),
-                value = watchedFilterLabel,
-                selectedValue = selectedWatchedFilter.key,
-                expanded = expandedPicker == "watched",
-                options = LibraryWatchedFilter.entries.map {
-                    LibraryOption(stringResource(it.labelResId), it.key)
-                },
-                onExpandedChange = { onExpandedChange("watched", it) },
-                onSelect = { option ->
-                    LibraryWatchedFilter.entries.firstOrNull { it.key == option.value }
-                        ?.let(onSelectWatchedFilter)
-                }
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalFoundationApi::class)
-@Composable
-private fun LibraryDropdownPicker(
-    modifier: Modifier = Modifier,
-    upFocusRequester: FocusRequester? = null,
-    title: String,
-    value: String,
-    selectedValue: String?,
-    expanded: Boolean,
-    options: List<LibraryOption>,
-    onExpandedChange: (Boolean) -> Unit,
-    onSelect: (LibraryOption) -> Unit
-) {
-    var isFocused by remember { mutableStateOf(false) }
-    var anchorSize by remember { mutableStateOf(IntSize.Zero) }
-    // Seed focused option with the current selection so reopen highlights the right row
-    // even before focus lands (fixes #2848 / incomplete #2507 race on TV).
-    var focusedOptionValue by remember(expanded) {
-        mutableStateOf(if (expanded) selectedValue else null)
-    }
-    val selectedItemFocusRequester = remember { FocusRequester() }
-    val selectedBringIntoViewRequester = remember { BringIntoViewRequester() }
-
-    // Popup content attaches focus targets a few frames after expand. A fixed 50ms
-    // delay was flaky on TV and left focus on the first item for non-top selections.
-    LaunchedEffect(expanded, selectedValue) {
-        if (!expanded || selectedValue == null) return@LaunchedEffect
-        var focused = selectedItemFocusRequester.requestFocusAfterFrames(frames = 3)
-        var attempt = 0
-        while (!focused && attempt < 6) {
-            delay(32)
-            focused = runCatching { selectedItemFocusRequester.requestFocus() }.getOrDefault(false)
-            attempt++
-        }
-        if (!focused) return@LaunchedEffect
-        runCatching { selectedBringIntoViewRequester.bringIntoView() }
-        // Material DropdownMenu may still move initial focus to the first item after
-        // the popup settles; re-assert once so long lists keep the real selection.
-        delay(48)
-        if (runCatching { selectedItemFocusRequester.requestFocus() }.getOrDefault(false)) {
-            runCatching { selectedBringIntoViewRequester.bringIntoView() }
-        }
-    }
-
-    Box(modifier = modifier) {
-        Card(
-            onClick = { onExpandedChange(!expanded) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (upFocusRequester != null) {
-                        Modifier.focusProperties { up = upFocusRequester }
-                    } else {
-                        Modifier
-                    }
-                )
-                .onSizeChanged { anchorSize = it }
-                .onFocusChanged { isFocused = it.isFocused },
-            shape = CardDefaults.shape(shape = RoundedCornerShape(14.dp)),
-            colors = CardDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                focusedContainerColor = NuvioTheme.colors.FocusBackground
-            ),
-            border = CardDefaults.border(
-                border = androidx.tv.material3.Border(
-                    border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border),
-                    shape = RoundedCornerShape(14.dp)
-                ),
-                focusedBorder = androidx.tv.material3.Border(
-                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                    shape = RoundedCornerShape(14.dp)
-                )
-            ),
-            scale = CardDefaults.scale(
-                focusedScale = 1.0f,
-                pressedScale = 1.0f
-            )
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xxs)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = NuvioTheme.colors.TextTertiary
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = NuvioTheme.colors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Icon(
-                        imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription = if (expanded) stringResource(R.string.cd_collapse, title) else stringResource(R.string.cd_expand, title),
-                        tint = if (isFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.TextSecondary
-                    )
-                }
-            }
-        }
-
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = {
-                focusedOptionValue = null
-                onExpandedChange(false)
-            },
-            modifier = Modifier
-                .width(with(LocalDensity.current) { anchorSize.width.toDp() })
-                .heightIn(max = 320.dp),
-            shape = RoundedCornerShape(14.dp),
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            tonalElevation = NuvioTheme.spacing.none,
-            shadowElevation = NuvioTheme.spacing.sm,
-            border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border)
-        ) {
-            options.forEach { option ->
-                val isSelected = option.value == selectedValue
-                val isOptionFocused = option.value == focusedOptionValue
-                val itemTextColor = when {
-                    isOptionFocused -> NuvioTheme.colors.OnSecondary
-                    isSelected -> NuvioTheme.colors.TextPrimary
-                    else -> NuvioTheme.colors.TextPrimary
-                }
-                val itemBackgroundColor = when {
-                    isOptionFocused -> NuvioTheme.colors.Secondary
-                    isSelected -> NuvioTheme.colors.FocusBackground
-                    else -> Color.Transparent
-                }
-
-                DropdownMenuItem(
-                    modifier = Modifier
-                        .then(
-                            if (isSelected) {
-                                Modifier
-                                    .focusRequester(selectedItemFocusRequester)
-                                    .bringIntoViewRequester(selectedBringIntoViewRequester)
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .padding(horizontal = 6.dp, vertical = NuvioTheme.spacing.xxs)
-                        .background(
-                            color = itemBackgroundColor,
-                            shape = RoundedCornerShape(10.dp)
-                        )
-                        .semantics {
-                            // The current option is only distinguished by a background tint,
-                            // so expose the selection state explicitly.
-                            role = Role.RadioButton
-                            this.selected = isSelected
-                        }
-                        .onFocusChanged { state ->
-                            val hasFocus = state.isFocused || state.hasFocus
-                            focusedOptionValue = when {
-                                hasFocus -> option.value
-                                focusedOptionValue == option.value -> null
-                                else -> focusedOptionValue
-                            }
-                        },
-                    text = {
-                        Text(
-                            text = option.label,
-                            color = itemTextColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    onClick = { onSelect(option) },
-                    colors = MenuDefaults.itemColors(
-                        textColor = itemTextColor,
-                        disabledTextColor = NuvioTheme.colors.TextDisabled
-                    )
-                )
-            }
-        }
-    }
-}
-
-private data class LibraryOption(
-    val label: String,
-    val value: String
-)
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun LibraryActionsRow(
-    pending: Boolean,
-    isSyncing: Boolean,
-    showManageLists: Boolean,
-    onManageLists: () -> Unit,
-    onRefresh: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-    ) {
-        if (showManageLists) {
-            Button(
-                onClick = onManageLists,
-                enabled = !pending && !isSyncing,
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
-            ) {
-                Text(stringResource(R.string.library_manage_lists))
-            }
-        }
-        Button(
-            onClick = onRefresh,
-            enabled = !pending && !isSyncing,
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
-        ) {
-            Text(if (isSyncing) stringResource(R.string.library_syncing_btn) else stringResource(R.string.library_sync_btn))
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun ConfirmDeleteDialog(
-    pending: Boolean,
-    onConfirm: () -> Unit,
-    onCancel: () -> Unit
-) {
+private fun ConfirmDeleteDialog(pending: Boolean, onConfirm: () -> Unit, onCancel: () -> Unit) {
     NuvioDialog(
         onDismiss = onCancel,
-        title = stringResource(R.string.library_delete_title),
-        subtitle = stringResource(R.string.library_delete_subtitle),
-        width = 420.dp
+        title = "¿Borrar esta lista?",
+        subtitle = "Se borra también en tu cuenta. Las series y películas que tenía no se borran de tus otras listas.",
+        width = 460.dp
     ) {
-        Button(
-            onClick = onConfirm,
-            enabled = !pending,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.colors(
-                containerColor = Color(0xFF4A2323),
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
-        ) {
-            Text(stringResource(R.string.library_list_delete))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            KaiPill(text = "No, conservarla", onClick = onCancel, height = 40.dp, fontSize = 14.sp)
+            KaiPill(text = "Borrar lista", icon = Icons.Rounded.Delete, onClick = onConfirm, enabled = !pending, height = 40.dp, fontSize = 14.sp)
         }
     }
+}
+
+private const val LIBRARY_POSTER_PART = 0.78f
+
+private fun String.typeInWords(): String = when (lowercase()) {
+    "movie" -> "Películas"
+    "series", "tv" -> "Series"
+    "anime" -> "Anime"
+    else -> replaceFirstChar(Char::uppercase)
+}
+
+private fun LibrarySortOption.inWords(): String = when (this) {
+    LibrarySortOption.DEFAULT -> "Como en mi cuenta"
+    LibrarySortOption.ADDED_DESC -> "Lo último primero"
+    LibrarySortOption.ADDED_ASC -> "Lo más antiguo primero"
+    LibrarySortOption.RELEASED_DESC -> "Estrenos recientes"
+    LibrarySortOption.RELEASED_ASC -> "Estrenos antiguos"
+    LibrarySortOption.TITLE_ASC -> "De la A a la Z"
+    LibrarySortOption.TITLE_DESC -> "De la Z a la A"
 }

@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.party
 
+import com.nuvio.tv.ui.kai.kaiGlassPanel
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -79,10 +80,9 @@ fun PartyPanel(
 ) {
     Box(
         modifier = modifier
-            .fillMaxHeight()
-            .width(520.dp)
-            .clip(RoundedCornerShape(topStart = NuvioTheme.spacing.lg, bottomStart = NuvioTheme.spacing.lg))
-            .background(NuvioTheme.colors.BackgroundElevated),
+            .height(480.dp)
+            .width(560.dp)
+            .kaiGlassPanel(RoundedCornerShape(28.dp)),
     ) {
         Column(modifier = Modifier.padding(NuvioTheme.spacing.xl)) {
             Row(

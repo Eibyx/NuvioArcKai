@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.ui.util.rowTitle
 import android.util.Log
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.R
@@ -286,14 +287,15 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
             val key = catalogKey(addonId = addon.id, type = catalog.apiType, catalogId = catalog.id)
             val custom = titlesSnapshot[key]
             val baseName = if (!custom.isNullOrBlank()) custom else catalog.name
-            val catalogName = baseName.replaceFirstChar { it.uppercase() }
-            if (!showTypeSuffix) return catalogName
+            // A name the user wrote is shown as it was written.
+            if (!custom.isNullOrBlank()) return baseName
+            if (!showTypeSuffix) return rowTitle(baseName, catalog.apiType, null)
             val typeLabel = when (catalog.apiType.lowercase()) {
                 "movie" -> strTypeMovie.ifBlank { catalog.apiType.replaceFirstChar { it.uppercase() } }
                 "series" -> strTypeSeries.ifBlank { catalog.apiType.replaceFirstChar { it.uppercase() } }
                 else -> catalog.apiType.replaceFirstChar { it.uppercase() }
             }
-            return "$catalogName - $typeLabel"
+            return rowTitle(baseName, catalog.apiType, typeLabel)
         }
 
         // Determine which home catalogs to load eagerly vs lazily.

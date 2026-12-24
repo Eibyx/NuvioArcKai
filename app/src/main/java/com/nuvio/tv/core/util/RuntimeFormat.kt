@@ -17,6 +17,13 @@ fun formatRuntimeMinutes(totalMinutes: Int, locale: Locale = Locale.getDefault()
     if (totalMinutes <= 0) return null
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60
+    // The narrow Spanish form of the platform is "46min"; written out it is easier to read.
+    if (locale.language == "es") {
+        return listOfNotNull(
+            "$hours h".takeIf { hours > 0 },
+            "$minutes min".takeIf { minutes > 0 }
+        ).joinToString(" ")
+    }
     val parts = buildList {
         if (hours > 0) add(Measure(hours, MeasureUnit.HOUR))
         if (minutes > 0) add(Measure(minutes, MeasureUnit.MINUTE))

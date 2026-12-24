@@ -33,10 +33,11 @@ val OpenSansFamily = FontFamily(
 )
 
 val OutfitFamily = FontFamily(
-    Font(R.font.outfit_variable, FontWeight.Normal),
-    Font(R.font.outfit_variable, FontWeight.Medium),
-    Font(R.font.outfit_variable, FontWeight.SemiBold),
-    Font(R.font.outfit_variable, FontWeight.Bold)
+    // One file for each weight: the variable file is drawn with its default weight, the thinnest.
+    Font(R.font.outfit_regular, FontWeight.Normal),
+    Font(R.font.outfit_medium, FontWeight.Medium),
+    Font(R.font.outfit_semibold, FontWeight.SemiBold),
+    Font(R.font.outfit_bold, FontWeight.Bold)
 )
 
 fun getFontFamily(appFont: AppFont): FontFamily = when (appFont) {
@@ -79,6 +80,13 @@ fun buildNuvioTypography(fontFamily: FontFamily): Typography = Typography(
         lineHeight = 44.sp,
         letterSpacing = 0.sp
     ),
+    displaySmall = TextStyle(
+        fontFamily = fontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 32.sp,
+        lineHeight = 40.sp,
+        letterSpacing = 0.sp
+    ),
     headlineLarge = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.SemiBold,
@@ -91,6 +99,13 @@ fun buildNuvioTypography(fontFamily: FontFamily): Typography = Typography(
         fontWeight = FontWeight.SemiBold,
         fontSize = 24.sp,
         lineHeight = 32.sp,
+        letterSpacing = 0.sp
+    ),
+    headlineSmall = TextStyle(
+        fontFamily = fontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 22.sp,
+        lineHeight = 29.sp,
         letterSpacing = 0.sp
     ),
     titleLarge = TextStyle(

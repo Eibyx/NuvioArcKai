@@ -121,9 +121,7 @@ fun DebridSettingsContent(
         Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
     }
 
-    Column(
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    Column(modifier = SettingsPageFrame, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SettingsDetailHeader(
             title = stringResource(R.string.debrid_title),
             subtitle = stringResource(R.string.debrid_subtitle)
@@ -140,7 +138,7 @@ fun DebridSettingsContent(
                     LazyColumn(
                         state = state,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = NuvioTheme.spacing.sm),
+                        contentPadding = PaddingValues(top = 7.dp, bottom = 30.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item(key = "debrid_notice") {

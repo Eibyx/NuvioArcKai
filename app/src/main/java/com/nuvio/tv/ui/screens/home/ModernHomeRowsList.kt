@@ -294,14 +294,7 @@ internal fun ModernHomeRowsList(
                 .focusRequester(contentFocusRequester)
                 .focusRestorer { focusRestorerRequester() }
                 .onPreviewKeyEvent { event ->
-                    val firstRowKey = carouselRows.list.firstOrNull()?.key
                     val lastRowKey = carouselRows.list.lastOrNull()?.key
-                    if (event.type == KeyEventType.KeyDown &&
-                        event.key == Key.DirectionUp &&
-                        effectiveExpandEnabled &&
-                        expandedCatalogFocusKey.value != null &&
-                        activeRowKey.value == firstRowKey
-                    ) return@onPreviewKeyEvent true
                     if (event.type == KeyEventType.KeyDown &&
                         event.key == Key.DirectionDown &&
                         effectiveExpandEnabled &&

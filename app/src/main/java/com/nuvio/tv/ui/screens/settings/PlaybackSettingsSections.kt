@@ -1,22 +1,17 @@
 package com.nuvio.tv.ui.screens.settings
 
-import com.nuvio.tv.ui.theme.NuvioTheme
-
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.FolderSpecial
+import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.ui.components.P2pConsentDialog
@@ -25,90 +20,96 @@ internal object PlaybackSettingsTestTags {
     fun section(section: PlaybackSection): String = "playback_section_${section.name.lowercase()}"
 }
 
-@Composable
-internal fun PlaybackSettingsSections(
-    playerSettings: PlayerSettings,
-    p2p: P2pSettingsUi,
-    transparentLetterbox: Boolean,
-    zeroDoviLevel5: Boolean,
-    releaseDecoderOnBackground: Boolean,
-    onUpdate: PlaybackSettingsUpdate,
-    onOpenDialog: (PlaybackDialog) -> Unit,
-    onMemorySettingChanged: () -> Unit,
-    onClearTorrentCache: () -> Unit,
-    initialFocusRequester: FocusRequester? = null
-) {
-    val sections = visiblePlaybackSections(playerSettings)
-    var expandedSections by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    val listState = rememberLazyListState()
+/** What the playback pages show and what they do. */
+internal class PlaybackPagesState(
+    val playerSettings: PlayerSettings,
+    val p2p: P2pSettingsUi,
+    val transparentLetterbox: Boolean,
+    val zeroDoviLevel5: Boolean,
+    val releaseDecoderOnBackground: Boolean,
+    val onUpdate: PlaybackSettingsUpdate,
+    val onOpenDialog: (PlaybackDialog) -> Unit,
+    val onMemorySettingChanged: () -> Unit,
+    val onClearTorrentCache: () -> Unit
+)
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = NuvioTheme.spacing.xs, bottom = NuvioTheme.spacing.xxl),
-            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-        ) {
-            items(items = sections, key = { it.name }) { section ->
-                val expanded = section.name in expandedSections
-                SettingsCollapsibleSection(
-                    title = stringResource(section.title),
-                    description = stringResource(section.description),
-                    icon = section.icon,
-                    expanded = expanded,
-                    onToggle = {
-                        expandedSections = if (expanded) {
-                            expandedSections - section.name
-                        } else {
-                            expandedSections + section.name
-                        }
-                    },
-                    focusRequester = if (section == sections.first()) initialFocusRequester else null,
-                    modifier = Modifier.testTag(PlaybackSettingsTestTags.section(section))
-                ) {
-                    PlaybackSectionContent(
-                        section = section,
-                        playerSettings = playerSettings,
-                        p2p = p2p,
-                        transparentLetterbox = transparentLetterbox,
-                        zeroDoviLevel5 = zeroDoviLevel5,
-                        releaseDecoderOnBackground = releaseDecoderOnBackground,
-                        onUpdate = onUpdate,
-                        onOpenDialog = onOpenDialog,
-                        onMemorySettingChanged = onMemorySettingChanged,
-                        onClearTorrentCache = onClearTorrentCache
-                    )
-                }
-            }
-        }
-        SettingsVerticalScrollIndicators(state = listState)
+/** One page for each section of [part], in their order. */
+@Composable
+internal fun PlaybackPagesState.pages(part: PlaybackPart): List<SettingsPage> =
+    visiblePlaybackSections(playerSettings).filter { it.part == part }.map { section ->
+        SettingsPage(
+            id = section.name,
+            name = stringResource(section.title),
+            explanation = stringResource(section.description),
+            icon = section.icon,
+            tag = PlaybackSettingsTestTags.section(section)
+        ) { PlaybackSectionContent(section, this@pages) }
     }
+
+/** The subtitles have enough options to be five short pages instead of a long one. */
+@Composable
+internal fun PlaybackPagesState.subtitlePages(): List<SettingsPage> {
+    var showFolders by remember { mutableStateOf(false) }
+    val style = playerSettings.subtitleStyle
+    if (showFolders) SubtitleFoldersDialog(onDismiss = { showFolders = false })
+    return listOf(
+        SettingsPage(
+            id = "subtitle_language",
+            name = "Idioma",
+            explanation = "En qué idioma se ponen solos, cuál usar si no hay de ese, y si se esconden los demás idiomas de la lista.",
+            icon = Icons.Default.Translate,
+            value = subtitleLanguageLabel(style),
+            tag = PlaybackSettingsTestTags.section(PlaybackSection.SUBTITLES)
+        ) { SubtitleLanguageOptions(playerSettings, onUpdate, onOpenDialog) },
+        SettingsPage(
+            id = "subtitle_folders",
+            name = "Mis carpetas de subtítulos",
+            explanation = "Las carpetas donde guardas los tuyos: TeraBox, Google Drive, WebDAV (también la de tu celular) o un USB. La app busca ahí el del episodio que ves.",
+            icon = Icons.Default.FolderSpecial,
+            onOpen = { showFolders = true }
+        ),
+        SettingsPage(
+            id = "subtitle_look",
+            name = "Cómo se ven",
+            explanation = "Letra, tamaño, color, borde, sombra y altura en la pantalla. Aquí también se elige cómo salen en videos HDR para que no encandilen.",
+            icon = Icons.Default.FormatSize
+        ) { SubtitleLookOptions(playerSettings, onUpdate, onOpenDialog) },
+        SettingsPage(
+            id = "subtitle_sync",
+            name = "Sincronizar solos",
+            explanation = "Compara los subtítulos con el audio del video y los adelanta o atrasa solo, para que no tengas que hacerlo a mano.",
+            icon = Icons.Default.Sync
+        ) { SubtitleSyncOptions(playerSettings) },
+        SettingsPage(
+            id = "subtitle_anime",
+            name = "Subtítulos de anime (ASS)",
+            explanation = "Los de los fansubs, con letras propias, colores, carteles traducidos y karaoke. Aquí se activan y se elige qué tan nítidos se dibujan.",
+            icon = Icons.Default.AutoAwesome
+        ) { SubtitleAnimeOptions(playerSettings, onUpdate, onOpenDialog) }
+    )
 }
 
 @Composable
-private fun PlaybackSectionContent(
-    section: PlaybackSection,
-    playerSettings: PlayerSettings,
-    p2p: P2pSettingsUi,
-    transparentLetterbox: Boolean,
-    zeroDoviLevel5: Boolean,
-    releaseDecoderOnBackground: Boolean,
-    onUpdate: PlaybackSettingsUpdate,
-    onOpenDialog: (PlaybackDialog) -> Unit,
-    onMemorySettingChanged: () -> Unit,
-    onClearTorrentCache: () -> Unit
-) {
+private fun ColumnScope.PlaybackSectionContent(section: PlaybackSection, state: PlaybackPagesState) {
+    val playerSettings = state.playerSettings
+    val onUpdate = state.onUpdate
+    val onOpenDialog = state.onOpenDialog
     when (section) {
-        PlaybackSection.PLAYER -> PlaybackPlayerSection(playerSettings, releaseDecoderOnBackground, onUpdate, onOpenDialog)
+        PlaybackSection.PLAYER -> PlaybackPlayerSection(playerSettings, state.releaseDecoderOnBackground, onUpdate, onOpenDialog)
         PlaybackSection.STREAM_SELECTION -> PlaybackStreamSelectionSection(playerSettings, onUpdate, onOpenDialog)
         PlaybackSection.UP_NEXT -> PlaybackUpNextSection(playerSettings, onUpdate, onOpenDialog)
         PlaybackSection.SKIP_SEGMENTS -> PlaybackSkipSegmentsSection(playerSettings, onUpdate)
         PlaybackSection.PLAYER_INTERFACE -> PlaybackPlayerInterfaceSection(playerSettings, onUpdate)
         PlaybackSection.AUDIO -> PlaybackAudioSection(playerSettings, onUpdate, onOpenDialog)
-        PlaybackSection.SUBTITLES -> PlaybackSubtitlesSection(playerSettings, onUpdate, onOpenDialog)
-        PlaybackSection.VIDEO -> PlaybackVideoSection(playerSettings, transparentLetterbox, zeroDoviLevel5, onUpdate, onOpenDialog)
-        PlaybackSection.BUFFER_NETWORK -> PlaybackBufferNetworkSection(playerSettings, onUpdate, onMemorySettingChanged)
-        PlaybackSection.P2P -> PlaybackP2pSection(p2p, onUpdate, onOpenDialog, onClearTorrentCache)
+        PlaybackSection.SUBTITLES -> {
+            SubtitleLanguageOptions(playerSettings, onUpdate, onOpenDialog)
+            SubtitleSyncOptions(playerSettings)
+            SubtitleLookOptions(playerSettings, onUpdate, onOpenDialog)
+            SubtitleAnimeOptions(playerSettings, onUpdate, onOpenDialog)
+        }
+        PlaybackSection.VIDEO -> PlaybackVideoSection(playerSettings, state.transparentLetterbox, state.zeroDoviLevel5, onUpdate, onOpenDialog)
+        PlaybackSection.BUFFER_NETWORK -> PlaybackBufferNetworkSection(playerSettings, onUpdate, state.onMemorySettingChanged)
+        PlaybackSection.P2P -> PlaybackP2pSection(state.p2p, onUpdate, onOpenDialog, state.onClearTorrentCache)
     }
 }
 

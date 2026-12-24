@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.theme.NuvioGlassTheme
+import com.nuvio.tv.ui.kai.kaiDialog
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.contentTextDirection
 
@@ -52,7 +54,7 @@ fun NuvioDialog(
     containerBrush: Brush? = null,
     containerBorderColor: Color? = null,
     containerBorderWidth: Dp = NuvioTheme.spacing.hairline,
-    containerCornerRadius: Dp = NuvioTheme.radii.xl,
+    containerCornerRadius: Dp = 26.dp,
     contentPadding: Dp = NuvioTheme.spacing.xl,
     contentSpacing: Dp = NuvioTheme.spacing.lg,
     backgroundContent: @Composable BoxScope.() -> Unit = {},
@@ -62,7 +64,7 @@ fun NuvioDialog(
     val maxDialogHeight = (LocalConfiguration.current.screenHeightDp.dp - NuvioTheme.spacing.xxxl).coerceAtLeast(320.dp)
     val containerShape = RoundedCornerShape(containerCornerRadius)
     val backgroundModifier = if (containerBrush == null) {
-        Modifier.background(NuvioTheme.colors.BackgroundElevated, containerShape)
+        Modifier.kaiDialog(containerShape)
     } else {
         Modifier.background(containerBrush, containerShape)
     }
@@ -78,10 +80,16 @@ fun NuvioDialog(
                 .heightIn(max = maxDialogHeight)
                 .clip(containerShape)
                 .then(backgroundModifier)
-                .border(
-                    containerBorderWidth,
-                    containerBorderColor ?: NuvioTheme.colors.Border,
-                    containerShape
+                .then(
+                    if (containerBrush == null && containerBorderColor == null) {
+                        Modifier
+                    } else {
+                        Modifier.border(
+                            containerBorderWidth,
+                            containerBorderColor ?: NuvioTheme.colors.Border,
+                            containerShape
+                        )
+                    }
                 )
                 .onPreviewKeyEvent { event ->
                     val native = event.nativeKeyEvent
@@ -107,6 +115,7 @@ fun NuvioDialog(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                             textDirection = title.contentTextDirection()
                         ),
                         color = NuvioTheme.colors.TextPrimary,
@@ -125,7 +134,7 @@ fun NuvioDialog(
                     )
                 }
 
-                content()
+                NuvioGlassTheme { content() }
             }
         }
     }

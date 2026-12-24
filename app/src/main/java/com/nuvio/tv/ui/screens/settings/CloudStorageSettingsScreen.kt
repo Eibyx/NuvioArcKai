@@ -5,18 +5,13 @@ package com.nuvio.tv.ui.screens.settings
 import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -37,19 +32,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -64,6 +52,7 @@ import com.nuvio.tv.core.cloudstorage.CloudProviderKind
 import com.nuvio.tv.core.cloudstorage.CloudSetupMode
 import com.nuvio.tv.data.mediaserver.serverLogoRes
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.kai.KaiQrPage
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 /** Settings → Content discovery → Cloud storage: the list of accounts. */
@@ -78,7 +67,7 @@ internal fun CloudStorageSettingsContent(
     val focusModifier = initialFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier
     CloudErrorToast(viewModel)
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(modifier = SettingsPageFrame, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SettingsDetailHeader(
             title = stringResource(R.string.settings_cloud_storage),
             subtitle = stringResource(R.string.settings_cloud_storage_subtitle)
@@ -89,7 +78,7 @@ internal fun CloudStorageSettingsContent(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = NuvioTheme.spacing.sm),
+                    contentPadding = PaddingValues(top = 7.dp, bottom = 30.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item(key = "cloud_accounts_label") { ServerSectionLabel(stringResource(R.string.cloud_section_accounts)) }
@@ -151,7 +140,7 @@ internal fun CloudAccountSettingsContent(
     }
     val focusModifier = initialFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(modifier = SettingsPageFrame, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SettingsDetailHeader(
             title = account.name,
             subtitle = listOfNotNull(
@@ -166,7 +155,7 @@ internal fun CloudAccountSettingsContent(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = NuvioTheme.spacing.sm),
+                    contentPadding = PaddingValues(top = 7.dp, bottom = 30.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item(key = "enabled") {
@@ -347,7 +336,7 @@ private fun CloudFolderBrowser(viewModel: CloudStorageViewModel) {
     BackHandler { if (!viewModel.upOneLevel()) viewModel.closeBrowser() }
     LaunchedEffect(current.folder, current.loading) { runCatching { firstRequester.requestFocus() } }
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(modifier = SettingsPageFrame, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SettingsDetailHeader(
             title = stringResource(R.string.cloud_add_folder),
             subtitle = current.folder?.path ?: "/"
@@ -358,7 +347,7 @@ private fun CloudFolderBrowser(viewModel: CloudStorageViewModel) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = NuvioTheme.spacing.sm),
+                    contentPadding = PaddingValues(top = 7.dp, bottom = 30.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (current.folder != null) {
@@ -406,54 +395,22 @@ private fun CloudFolderBrowser(viewModel: CloudStorageViewModel) {
 internal fun CloudSetupOverlay(viewModel: CloudStorageViewModel) {
     val setup by viewModel.setup.collectAsStateWithLifecycle()
     val current = setup ?: return
-    val closeRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { closeRequester.requestFocus() } }
     Dialog(
         onDismissRequest = viewModel::stopSetup,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.88f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = stringResource(R.string.cloud_qr_instruction),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = NuvioTheme.colors.TextSecondary,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
-                current.qrBitmap?.let { bitmap ->
-                    Image(
-                        bitmap = bitmap.asImageBitmap(),
-                        contentDescription = stringResource(R.string.cd_qr_code),
-                        modifier = Modifier.size(240.dp),
-                        contentScale = ContentScale.Fit
-                    )
-                }
-                Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
-                Text(text = current.url, style = MaterialTheme.typography.bodyMedium, color = NuvioTheme.colors.TextTertiary)
-                Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
-                Text(
-                    text = stringResource(R.string.cloud_qr_code, current.code.chunked(3).joinToString(" ")),
-                    color = NuvioTheme.colors.TextPrimary,
-                    fontSize = 40.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                current.message?.let {
-                    Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
-                    Text(text = it, style = MaterialTheme.typography.bodyMedium, color = NuvioTheme.colors.Secondary)
-                }
-                Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
-                SettingsDialogActionButton(
-                    text = stringResource(R.string.cloud_qr_close),
-                    onClick = viewModel::stopSetup,
-                    primary = true,
-                    modifier = Modifier.focusRequester(closeRequester)
-                )
-            }
-        }
+        KaiQrPage(
+            title = if (current.mode == CloudSetupMode.LINK) "Agregar un enlace compartido" else "Conectar una nube",
+            steps = listOf(
+                "Con el celular en el mismo Wi-Fi, apunta la cámara al código.",
+                "Escribe en la página este número, que solo sirve una vez:"
+            ),
+            code = current.code.chunked(3).joinToString(" "),
+            qr = current.qrBitmap,
+            address = current.url,
+            status = current.message,
+            onClose = viewModel::stopSetup
+        )
     }
 }
 

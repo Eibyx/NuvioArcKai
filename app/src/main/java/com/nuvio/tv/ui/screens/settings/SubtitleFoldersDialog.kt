@@ -7,13 +7,9 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,11 +19,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,18 +35,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.core.cloudstorage.CloudProviderKind
@@ -59,6 +51,9 @@ import com.nuvio.tv.core.subtitlelibrary.LocalAccessPlanner
 import com.nuvio.tv.core.subtitlelibrary.SubtitleFolder
 import com.nuvio.tv.core.subtitlelibrary.SubtitleLibrarySettings
 import com.nuvio.tv.core.subtitlelibrary.SubtitleOrigin
+import com.nuvio.tv.ui.kai.KaiFullPage
+import com.nuvio.tv.ui.kai.KaiQrPage
+import com.nuvio.tv.ui.kai.kaiInk
 
 private enum class FoldersPage { MAIN, ORIGIN, LOCAL, FOLDER_ACTIONS }
 
@@ -69,16 +64,12 @@ internal fun SubtitleFoldersDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val browser by viewModel.browser.collectAsStateWithLifecycle()
-    val phone by viewModel.phone.collectAsStateWithLifecycle()
-    val message by viewModel.message.collectAsStateWithLifecycle()
     val cacheBytes by viewModel.cacheBytes.collectAsStateWithLifecycle()
     var page by remember { mutableStateOf(FoldersPage.MAIN) }
     var selected by remember { mutableStateOf<SubtitleFolder?>(null) }
     var adbHint by remember { mutableStateOf(false) }
 
-    LaunchedEffect(message) {
-        message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show(); viewModel.clearMessage() }
-    }
+    PhoneUploadPage(viewModel)
     val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         viewModel.onSafPicked(result.data?.data)
         page = FoldersPage.MAIN
@@ -93,14 +84,10 @@ internal fun SubtitleFoldersDialog(onDismiss: () -> Unit) {
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(
-            modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.92f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(32.dp)) {
+        KaiFullPage {
+            Column(modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 780.dp).fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 32.dp)) {
                 val current = browser
                 when {
-                    phone != null -> PhoneUploadPanel(phone!!.url, phone!!.qr, phone!!.received) { viewModel.stopPhoneUpload() }
                     current != null -> FolderBrowserPanel(current, viewModel)
                     else -> {
                         BackHandler(enabled = page != FoldersPage.MAIN) { page = FoldersPage.MAIN; adbHint = false }
@@ -169,7 +156,7 @@ private fun MainPage(
             )
         }
         if (settings.folders.isEmpty()) {
-            item(key = "none") { Text(stringResource(R.string.subtitle_library_none), color = Color.White.copy(alpha = 0.6f)) }
+            item(key = "none") { Text(stringResource(R.string.subtitle_library_none), color = kaiInk().copy(alpha = 0.7f)) }
         }
         items(settings.folders, key = { it.id }) { folder ->
             SettingsActionRow(
@@ -442,9 +429,9 @@ private fun FolderBrowserPanel(state: SubtitleFolderBrowserState, viewModel: Sub
             )
         }
         when {
-            state.loading -> item(key = "loading") { Text(stringResource(R.string.subtitle_library_loading), color = Color.White.copy(alpha = 0.6f)) }
-            state.failed -> item(key = "failed") { Text(stringResource(R.string.subtitle_library_read_failed), color = Color.White.copy(alpha = 0.6f)) }
-            state.folders.isEmpty() -> item(key = "empty") { Text(stringResource(R.string.subtitle_library_browser_empty), color = Color.White.copy(alpha = 0.6f)) }
+            state.loading -> item(key = "loading") { Text(stringResource(R.string.subtitle_library_loading), color = kaiInk().copy(alpha = 0.7f)) }
+            state.failed -> item(key = "failed") { Text(stringResource(R.string.subtitle_library_read_failed), color = kaiInk().copy(alpha = 0.7f)) }
+            state.folders.isEmpty() -> item(key = "empty") { Text(stringResource(R.string.subtitle_library_browser_empty), color = kaiInk().copy(alpha = 0.7f)) }
         }
         if (!state.loading) {
             items(state.folders, key = { "f-${it.first}" }) { folder ->
@@ -454,21 +441,33 @@ private fun FolderBrowserPanel(state: SubtitleFolderBrowserState, viewModel: Sub
     }
 }
 
+/** The page to send subtitles from the phone, while its code is on screen. */
 @Composable
-private fun PhoneUploadPanel(url: String, qr: android.graphics.Bitmap?, received: Int, onClose: () -> Unit) {
-    BackHandler(onBack = onClose)
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.subtitle_library_phone_title), style = MaterialTheme.typography.headlineSmall, color = Color.White)
-        Text(
-            stringResource(R.string.subtitle_library_phone_steps),
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = 0.8f),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(vertical = 12.dp)
+internal fun PhoneUploadPage(viewModel: SubtitleFoldersViewModel) {
+    val phone by viewModel.phone.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(message) {
+        message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show(); viewModel.clearMessage() }
+    }
+    val current = phone ?: return
+    Dialog(onDismissRequest = viewModel::stopPhoneUpload, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        KaiQrPage(
+            title = "Enviar subtítulos a la TV",
+            steps = listOf(
+                "Con el celular en el mismo Wi-Fi, apunta la cámara al código.",
+                "Elige los archivos .ass, .srt o la carpeta completa de la serie, y espera a que lleguen.",
+                "Cierra esta página. La app los propone sola cuando veas ese episodio."
+            ),
+            qr = current.qr,
+            address = current.url,
+            status = when (current.received) {
+                0 -> "Esperando los archivos…"
+                1 -> "Llegó 1 archivo"
+                else -> "Llegaron ${current.received} archivos"
+            },
+            closeText = "Listo",
+            onClose = viewModel::stopPhoneUpload
         )
-        qr?.let { Image(bitmap = it.asImageBitmap(), contentDescription = null, modifier = Modifier.size(260.dp)) }
-        Text(stringResource(R.string.subtitle_library_phone_address, url), color = Color.White.copy(alpha = 0.8f), modifier = Modifier.padding(top = 12.dp))
-        Text(stringResource(R.string.subtitle_library_phone_received, received), color = Color.White, modifier = Modifier.padding(vertical = 12.dp))
-        SettingsActionRow(title = stringResource(R.string.subtitle_library_done), subtitle = null, onClick = onClose, modifier = firstFocus())
     }
 }

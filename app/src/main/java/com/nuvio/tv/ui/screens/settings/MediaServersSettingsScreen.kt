@@ -57,7 +57,7 @@ internal fun MediaServersSettingsContent(
     val connections = uiState.connections
     val focusModifier = initialFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(modifier = SettingsPageFrame, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SettingsDetailHeader(
             title = stringResource(R.string.settings_media_servers),
             subtitle = stringResource(R.string.settings_media_servers_subtitle)
@@ -72,7 +72,7 @@ internal fun MediaServersSettingsContent(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = NuvioTheme.spacing.sm),
+                    contentPadding = PaddingValues(top = 7.dp, bottom = 30.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item(key = "servers_label") { ServerSectionLabel(stringResource(R.string.servers_section_connected)) }

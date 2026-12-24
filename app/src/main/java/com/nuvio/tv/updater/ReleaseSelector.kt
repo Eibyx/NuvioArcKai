@@ -8,14 +8,19 @@ internal object ReleaseSelector {
         RegexOption.IGNORE_CASE
     )
 
+    /**
+     * With a [tagPrefix], only the releases of this app: the repository also publishes other ones,
+     * whose tags and names are never read as a version of this one.
+     */
     fun eligibleReleases(
         releases: List<GitHubReleaseDto>,
-        channel: UpdateChannel
+        channel: UpdateChannel,
+        tagPrefix: String = ""
     ): List<GitHubReleaseDto> = releases
         .asSequence()
         .filterNot(GitHubReleaseDto::draft)
         .mapNotNull { release ->
-            val version = releaseVersion(release) ?: return@mapNotNull null
+            val version = releaseVersion(release, tagPrefix) ?: return@mapNotNull null
             ReleaseCandidate(
                 release = release,
                 version = version,
@@ -27,8 +32,11 @@ internal object ReleaseSelector {
         .map(ReleaseCandidate::release)
         .toList()
 
-    private fun releaseVersion(release: GitHubReleaseDto): SemanticVersion? =
-        VersionUtils.parse(release.tagName) ?: VersionUtils.parse(release.name)
+    private fun releaseVersion(release: GitHubReleaseDto, tagPrefix: String): SemanticVersion? = when {
+        tagPrefix.isEmpty() -> VersionUtils.parse(release.tagName) ?: VersionUtils.parse(release.name)
+        release.tagName?.startsWith(tagPrefix) == true -> VersionUtils.parse(release.tagName.removePrefix(tagPrefix))
+        else -> null
+    }
 
     private fun isPrerelease(
         release: GitHubReleaseDto,

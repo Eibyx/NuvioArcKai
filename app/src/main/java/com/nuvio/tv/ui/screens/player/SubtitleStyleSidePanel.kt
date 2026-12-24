@@ -2,12 +2,8 @@
 
 package com.nuvio.tv.ui.screens.player
 
-import com.nuvio.tv.ui.theme.NuvioTheme
-import com.nuvio.tv.ui.util.keepLtr
-
-import androidx.compose.foundation.background
-import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -34,8 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -43,6 +37,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -51,18 +46,22 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
 import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import com.nuvio.tv.data.local.SubtitleStyleSettings
-import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.data.local.SubtitleStyleSettings
+import com.nuvio.tv.ui.kai.kaiGlass
+import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.keepLtr
+import kotlin.math.roundToInt
 
 private val StyleCardWidth = 220.dp
 private val StyleCardHeight = 102.dp
@@ -106,11 +105,10 @@ internal fun SubtitleStyleSidePanel(
 
     Column(
         modifier = modifier
-            .width(760.dp)
-            .height(330.dp)
-            .clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp))
-            .background(Color(0xFF101010))
-            .padding(start = NuvioTheme.spacing.lg, end = NuvioTheme.spacing.lg, top = 22.dp, bottom = 10.dp)
+            .padding(top = 16.dp)
+            .width(748.dp)
+            .kaiGlass(rememberKaiPlayerColors().panel, KaiPanelShape)
+            .padding(start = 20.dp, end = 20.dp, top = 15.dp, bottom = 18.dp)
     ) {
         Box(
             modifier = Modifier.fillMaxWidth(),
@@ -121,11 +119,7 @@ internal fun SubtitleStyleSidePanel(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.subtitle_style_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White
-                )
+                KaiPanelTitle(stringResource(R.string.subtitle_style_title))
                 if (supportsAssStyleCustomization) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
@@ -145,7 +139,7 @@ internal fun SubtitleStyleSidePanel(
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(11.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -340,21 +334,11 @@ internal fun SubtitleStyleSidePanel(
                         .width(StyleCardWidth)
                         .height(StyleCardHeight)
                 ) {
-                    Card(
+                    KaiPlayerPill(
+                        text = stringResource(R.string.subtitle_style_reset),
                         onClick = { dispatchStyleEvent(PlayerEvent.OnResetSubtitleDefaults) },
-                        colors = CardDefaults.colors(
-                            containerColor = Color.White.copy(alpha = 0.1f),
-                            focusedContainerColor = Color.White.copy(alpha = 0.2f)
-                        ),
-                        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
-                    ) {
-                        Text(
-                            text = stringResource(R.string.subtitle_style_reset),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.8f),
-                            modifier = Modifier.padding(horizontal = NuvioTheme.spacing.lg, vertical = 10.dp)
-                        )
-                    }
+                        height = 32.dp
+                    )
                 }
             }
         }
@@ -370,9 +354,8 @@ private fun SubtitleStyleSection(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .padding(NuvioTheme.spacing.md)
+            .kaiPlayerChoice(selected = false, shape = RoundedCornerShape(18.dp))
+            .padding(horizontal = 14.dp, vertical = 11.dp)
     ) {
         Column(
             modifier = Modifier.align(Alignment.TopStart)
@@ -431,39 +414,20 @@ private fun SubtitleStyleStepperButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    IconButton(
-        onClick = onClick,
-        modifier = modifier.size(NuvioTheme.spacing.xxl),
-        colors = IconButtonDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.16f),
-            focusedContainerColor = Color.White.copy(alpha = 0.28f),
-            contentColor = Color.White,
-            focusedContentColor = Color.White
-        ),
-        shape = IconButtonDefaults.shape(shape = RoundedCornerShape(10.dp))
-    ) {
-        Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(NuvioTheme.spacing.lg))
-    }
+    KaiPlayerRound(icon, contentDescription, onClick, modifier)
 }
 
 @Composable
 private fun SubtitleStyleValueDisplay(text: String) {
-    Box(
-        modifier = Modifier
-            .widthIn(min = 52.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.White.copy(alpha = 0.12f))
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text.keepLtr(),
-            style = MaterialTheme.typography.bodySmall,
-            color = Color.White,
-            maxLines = 1,
-            softWrap = false
-        )
-    }
+    Text(
+        text = text.keepLtr(),
+        style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+        color = Color.White,
+        maxLines = 1,
+        softWrap = false,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.widthIn(min = 58.dp)
+    )
 }
 
 @Composable
@@ -512,25 +476,16 @@ private fun SubtitleStyleToggleButton(
     isEnabled: Boolean,
     onClick: () -> Unit
 ) {
-    Card(
+    KaiPlayerPill(
+        text = stringResource(if (isEnabled) R.string.subtitle_style_on else R.string.subtitle_style_off),
         onClick = onClick,
+        selected = isEnabled,
+        height = 30.dp,
         modifier = Modifier.semantics {
             role = Role.Switch
             toggleableState = if (isEnabled) ToggleableState.On else ToggleableState.Off
-        },
-        colors = CardDefaults.colors(
-            containerColor = if (isEnabled) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.08f),
-            focusedContainerColor = Color.White.copy(alpha = 0.28f)
-        ),
-        shape = CardDefaults.shape(RoundedCornerShape(10.dp))
-    ) {
-        Text(
-            text = if (isEnabled) stringResource(R.string.subtitle_style_on) else stringResource(R.string.subtitle_style_off),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (isEnabled) Color.White else Color.White.copy(alpha = 0.55f),
-            modifier = Modifier.padding(horizontal = NuvioTheme.spacing.md, vertical = 6.dp)
-        )
-    }
+        }
+    )
 }
 
 /** Accessible name for a colour swatch: its own RGB value, as that is the only colour

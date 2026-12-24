@@ -19,24 +19,14 @@ class UpdateRepository @Inject constructor(
             val owner = BuildConfig.GITHUB_OWNER
             val repo = BuildConfig.GITHUB_REPO
 
-            val releases = when (channel) {
-                UpdateChannel.STABLE -> {
-                    val response = gitHubReleaseApi.getLatestRelease(owner = owner, repo = repo)
-                    if (!response.isSuccessful) {
-                        error("GitHub API error: ${response.code()}")
-                    }
-                    listOf(response.body() ?: error("Empty GitHub release response"))
-                }
-                UpdateChannel.BETA -> {
-                    val response = gitHubReleaseApi.getReleases(owner = owner, repo = repo)
-                    if (!response.isSuccessful) {
-                        error("GitHub API error: ${response.code()}")
-                    }
-                    response.body() ?: error("Empty GitHub release response")
-                }
+            // The latest release of the repository can be of another app, so the list is read.
+            val response = gitHubReleaseApi.getReleases(owner = owner, repo = repo)
+            if (!response.isSuccessful) {
+                error("GitHub API error: ${response.code()}")
             }
+            val releases = response.body() ?: error("Empty GitHub release response")
             val releaseWithAsset = ReleaseSelector
-                .eligibleReleases(releases, channel)
+                .eligibleReleases(releases, channel, BuildConfig.RELEASE_TAG_PREFIX)
                 .firstNotNullOfOrNull { release ->
                     AbiSelector.chooseBestApkAsset(release.assets)?.let { asset ->
                         release to asset
@@ -45,7 +35,7 @@ class UpdateRepository @Inject constructor(
                 ?: throw NoEligibleUpdateException(channel)
             val (dto, asset) = releaseWithAsset
 
-            val tag = dto.tagName?.takeIf { it.isNotBlank() }
+            val tag = dto.tagName?.removePrefix(BuildConfig.RELEASE_TAG_PREFIX)?.takeIf { it.isNotBlank() }
                 ?: dto.name?.takeIf { it.isNotBlank() }
                 ?: error("Release has no tag/name")
 

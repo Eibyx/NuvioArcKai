@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.profile
 
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,16 +22,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.UserProfile
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.kai.KaiPill
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 @Composable
@@ -267,39 +266,15 @@ private fun SourceProfileButton(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    Button(
+    KaiPill(
+        text = text,
         onClick = onClick,
+        modifier = modifier,
+        selected = selected,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth(),
-        colors = ButtonDefaults.colors(
-            containerColor = if (selected) {
-                NuvioTheme.colors.Secondary
-            } else {
-                NuvioTheme.colors.BackgroundCard
-            },
-            contentColor = if (selected) {
-                NuvioTheme.colors.OnSecondary
-            } else {
-                NuvioTheme.colors.TextPrimary
-            },
-            focusedContainerColor = if (selected) {
-                NuvioTheme.colors.SecondaryVariant
-            } else {
-                NuvioTheme.colors.FocusBackground
-            },
-            focusedContentColor = if (selected) {
-                NuvioTheme.colors.OnSecondaryVariant
-            } else {
-                NuvioTheme.colors.FocusContent
-            }
-        )
-    ) {
-        Text(
-            text = text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+        height = 40.dp,
+        fontSize = 14.sp
+    )
 }
 
 @Composable

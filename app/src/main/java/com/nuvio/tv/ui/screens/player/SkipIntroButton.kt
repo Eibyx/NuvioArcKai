@@ -2,9 +2,6 @@
 
 package com.nuvio.tv.ui.screens.player
 
-import com.nuvio.tv.ui.theme.NuvioPrimitives
-import com.nuvio.tv.ui.theme.NuvioTheme
-
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
@@ -14,16 +11,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.runtime.Composable
@@ -35,24 +27,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
-import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
 import com.nuvio.tv.data.repository.SkipInterval
 import com.nuvio.tv.data.repository.segmentCategory
+import com.nuvio.tv.ui.kai.KaiPressable
+import com.nuvio.tv.ui.kai.PillShape
+import com.nuvio.tv.ui.kai.kaiGlass
 
 /**
  * Skip Intro/Outro/Recap button for the player.
@@ -158,8 +152,10 @@ fun SkipIntroButton(
             transitionSpec = { tween(if (targetState == EnterExitState.Visible) 300 else 200) },
             label = "skipIntroAlpha"
         ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
-        Card(
+        val colors = rememberKaiPlayerColors()
+        KaiPressable(
             onClick = onSkip,
+            shape = PillShape,
             modifier = Modifier
                 .graphicsLayer {
                     alpha = contentAlpha
@@ -205,47 +201,35 @@ fun SkipIntroButton(
                 .onFocusChanged {
                     isFocused = it.isFocused
                     if (it.isFocused) onFocused?.invoke()
-                },
-            colors = CardDefaults.colors(
-                containerColor = NuvioPrimitives.neutral875.copy(alpha = 0.85f),
-                focusedContainerColor = NuvioTheme.colors.Secondary
-            ),
-            shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.md))
+                }
         ) {
-            androidx.compose.foundation.layout.Column(
-                modifier = Modifier.width(IntrinsicSize.Max)
+            val counting = !controlsVisible && !autoHidden && !dismissed
+            val ink = if (isFocused) colors.onGradient else Color.White
+            Row(
+                modifier = Modifier
+                    .height(44.dp)
+                    .then(if (isFocused) Modifier.background(colors.fill, PillShape) else Modifier.kaiGlass(colors.panel, PillShape))
+                    .clip(PillShape)
+                    // The time left before it hides fills the pill from the left.
+                    .drawBehind {
+                        if (counting) drawRect(Color.White, size = size.copy(width = size.width * progress.value), alpha = 0.2f)
+                    }
+                    .padding(horizontal = 19.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = NuvioTheme.spacing.md),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.SkipNext,
-                        contentDescription = null,
-                        tint = if (isFocused) NuvioTheme.colors.OnSecondary else Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = getSkipLabel(lastType, targetsPostCredits),
-                        color = if (isFocused) NuvioTheme.colors.OnSecondary else Color.White,
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(start = NuvioTheme.spacing.sm)
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(NuvioTheme.spacing.xs)
-                        .clip(RoundedCornerShape(bottomStart = NuvioTheme.spacing.md, bottomEnd = NuvioTheme.spacing.md))
-                        .background(Color.White.copy(alpha = if (controlsVisible || autoHidden || dismissed) 0f else 0.15f))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress.value)
-                            .height(NuvioTheme.spacing.xs)
-                            .background(NuvioPrimitives.neutral875.copy(alpha = if (controlsVisible || autoHidden || dismissed) 0f else 0.85f))
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.SkipNext,
+                    contentDescription = null,
+                    tint = ink,
+                    modifier = Modifier.size(21.dp)
+                )
+                Text(
+                    text = getSkipLabel(lastType, targetsPostCredits),
+                    color = ink,
+                    fontSize = 14.5.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
             }
         }
     }

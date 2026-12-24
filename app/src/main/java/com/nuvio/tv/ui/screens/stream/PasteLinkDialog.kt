@@ -1,11 +1,21 @@
 package com.nuvio.tv.ui.screens.stream
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import com.nuvio.tv.ui.kai.kaiInk
+import com.nuvio.tv.ui.kai.KaiTextField
+import com.nuvio.tv.ui.kai.KaiPill
+import com.nuvio.tv.ui.components.NuvioDialog
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,20 +33,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import com.nuvio.tv.R
 import com.nuvio.tv.core.qr.QrCodeGenerator
 import com.nuvio.tv.core.server.DeviceIpAddress
 import com.nuvio.tv.core.server.PasteLinkServer
@@ -56,10 +59,8 @@ internal fun PasteLinkDialog(onLink: (String) -> Unit, onDismiss: () -> Unit) {
     var qr by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var failed by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
-    val fieldFocus = remember { FocusRequester() }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var typed by remember { mutableStateOf("") }
-    var editing by remember { mutableStateOf(false) }
     var badLink by remember { mutableStateOf(false) }
     fun submitTyped() {
         val link = PasteLinkServer.cleanLink(typed)
@@ -91,191 +92,80 @@ internal fun PasteLinkDialog(onLink: (String) -> Unit, onDismiss: () -> Unit) {
         }
     }
 
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    NuvioDialog(
+        onDismiss = onDismiss,
+        title = "Pegar un enlace",
+        titleTextAlign = TextAlign.Center,
+        width = 640.dp,
+        usePlatformDefaultWidth = false,
+        contentPadding = 26.dp
     ) {
-        Column(
-            modifier = Modifier
-                .clip(RoundedCornerShape(NuvioTheme.radii.xl))
-                .background(NuvioTheme.colors.BackgroundCard)
-                .width(560.dp)
-                .padding(NuvioTheme.spacing.xl),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            Text(
-                text = stringResource(R.string.stream_paste_link_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = NuvioTheme.colors.TextPrimary,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(NuvioTheme.spacing.md))
-            Text(
-                text = stringResource(if (failed) R.string.stream_paste_link_unavailable else R.string.stream_paste_link_steps),
-                style = MaterialTheme.typography.bodyMedium,
-                color = NuvioTheme.colors.TextSecondary,
-                textAlign = TextAlign.Center
-            )
             qr?.let {
-                Spacer(Modifier.height(NuvioTheme.spacing.md))
-                Image(bitmap = it.asImageBitmap(), contentDescription = null, modifier = Modifier.size(240.dp))
+                Image(
+                    bitmap = it.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier.size(172.dp).clip(RoundedCornerShape(18.dp))
+                )
             }
-            address?.let {
-                Spacer(Modifier.height(NuvioTheme.spacing.sm))
-                Text(text = it, style = MaterialTheme.typography.bodySmall, color = NuvioTheme.colors.TextSecondary)
-            }
-            Spacer(Modifier.height(NuvioTheme.spacing.lg))
-            // Typed or pasted with the TV keyboard (or a phone remote app's keyboard).
-            Card(
-                onClick = {
-                    editing = true
-                    runCatching { fieldFocus.requestFocus() }
-                    keyboard?.show()
-                },
-                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-                colors = CardDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundElevated,
-                    focusedContainerColor = NuvioTheme.colors.BackgroundElevated
-                ),
-                border = CardDefaults.border(
-                    focusedBorder = Border(
-                        border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
-                    )
-                ),
-                shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.md)),
-                scale = CardDefaults.scale(focusedScale = 1f)
-            ) {
-                androidx.compose.foundation.layout.Box(modifier = Modifier.padding(NuvioTheme.spacing.md)) {
-                    androidx.compose.foundation.text.BasicTextField(
-                        value = typed,
-                        onValueChange = { typed = it; badLink = false },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(fieldFocus)
-                            .focusProperties { canFocus = editing }
-                            .onFocusChanged { if (!it.isFocused && editing) { editing = false; keyboard?.hide() } },
-                        singleLine = true,
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
-                            imeAction = androidx.compose.ui.text.input.ImeAction.Go
-                        ),
-                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { submitTyped() }, onDone = { submitTyped() }),
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = NuvioTheme.colors.TextPrimary),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(NuvioTheme.colors.Primary),
-                        decorationBox = { inner ->
-                            if (typed.isEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.stream_paste_link_field),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = NuvioTheme.colors.TextTertiary
-                                )
-                            }
-                            inner()
-                        }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = if (failed) "Escríbelo aquí mismo" else "Desde el celular o desde aquí",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = kaiInk()
+                )
+                Text(
+                    text = if (failed) {
+                        "La TV no está conectada al Wi-Fi, así que el código para el celular no se puede mostrar."
+                    } else {
+                        "Con el celular en el mismo Wi-Fi, apunta la cámara al código, pega el enlace del video y toca " +
+                            "Reproducir. También puedes escribirlo abajo con el teclado de la TV."
+                    },
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
+                    color = kaiInk().copy(alpha = 0.8f)
+                )
+                address?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        color = kaiInk().copy(alpha = 0.6f)
                     )
                 }
             }
-            if (badLink) {
-                Spacer(Modifier.height(NuvioTheme.spacing.xs))
-                Text(
-                    text = stringResource(R.string.stream_paste_link_invalid),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = NuvioTheme.colors.Error
-                )
-            }
-            Spacer(Modifier.height(NuvioTheme.spacing.lg))
-            androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(NuvioTheme.spacing.lg)) {
-            Card(
-                onClick = { submitTyped() },
-                colors = CardDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundElevated,
-                    focusedContainerColor = NuvioTheme.colors.BackgroundElevated
-                ),
-                border = CardDefaults.border(
-                    focusedBorder = Border(
-                        border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
-                    )
-                ),
-                shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.md)),
-                scale = CardDefaults.scale(focusedScale = 1.05f)
-            ) {
-                Text(
-                    text = stringResource(R.string.stream_paste_link_play),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = NuvioTheme.colors.TextPrimary,
-                    modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xl, vertical = 12.dp)
-                )
-            }
-            Card(
-                onClick = onDismiss,
-                colors = CardDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundElevated,
-                    focusedContainerColor = NuvioTheme.colors.BackgroundElevated
-                ),
-                border = CardDefaults.border(
-                    focusedBorder = Border(
-                        border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
-                    )
-                ),
-                shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.md)),
-                scale = CardDefaults.scale(focusedScale = 1.05f)
-            ) {
-                Text(
-                    text = stringResource(R.string.stream_paste_link_close),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = NuvioTheme.colors.TextPrimary,
-                    modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xl, vertical = 12.dp)
-                )
-            }
-            }
         }
-    }
-}
-
-/** Small pill next to "Reanudar desde": opens [PasteLinkDialog]. */
-@Composable
-internal fun PasteLinkButton(onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier
-            .padding(bottom = NuvioTheme.spacing.sm)
-            .height(36.dp),
-        colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.BackgroundElevated
-        ),
-        border = CardDefaults.border(
-            border = Border(
-                border = androidx.compose.foundation.BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border),
-                shape = RoundedCornerShape(20.dp)
-            ),
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = RoundedCornerShape(20.dp)
-            )
-        ),
-        shape = CardDefaults.shape(shape = RoundedCornerShape(20.dp)),
-        scale = CardDefaults.scale(focusedScale = 1.05f)
-    ) {
-        androidx.compose.foundation.layout.Row(
-            modifier = Modifier.padding(horizontal = NuvioTheme.spacing.lg).height(36.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            androidx.tv.material3.Icon(
-                imageVector = androidx.compose.material.icons.Icons.Default.Link,
-                contentDescription = null,
-                tint = NuvioTheme.colors.TextPrimary,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(NuvioTheme.spacing.xs))
+        KaiTextField(
+            value = typed,
+            onValueChange = { typed = it; badLink = false },
+            hint = "https://",
+            icon = Icons.Rounded.Link,
+            keyboardType = KeyboardType.Uri,
+            imeAction = ImeAction.Go,
+            onDone = { submitTyped() },
+            focusRequester = focusRequester
+        )
+        if (badLink) {
             Text(
-                text = stringResource(R.string.stream_paste_link_button),
-                style = MaterialTheme.typography.labelLarge,
-                color = NuvioTheme.colors.TextPrimary
+                text = "Eso no parece un enlace de video. Tiene que empezar con http:// o https://",
+                style = MaterialTheme.typography.bodySmall,
+                color = NuvioTheme.colors.Error
             )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            KaiPill(
+                text = "Reproducir",
+                icon = Icons.Rounded.PlayArrow,
+                onClick = { submitTyped() },
+                enabled = typed.isNotBlank(),
+                height = 40.dp,
+                fontSize = 14.sp
+            )
+            KaiPill(text = "Cerrar", onClick = onDismiss, height = 40.dp, fontSize = 14.sp)
         }
     }
 }

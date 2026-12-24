@@ -7,10 +7,6 @@ package com.nuvio.tv.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +36,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.key.Key
@@ -49,23 +44,29 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.kai.KaiFullPage
+import com.nuvio.tv.ui.kai.kaiInk
+import com.nuvio.tv.ui.screens.ambient.AmbientDialogEffect
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.contentTextDirection
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.exp
-import com.nuvio.tv.ui.screens.ambient.AmbientDialogEffect
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 @Composable
 fun SynopsisDescription(
@@ -217,28 +218,16 @@ fun SynopsisOverlay(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         AmbientDialogEffect(onDismiss)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF070707),
-                            Color(0xFF101010),
-                            Color(0xFF151515)
-                        )
-                    )
-                )
-                .padding(horizontal = NuvioTheme.spacing.xxxl, vertical = NuvioTheme.spacing.xl)
-        ) {
+        KaiFullPage {
+            val ink = kaiInk()
             Column(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 64.dp, vertical = 40.dp),
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.headlineSmall,
-                    color = Color.White,
+                    color = ink,
                     fontWeight = FontWeight.SemiBold
                 )
 
@@ -263,14 +252,14 @@ fun SynopsisOverlay(
                                 val scrollbarX = size.width - 6.dp.toPx()
 
                                 drawLine(
-                                    color = Color.White.copy(alpha = 0.07f),
+                                    color = ink.copy(alpha = 0.14f),
                                     start = Offset(scrollbarX, trackInset),
                                     end = Offset(scrollbarX, viewportHeight - trackInset),
                                     strokeWidth = 1.dp.toPx(),
                                     cap = StrokeCap.Round
                                 )
                                 drawLine(
-                                    color = Color.White.copy(alpha = 0.30f),
+                                    color = ink.copy(alpha = 0.45f),
                                     start = Offset(scrollbarX, thumbTop),
                                     end = Offset(scrollbarX, thumbTop + thumbHeight),
                                     strokeWidth = 2.5.dp.toPx(),
@@ -305,9 +294,11 @@ fun SynopsisOverlay(
                     Text(
                         text = description,
                         style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 18.sp,
+                            lineHeight = 27.sp,
                             textDirection = description.contentTextDirection()
                         ),
-                        color = Color.White.copy(alpha = 0.92f),
+                        color = ink.copy(alpha = 0.92f),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(end = NuvioTheme.spacing.lg)
@@ -315,9 +306,9 @@ fun SynopsisOverlay(
                 }
 
                 Text(
-                    text = stringResource(R.string.hero_synopsis_dismiss_hint),
+                    text = "Presiona Atrás para cerrar",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.4f)
+                    color = ink.copy(alpha = 0.62f)
                 )
             }
         }

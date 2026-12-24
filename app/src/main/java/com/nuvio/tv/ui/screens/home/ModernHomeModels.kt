@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.ui.util.rowTitle
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.Brush
@@ -648,14 +649,13 @@ internal fun catalogRowTitle(
     strTypeMovie: String = "",
     strTypeSeries: String = ""
 ): String {
-    val catalogName = row.catalogName.replaceFirstChar { it.uppercase() }
-    if (!showCatalogTypeSuffix) return catalogName
+    if (!showCatalogTypeSuffix) return rowTitle(row.catalogName, row.apiType, null)
     val typeLabel = when (row.apiType.lowercase()) {
         "movie" -> strTypeMovie.ifBlank { row.apiType.replaceFirstChar { it.uppercase() } }
         "series" -> strTypeSeries.ifBlank { row.apiType.replaceFirstChar { it.uppercase() } }
         else -> row.apiType.replaceFirstChar { it.uppercase() }
     }
-    return "$catalogName - $typeLabel"
+    return rowTitle(row.catalogName, row.apiType, typeLabel)
 }
 
 internal fun CatalogRow.key(): String {

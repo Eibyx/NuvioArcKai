@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -24,14 +25,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.core.subtitlelibrary.SubtitleOrigin
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
-import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.kai.kaiGlass
 
 /** The "Mis carpetas de subtítulos" rows under the languages of the subtitle menu. */
 internal fun LazyListScope.subtitleLibraryMenuRows(menu: SubtitleLibraryMenuState, onEvent: (PlayerEvent) -> Unit) {
@@ -122,16 +116,15 @@ internal fun SubtitleLibraryBrowserOverlay(
         }
         Column(
             modifier = Modifier
-                .width(400.dp)
-                .align(Alignment.BottomEnd)
-                .heightIn(max = 620.dp)
-                .background(Color(0xE6101014), RoundedCornerShape(16.dp))
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .width(520.dp)
+                .align(Alignment.Center)
+                .heightIn(max = 484.dp)
+                .kaiGlass(rememberKaiPlayerColors().panel, KaiPanelShape)
+                .padding(horizontal = 22.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
-                text = when (current.mode) {
+            KaiPanelTitle(
+                when (current.mode) {
                     SubtitleLibraryBrowserMode.PICK_FILE -> stringResource(R.string.subtitle_library_browse)
                     SubtitleLibraryBrowserMode.LINK_FOLDER -> stringResource(R.string.subtitle_library_link)
                 }
@@ -189,7 +182,8 @@ internal fun SubtitleLibraryBrowserOverlay(
                         val shown = if (current.mode == SubtitleLibraryBrowserMode.LINK_FOLDER) current.entries.filter { it.isFolder } else current.entries
                         items(shown, key = { "entry:${it.id}" }) { entry ->
                             PlayerPanelRow(
-                                title = if (entry.isFolder) "📁 ${entry.name}" else entry.name,
+                                title = entry.name,
+                                trailing = if (entry.isFolder) "Carpeta" else null,
                                 titleMaxLines = 2,
                                 selected = false,
                                 onClick = { send(SubtitleLibraryAction.OpenEntry(entry)) },
@@ -203,7 +197,7 @@ internal fun SubtitleLibraryBrowserOverlay(
     }
 }
 
-/** A row of the player's side panels in the Lite overlay style (title, optional subtitle). */
+/** A row of the folders of subtitles (title, optional second line). */
 @Composable
 internal fun PlayerPanelRow(
     title: String,
@@ -211,36 +205,17 @@ internal fun PlayerPanelRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    trailing: String? = null,
     titleMaxLines: Int = 1,
     focusRequester: FocusRequester? = null
 ) {
-    Card(
+    KaiPlayerRow(
+        text = title,
+        detail = subtitle,
+        trailing = trailing,
+        selected = selected,
+        maxLines = titleMaxLines,
         onClick = onClick,
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
-        colors = overlayCardColors(selected = selected),
-        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-        border = overlayCardBorder(),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = NuvioTheme.spacing.sm)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (selected) NuvioTheme.colors.OnSecondary else Color.White,
-                maxLines = titleMaxLines,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.6f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
+        modifier = modifier.then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+    )
 }

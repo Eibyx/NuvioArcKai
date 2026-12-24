@@ -2,62 +2,43 @@
 
 package com.nuvio.tv.ui.screens.settings
 
-import com.nuvio.tv.ui.util.isRtlLayout
-import com.nuvio.tv.ui.theme.NuvioTheme
-import com.nuvio.tv.ui.util.keepLtr
-
 import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
-import com.nuvio.tv.R
+import com.nuvio.tv.ui.kai.KaiBar
+import com.nuvio.tv.ui.kai.KaiOption
+import com.nuvio.tv.ui.kai.kaiInk
+import com.nuvio.tv.ui.util.isRtlLayout
+import com.nuvio.tv.ui.util.keepLtr
 import kotlin.math.roundToInt
 
 @Composable
@@ -163,22 +144,17 @@ private fun SliderSettingsItemLayout(
     modifier: Modifier,
     showStepper: Boolean = true
 ) {
-    var isFocused by remember { mutableStateOf(false) }
-    val contentAlpha = if (enabled) 1f else 0.4f
     val isRtl = isRtlLayout()
-    val shape = settingsTallRowShape()
-
-    Card(
+    KaiOption(
+        name = title,
+        explanation = subtitle,
+        value = valueText.keepLtr(),
+        explanationLines = 4,
+        // Focusable even while it is off, so what it does can still be read.
+        dimmed = !enabled,
         onClick = { },
+        onFocus = { if (it) onFocused() },
         modifier = modifier
-            .fillMaxWidth()
-            .onFocusChanged { state ->
-                val nowFocused = state.isFocused
-                if (isFocused != nowFocused) {
-                    isFocused = nowFocused
-                    if (nowFocused) onFocused()
-                }
-            }
             .onKeyEvent { event ->
                 if (!enabled) return@onKeyEvent false
                 if (event.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) return@onKeyEvent false
@@ -201,152 +177,33 @@ private fun SliderSettingsItemLayout(
                     true
                 }
             },
-        colors = settingsRowColors(),
-        border = settingsRowBorder(contentAlpha = if (enabled) 1f else 0.3f, shape = shape),
-        shape = CardDefaults.shape(shape = shape),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = SettingsRowContentInset, vertical = NuvioTheme.spacing.md)
-        ) {
+        below = { focused ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = NuvioTheme.colors.TextPrimary.copy(alpha = contentAlpha),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (subtitle != null) {
-                        Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NuvioTheme.colors.TextSecondary.copy(alpha = contentAlpha),
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
-
-                Text(
-                    text = valueText.keepLtr(),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = NuvioTheme.colors.Primary.copy(alpha = contentAlpha)
+                // Left and right move the value: the signs say so while the row has the focus.
+                SliderSign(Icons.Default.Remove, visible = focused && enabled)
+                KaiBar(
+                    part = progressFraction,
+                    height = 6.dp,
+                    modifier = Modifier.weight(1f).alpha(if (enabled) 1f else 0.4f)
                 )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                /*
-                 * Plus and minus are optional: a row whose value is moved with the arrow keys on a
-                 * remote can hide them, while rows that rely on them keep looking the same, because
-                 * `showStepper` defaults to true.
-                 */
-                if (showStepper) {
-                    SliderStepButton(
-                        icon = Icons.Default.Remove,
-                        contentDescription = stringResource(R.string.cd_decrease),
-                        enabled = enabled,
-                        onClick = onDecrease,
-                        onFocused = onFocused
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(NuvioTheme.spacing.sm)
-                        .clip(RoundedCornerShape(NuvioTheme.radii.xs))
-                        .background(NuvioTheme.colors.BackgroundElevated)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progressFraction.coerceIn(0f, 1f))
-                            .height(NuvioTheme.spacing.sm)
-                            .clip(RoundedCornerShape(NuvioTheme.radii.xs))
-                            .background(NuvioTheme.colors.Primary.copy(alpha = contentAlpha))
-                    )
-                }
-
-                if (showStepper) {
-                    SliderStepButton(
-                        icon = Icons.Default.Add,
-                        contentDescription = stringResource(R.string.cd_increase),
-                        enabled = enabled,
-                        onClick = onIncrease,
-                        onFocused = onFocused
-                    )
-                }
+                SliderSign(Icons.Default.Add, visible = focused && enabled)
             }
         }
-    }
+    )
 }
 
 @Composable
-private fun SliderStepButton(
-    icon: ImageVector,
-    contentDescription: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    onFocused: () -> Unit
-) {
-    var isFocused by remember { mutableStateOf(false) }
-    val contentAlpha = if (enabled) 1f else 0.4f
-    val flat = isFlatSettingsStyle()
-
-    Card(
-        onClick = { if (enabled) onClick() },
-        modifier = Modifier.onFocusChanged { state ->
-            val nowFocused = state.isFocused
-            if (isFocused != nowFocused) {
-                isFocused = nowFocused
-                if (nowFocused) onFocused()
-            }
-        },
-        colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.Background,
-            focusedContainerColor = if (flat) settingsFocusFillColor() else NuvioTheme.colors.Background
-        ),
-        border = if (flat) {
-            CardDefaults.border(border = Border.None, focusedBorder = Border.None)
-        } else {
-            CardDefaults.border(
-                focusedBorder = Border(
-                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                    shape = CircleShape
-                )
-            )
-        },
-        shape = CardDefaults.shape(shape = CircleShape),
-        scale = CardDefaults.scale(focusedScale = 1.1f)
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.size(38.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = (if (isFocused) NuvioTheme.colors.OnPrimary else NuvioTheme.colors.TextPrimary)
-                    .copy(alpha = contentAlpha),
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
+private fun SliderSign(icon: ImageVector, visible: Boolean) {
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = kaiInk(),
+        modifier = Modifier.size(15.dp).alpha(if (visible) 1f else 0.35f)
+    )
 }
 
 @Composable
@@ -356,68 +213,30 @@ internal fun ColorSettingsItem(
     showTransparent: Boolean = false,
     onClick: () -> Unit,
     onFocused: () -> Unit = {},
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    subtitle: String? = null
 ) {
-    var isFocused by remember { mutableStateOf(false) }
-    val contentAlpha = if (enabled) 1f else 0.4f
-
-    Card(
+    KaiOption(
+        name = title,
+        explanation = subtitle,
+        enabled = enabled,
         onClick = { if (enabled) onClick() },
-        modifier = Modifier
-            .fillMaxWidth()
-            .onFocusChanged { state ->
-                val nowFocused = state.isFocused
-                if (isFocused != nowFocused) {
-                    isFocused = nowFocused
-                    if (nowFocused) onFocused()
-                }
-            },
-        colors = settingsRowColors(),
-        border = settingsRowBorder(contentAlpha = if (enabled) 1f else 0.3f),
-        shape = CardDefaults.shape(shape = settingsRowShape()),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 62.dp)
-                .padding(horizontal = SettingsRowContentInset, vertical = NuvioTheme.spacing.md),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = NuvioTheme.colors.TextPrimary.copy(alpha = contentAlpha),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-
-            Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
-
-            if (showTransparent || currentColor.alpha == 0f) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(Color.Gray)
-                        .border(NuvioTheme.spacing.xxs, NuvioTheme.colors.Border, CircleShape)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(brush = Brush.linearGradient(colors = listOf(Color.White, Color.Gray, Color.White)))
+        onFocus = { if (it) onFocused() },
+        trailing = {
+            val none = showTransparent || currentColor.alpha == 0f
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .then(
+                        if (none) {
+                            Modifier.background(Brush.linearGradient(listOf(Color.White, Color.Gray, Color.White)))
+                        } else {
+                            Modifier.background(currentColor)
+                        }
                     )
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(currentColor)
-                        .border(NuvioTheme.spacing.xxs, NuvioTheme.colors.Border, CircleShape)
-                )
-            }
+                    .border(1.5.dp, kaiInk().copy(alpha = 0.45f), CircleShape)
+            )
         }
-    }
+    )
 }

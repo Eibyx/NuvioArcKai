@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -21,8 +22,8 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import com.nuvio.tv.ui.theme.NuvioPrimitives
 import com.nuvio.tv.core.util.firstGraphemeOrNull
+import com.nuvio.tv.ui.theme.NuvioPrimitives
 
 @Composable
 fun ProfileAvatarCircle(
@@ -32,7 +33,8 @@ fun ProfileAvatarCircle(
     size: Dp = 80.dp,
     isSelected: Boolean = false,
     avatarImageUrl: String? = null,
-    imageCrossfade: Boolean = true
+    imageCrossfade: Boolean = true,
+    shape: Shape = CircleShape
 ) {
     val avatarColor = runCatching { Color(android.graphics.Color.parseColor(colorHex)) }
         .getOrDefault(NuvioPrimitives.blue500)
@@ -51,11 +53,11 @@ fun ProfileAvatarCircle(
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
-            .background(avatarColor, CircleShape)
+            .clip(shape)
+            .background(avatarColor, shape)
             .then(
                 if (isSelected) {
-                    Modifier.border(3.dp, Color.White, CircleShape)
+                    Modifier.border(3.dp, Color.White, shape)
                 } else {
                     Modifier
                 }
@@ -68,7 +70,7 @@ fun ProfileAvatarCircle(
                 contentDescription = name,
                 modifier = Modifier
                     .size(size)
-                    .clip(CircleShape),
+                    .clip(shape),
                 contentScale = ContentScale.Crop
             )
         } else {

@@ -13,6 +13,12 @@ on:
         description: versionCode, higher than every earlier NuvioLiteKai release
         required: true
         type: string
+      edition:
+        description: "1 = NuvioLiteKai, 2 = NuvioLiteKai 2 (new design, own package, installs next to it)"
+        required: false
+        type: choice
+        options: ["1", "2"]
+        default: "1"
       publish:
         description: Publish the verified APK as a GitHub release
         required: true
@@ -38,6 +44,7 @@ jobs:
     permissions:
       contents: read
     env:
+      EDITION: ${{ inputs.edition || '1' }}
       LOCAL_PROPERTIES_BASE64: ${{ secrets.LOCAL_PROPERTIES_BASE64 }}
       KEYSTORE_BASE64: ${{ secrets.KAI_RELEASE_KEYSTORE_BASE64 || secrets.NUVIO_RELEASE_KEYSTORE_BASE64 }}
       KEY_ALIAS: ${{ secrets.KAI_RELEASE_KEY_ALIAS || secrets.NUVIO_RELEASE_KEY_ALIAS }}
@@ -90,14 +97,20 @@ jobs:
             --tests 'com.nuvio.tv.core.subtitlelibrary.*' --tests 'com.nuvio.tv.core.logging.*' \
             --tests 'com.nuvio.tv.data.repository.KaiAniListCompletionHookTest' \
             --tests 'com.nuvio.tv.ui.screens.player.LibraryFontRegistryTest' \
-            --tests 'com.nuvio.tv.ui.screens.player.MpvLowEndTuningTest' --stacktrace
+            --tests 'com.nuvio.tv.ui.screens.player.MpvLowEndTuningTest' \
+            --tests 'com.nuvio.tv.domain.model.ThemeAccessTest' --tests 'com.nuvio.tv.updater.*' \
+            --tests 'com.nuvio.tv.ui.screens.settings.*' --tests 'com.nuvio.tv.core.artwork.*' \
+            --tests 'com.nuvio.tv.core.addon.*' --tests 'com.nuvio.tv.ui.util.*' --tests 'com.nuvio.tv.ui.theme.*' --tests 'com.nuvio.tv.core.streams.StreamWordsTest' \
+            --tests 'com.nuvio.tv.core.server.PhoneTypingServerTest' --tests 'com.nuvio.tv.core.server.PasteLinkServerTest' --stacktrace
           # Separate run: compiling the debug and release variants at once ran the runner out of memory.
-          ./gradlew :app:assembleLiteRelease -PkaiVersionName='${{ inputs.version_name }}' -PkaiVersionCode='${{ inputs.version_code }}' --stacktrace
+          ./gradlew :app:assembleLiteRelease -PkaiVersionName='${{ inputs.version_name }}' -PkaiVersionCode='${{ inputs.version_code }}' -PkaiEdition="${EDITION}" --stacktrace
       - name: Verify the APK
         id: verify
         run: |
           set -euo pipefail
           out=app/build/outputs/apk/lite/release
+          package=com.eibyx.nuviolitekai; label=NuvioLiteKai
+          if [[ "${EDITION}" == 2 ]]; then package=com.eibyx.nuviolitekai2; label='NuvioLiteKai 2'; fi
           mapfile -t apks < <(find "${out}" -maxdepth 1 -name '*.apk' | sort)
           [[ "${#apks[@]}" == 1 && "${apks[0]}" == "${out}/app-lite-armeabi-v7a-release.apk" ]] || { echo "Expected only the armeabi-v7a APK, found: ${apks[*]}" >&2; exit 1; }
           apk="${apks[0]}"
@@ -109,7 +122,8 @@ jobs:
           [[ "${cert}" =~ ^[0-9a-f]{64}$ ]] || { echo "No signer certificate SHA-256 in apksigner output" >&2; exit 1; }
           grep -qi 'CN=Android Debug' apksigner.txt && { echo "Signed with a debug certificate" >&2; exit 1; } || true
           "${bt}/aapt2" dump badging "${apk}" > badging.txt
-          grep -q "package: name='com.eibyx.nuviolitekai' versionCode='${{ inputs.version_code }}' versionName='${{ inputs.version_name }}-litekai'" badging.txt
+          grep -q "package: name='${package}' versionCode='${{ inputs.version_code }}' versionName='${{ inputs.version_name }}-litekai'" badging.txt
+          grep -q "^application-label:'${label}'$" badging.txt
           [[ "$(grep '^native-code:' badging.txt)" == "native-code: 'armeabi-v7a'" ]]
           for lib in libmpv.so libasskt.so; do
             unzip -l "${apk}" | grep -q "lib/armeabi-v7a/${lib}" || { echo "Missing ${lib}" >&2; exit 1; }
@@ -136,6 +150,7 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
+      EDITION: ${{ inputs.edition || '1' }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v6
@@ -145,7 +160,27 @@ jobs:
         run: |
           tag='${{ inputs.version_name }}'
           # Inside NuvioArcKai the tag must not parse as a version, so Arc Kai's updater never offers it.
+          # Each edition has its own prefix, and its updater reads only that one (RELEASE_TAG_PREFIX).
+          if [[ "${EDITION}" == 2 ]]; then
+            title="NuvioLiteKai 2 ${tag}"; tag="lite2-${tag}"; file=NuvioLiteKai2-armeabi-v7a.apk
+            mv NuvioLiteKai-armeabi-v7a.apk "${file}"
+            sed -i "s/NuvioLiteKai-armeabi-v7a.apk/${file}/" SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+            cat > notes.md <<NOTES
+          NuvioLiteKai 2 — NuvioLiteKai con el diseño nuevo, para probarlo. Solo armeabi-v7a (Android 7+). Se instala aparte: no toca NuvioLiteKai ni Nuvio Arc Kai.
+
+          - Inicio, ficha, fuentes, reproductor, ajustes, complementos, buscar, biblioteca, estrenos y perfiles con el diseño de vidrio, en tema claro y oscuro.
+          - Se puede elegir el logo, el fondo y el póster de cada título, y los colores cambian con la imagen.
+          - Entra con la misma cuenta de Nuvio.
+
+          - SHA-256 del APK: ${{ needs.build.outputs.apk_sha256 }}
+          - SHA-256 del certificado de firma: ${{ needs.build.outputs.cert_sha256 }}
+
+          Basado en NuvioTV-Lite (hackerslash, GPL-3.0). Google Drive es una marca de Google LLC; TeraBox, de Flextech Inc.; AniList, de AniList.
+          NOTES
+          else
           [[ "${GITHUB_REPOSITORY}" == */NuvioLiteKai ]] || tag="lite-${tag}"
+          title="NuvioLiteKai ${tag}"; file=NuvioLiteKai-armeabi-v7a.apk
           cat > notes.md <<NOTES
           NuvioLiteKai ${tag} — NuvioTV Lite (ligera, para TVs con poca RAM) con las funciones de Kai. Solo armeabi-v7a (Android 7+). Se instala aparte de Nuvio Arc Kai.
 
@@ -160,7 +195,8 @@ jobs:
 
           Basado en NuvioTV-Lite (hackerslash, GPL-3.0). Google Drive es una marca de Google LLC; TeraBox, de Flextech Inc.; AniList, de AniList.
           NOTES
+          fi
           if [[ "${GITHUB_REPOSITORY}" == */NuvioLiteKai ]]; then flags=(--latest); else flags=(--latest=false); fi
           if [[ '${{ inputs.prerelease }}' == 'true' ]]; then flags=(--prerelease --latest=false); fi
-          gh release create "${tag}" --target "${GITHUB_SHA}" --title "NuvioLiteKai ${tag}" --notes-file notes.md "${flags[@]}" \
-            NuvioLiteKai-armeabi-v7a.apk SHA256SUMS.txt
+          gh release create "${tag}" --target "${GITHUB_SHA}" --title "${title}" --notes-file notes.md "${flags[@]}" \
+            "${file}" SHA256SUMS.txt

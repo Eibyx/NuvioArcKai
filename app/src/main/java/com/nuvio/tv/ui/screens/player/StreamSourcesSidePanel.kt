@@ -5,6 +5,11 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.kai.rememberStreamAdvice
+import com.nuvio.tv.ui.kai.KaiStreamRowsLoading
+import com.nuvio.tv.ui.kai.KaiStreamOriginal
+import com.nuvio.tv.ui.kai.KaiPill
+import androidx.compose.foundation.layout.BoxScope
 import com.nuvio.tv.ui.util.isRtlLayout
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -63,8 +68,9 @@ import com.nuvio.tv.ui.util.localizeEpisodeTitle
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
-internal fun StreamSourcesSidePanel(
+internal fun BoxScope.StreamSourcesSidePanel(
     uiState: PlayerUiState,
+    runtimeMinutes: Int?,
     currentFilename: String?,
     streamsFocusRequester: FocusRequester,
     onClose: () -> Unit,
@@ -269,76 +275,44 @@ internal fun StreamSourcesSidePanel(
         streamListState.scrollToItem(0)
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxHeight()
-            .width(520.dp)
-            .clip(RoundedCornerShape(topStart = NuvioTheme.spacing.lg, bottomStart = NuvioTheme.spacing.lg))
-            .background(NuvioTheme.colors.BackgroundElevated)
-    ) {
-        Column(modifier = Modifier.padding(NuvioTheme.spacing.xl)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.sources_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = NuvioTheme.colors.TextPrimary
-                )
+    val advice = rememberStreamAdvice(uiState.sourceFilteredStreams, runtimeMinutes)
+    val context = LocalContext.current
+    val note = remember(uiState.currentSeason, uiState.currentEpisode, uiState.currentEpisodeTitle, uiState.title) {
+        val name = uiState.currentEpisodeTitle?.takeIf { it.isNotBlank() }?.localizeEpisodeTitle(context)
+        when {
+            uiState.currentSeason == null || uiState.currentEpisode == null -> uiState.title
+            name != null -> "Temporada ${uiState.currentSeason}, episodio ${uiState.currentEpisode}. $name"
+            else -> "Temporada ${uiState.currentSeason}, episodio ${uiState.currentEpisode}"
+        }
+    }
 
-                DialogButton(
-                    text = stringResource(R.string.sources_close),
-                    onClick = onClose,
-                    isPrimary = false,
-                    modifier = Modifier
-                        .focusRequester(closeButtonFocusRequester)
-                        .onFocusChanged { closeButtonHasFocus = it.isFocused }
-                        .onKeyEvent { event ->
-                            if (event.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
-                                event.key == Key.DirectionDown
-                            ) {
-                                val activeIdx = if (uiState.sourceSelectedAddonFilter == null) 1
-                                    else (orderedAddonNames.indexOf(uiState.sourceSelectedAddonFilter) + 2).coerceAtLeast(1)
-                                requestChipFocus(activeIdx)
-                                true
-                            } else false
-                        }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
-
-            // Current content info
-            val context = LocalContext.current
-            val seasonEpisodeCode = if (uiState.currentSeason != null && uiState.currentEpisode != null) {
-                stringResource(
-                    R.string.season_episode_format,
-                    uiState.currentSeason,
-                    uiState.currentEpisode
-                )
-            } else {
-                null
-            }
-            val localizedEpisodeTitle = uiState.currentEpisodeTitle
-                ?.takeIf { it.isNotBlank() }
-                ?.localizeEpisodeTitle(context)
-            val contentInfoText = when {
-                seasonEpisodeCode != null && localizedEpisodeTitle != null -> "$seasonEpisodeCode • $localizedEpisodeTitle"
-                seasonEpisodeCode != null -> seasonEpisodeCode
-                else -> uiState.title
-            }
-            Text(
-                text = contentInfoText,
-                style = MaterialTheme.typography.bodyLarge,
-                color = NuvioTheme.extendedColors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+    KaiPlayerPanel(
+        title = "Fuentes",
+        width = 760.dp,
+        height = 492.dp,
+        note = note,
+        modifier = modifier,
+        trailing = {
+            KaiPill(
+                text = "Cerrar",
+                onClick = onClose,
+                modifier = Modifier
+                    .focusRequester(closeButtonFocusRequester)
+                    .onFocusChanged { closeButtonHasFocus = it.isFocused }
+                    .onKeyEvent { event ->
+                        if (event.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
+                            event.key == Key.DirectionDown
+                        ) {
+                            val activeIdx = if (uiState.sourceSelectedAddonFilter == null) 1
+                                else (orderedAddonNames.indexOf(uiState.sourceSelectedAddonFilter) + 2).coerceAtLeast(1)
+                            requestChipFocus(activeIdx)
+                            true
+                        } else false
+                    }
             )
-
-            Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
-
+        }
+    ) {
+        Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
             AnimatedVisibility(
                 visible = uiState.sourceChips.isNotEmpty() || uiState.sourceAvailableAddons.isNotEmpty(),
                 enter = fadeIn(animationSpec = tween(200)),
@@ -363,6 +337,8 @@ internal fun StreamSourcesSidePanel(
                         externalFocusRequesters = chipFocusRequesters,
                         externalOrderedNames = orderedAddonNames,
                         chipListState = chipListState,
+                        alignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth(),
                         onUpKey = {
                             userMovedFromFirstResult = true
                             try { closeButtonFocusRequester.requestFocus() } catch (_: Exception) {}
@@ -375,7 +351,7 @@ internal fun StreamSourcesSidePanel(
                 }
             }
 
-            Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
+            Spacer(modifier = Modifier.height(4.dp))
 
             when {
                 uiState.sourceStreamsError != null -> {
@@ -386,20 +362,12 @@ internal fun StreamSourcesSidePanel(
                     )
                 }
 
-                uiState.sourceFilteredStreams.isEmpty() && uiState.isLoadingSourceStreams -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = NuvioTheme.spacing.xl),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        LoadingIndicator()
-                    }
-                }
+                uiState.sourceFilteredStreams.isEmpty() && uiState.isLoadingSourceStreams ->
+                    KaiStreamRowsLoading(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), count = 4)
 
                 uiState.sourceFilteredStreams.isEmpty() -> {
                     Text(
-                        text = stringResource(R.string.sources_no_streams),
+                        text = "Ningún complemento encontró fuentes para esto.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = Color.White.copy(alpha = 0.7f)
                     )
@@ -422,13 +390,8 @@ internal fun StreamSourcesSidePanel(
 
                     LazyColumn(
                         state = streamListState,
-                        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
-                        contentPadding = PaddingValues(
-                            start = NuvioTheme.spacing.sm,
-                            top = 14.dp,
-                            end = NuvioTheme.spacing.sm,
-                            bottom = NuvioTheme.spacing.sm
-                        ),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .fillMaxHeight()
                             .onFocusChanged { listHasFocus = it.hasFocus }
@@ -504,7 +467,8 @@ internal fun StreamSourcesSidePanel(
                                 isCurrentStream = index == currentStreamIndex,
                                 showFileSizeBadges = uiState.showFileSizeBadges,
                                 showAddonLogo = uiState.showAddonLogo,
-                                badgePlacement = uiState.streamBadgePlacement,
+                                advice = advice,
+                                runtimeMinutes = runtimeMinutes,
                                 onClick = { onStreamSelected(stream) },
                                 onFocusChanged = { focused ->
                                     if (focused) {
@@ -537,6 +501,15 @@ internal fun StreamSourcesSidePanel(
                 }
             }
         }
+        val focusedStream = focusedStreamKey?.let { key ->
+            uiState.sourceFilteredStreams.getOrNull(streamKeys.indexOf(key))
+        }
+        KaiStreamOriginal(
+            stream = focusedStream,
+            maxLines = 2,
+            centred = true,
+            modifier = Modifier.fillMaxWidth().height(34.dp).padding(horizontal = 24.dp, vertical = 2.dp)
+        )
     }
 }
 

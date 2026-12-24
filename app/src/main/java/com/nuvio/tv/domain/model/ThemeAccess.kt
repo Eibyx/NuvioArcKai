@@ -8,10 +8,14 @@ private val featuredThemes = listOf(
     AppTheme.ROSE_GOLD,
     AppTheme.ARCTIC_BLUE,
     AppTheme.GRAPHITE,
-    AppTheme.CUSTOM
+    AppTheme.AMETHYST,
+    AppTheme.BLOSSOM,
+    AppTheme.LAGOON,
+    AppTheme.SUNSET,
+    AppTheme.SKY
 )
 
 fun availableAppThemes(): List<AppTheme> =
-    featuredThemes + AppTheme.entries.filterNot { it in featuredThemes }
+    featuredThemes + AppTheme.entries.filterNot { it in featuredThemes || it == AppTheme.CUSTOM } + AppTheme.CUSTOM
 
 fun resolveAppTheme(selectedTheme: AppTheme?): AppTheme = selectedTheme ?: AppTheme.NUVIO

@@ -59,6 +59,7 @@ internal object VersionUtils {
             // carries it, so leaving it in the prerelease identifiers makes every Lite release look
             // like a prerelease: the STABLE update channel then finds nothing eligible, ever.
             .removeSuffix("-lite")
+            .removeSuffix("-litekai")
     }
 
     fun parse(raw: String?): SemanticVersion? {

@@ -16,6 +16,7 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -130,9 +131,19 @@ object KaiArtwork {
     var current by mutableStateOf<ArtColors?>(null)
         private set
 
+    // Weak: the picture belongs to the screen that shows it, this only finds it again.
+    private var last: WeakReference<KaiArt>? = null
+
     fun show(art: ArtColors) {
         if (current !== art) current = art
     }
+
+    internal fun show(art: KaiArt) {
+        last = WeakReference(art)
+        show(art.colors)
+    }
+
+    internal fun lastShown(url: String?): KaiArt? = last?.get()?.takeIf { it.url == url }
 
     fun remembered(url: String?): ArtColors? =
         if (url.isNullOrBlank()) null else synchronized(colors) { colors[url] }

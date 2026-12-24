@@ -1,17 +1,17 @@
 package com.nuvio.tv.ui.screens.settings
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -38,21 +38,20 @@ class PlaybackSettingsOrganizationTest {
     fun sectionsAreListedInOrder() {
         setSections()
 
-        val tops = PlaybackSection.entries.map { section ->
-            composeRule.onNodeWithTag(PlaybackSettingsTestTags.section(section))
-                .fetchSemanticsNode()
-                .boundsInRoot
-                .top
+        PlaybackPart.entries.forEach { part ->
+            val tops = PlaybackSection.entries.filter { it.part == part }.map { section ->
+                composeRule.onNodeWithTag(PlaybackSettingsTestTags.section(section))
+                    .fetchSemanticsNode()
+                    .boundsInRoot
+                    .top
+            }
+            assertEquals(tops.sorted(), tops)
         }
-        assertEquals(tops.sorted(), tops)
     }
 
     @Test
     fun frameRateAndDolbyVisionLiveUnderVideo() {
         setSections()
-
-        expand(PlaybackSection.AUDIO)
-        expand(PlaybackSection.VIDEO)
 
         assertRowCount(R.string.playback_afr_mode, PlaybackSection.VIDEO, 1)
         assertRowCount(R.string.dv7_handling_title, PlaybackSection.VIDEO, 1)
@@ -65,9 +64,6 @@ class PlaybackSettingsOrganizationTest {
     fun nextEpisodeRowsLiveUnderUpNextNotStreamSelection() {
         setSections(PlayerSettings(streamAutoPlayNextEpisodeEnabled = true))
 
-        expand(PlaybackSection.STREAM_SELECTION)
-        expand(PlaybackSection.UP_NEXT)
-
         assertRowCount(R.string.autoplay_next_episode, PlaybackSection.UP_NEXT, 1)
         assertRowCount(R.string.still_watching_setting_title, PlaybackSection.UP_NEXT, 1)
         assertRowCount(R.string.autoplay_next_episode, PlaybackSection.STREAM_SELECTION, 0)
@@ -77,15 +73,12 @@ class PlaybackSettingsOrganizationTest {
     @Test
     fun externalPlayerOptionsOnlyAppearForExternalPlayers() {
         setSections(PlayerSettings(playerPreference = PlayerPreference.INTERNAL))
-        expand(PlaybackSection.PLAYER)
         assertRowCount(R.string.playback_external_forward_subtitles, PlaybackSection.PLAYER, 0)
     }
 
     @Test
     fun skipSegmentsGroupsAutomaticSkipping() {
         setSections()
-
-        expand(PlaybackSection.SKIP_SEGMENTS)
 
         assertRowCount(R.string.playback_skip_intro, PlaybackSection.SKIP_SEGMENTS, 1)
         assertRowCount(R.string.auto_skip_recap, PlaybackSection.SKIP_SEGMENTS, 1)
@@ -94,7 +87,7 @@ class PlaybackSettingsOrganizationTest {
     }
 
     @Test
-    fun onlySectionHeadersShowIcons() {
+    fun optionsInsideASectionShowNoIcons() {
         val settings = PlayerSettings(
             playerPreference = PlayerPreference.ASK_EVERY_TIME,
             streamAutoPlayNextEpisodeEnabled = true
@@ -102,13 +95,11 @@ class PlaybackSettingsOrganizationTest {
         setSections(settings)
 
         visiblePlaybackSections(settings).forEach { section ->
-            expand(section)
             composeRule.onAllNodes(
                 hasTestTag(SettingsTestTags.ROW_ICON) and
                     hasAnyAncestor(hasTestTag(PlaybackSettingsTestTags.section(section))),
                 useUnmergedTree = true
-            ).assertCountEquals(1)
-            collapse(section)
+            ).assertCountEquals(0)
         }
     }
 
@@ -124,38 +115,29 @@ class PlaybackSettingsOrganizationTest {
         )
     }
 
+    /** The content of every page, one under the other, each one with the tag of its section. */
     private fun setSections(settings: PlayerSettings = PlayerSettings()) {
         composeRule.setContent {
             NuvioTheme {
-                Box(modifier = Modifier.requiredHeight(6000.dp)) {
-                    PlaybackSettingsSections(
-                        playerSettings = settings,
-                        p2p = P2pSettingsUi(),
-                        transparentLetterbox = false,
-                        zeroDoviLevel5 = false,
-                        releaseDecoderOnBackground = false,
-                        onUpdate = {},
-                        onOpenDialog = {},
-                        onMemorySettingChanged = {},
-                        onClearTorrentCache = {}
-                    )
+                val state = PlaybackPagesState(
+                    playerSettings = settings,
+                    p2p = P2pSettingsUi(),
+                    transparentLetterbox = false,
+                    zeroDoviLevel5 = false,
+                    releaseDecoderOnBackground = false,
+                    onUpdate = {},
+                    onOpenDialog = {},
+                    onMemorySettingChanged = {},
+                    onClearTorrentCache = {}
+                )
+                val start = remember { FocusRequester() }
+                Column(modifier = Modifier.requiredHeight(9000.dp)) {
+                    PlaybackPart.entries.flatMap { state.pages(it) }.forEach { page ->
+                        Column(Modifier.testTag(requireNotNull(page.tag))) { page.content(this, start) }
+                    }
                 }
             }
         }
-    }
-
-    private fun expand(section: PlaybackSection) = toggle(section, R.string.layout_closed)
-
-    private fun collapse(section: PlaybackSection) = toggle(section, R.string.layout_open)
-
-    private fun toggle(section: PlaybackSection, currentState: Int) {
-        composeRule.onNode(
-            hasClickAction() and
-                hasText(context.getString(section.title)) and
-                hasText(context.getString(currentState)) and
-                hasAnyAncestor(hasTestTag(PlaybackSettingsTestTags.section(section)))
-        ).performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
     }
 
     private fun assertRowCount(titleRes: Int, section: PlaybackSection, expected: Int) {

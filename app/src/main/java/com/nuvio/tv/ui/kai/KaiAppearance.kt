@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.util.Calendar
 
 /** What is painted behind the screens. */
 enum class KaiBackdropStyle {
@@ -18,6 +19,14 @@ enum class KaiBackdropStyle {
     PLAIN
 }
 
+enum class KaiThemeMode {
+    DARK,
+    LIGHT,
+
+    /** Light during the day and dark at night. */
+    BY_TIME
+}
+
 /** Which titles Home shows. The top menu switches it. */
 enum class KaiHomeSection { ALL, MOVIES, SERIES, ANIME }
 
@@ -28,14 +37,23 @@ enum class KaiHomeSection { ALL, MOVIES, SERIES, ANIME }
 object KaiAppearance {
     private const val PREFS = "kai_appearance"
     private const val KEY_LIGHT = "light"
+    private const val KEY_MODE = "mode"
     private const val KEY_BACKDROP = "backdrop"
     private const val KEY_TOP_MENU = "top_menu"
     private const val KEY_BIG_CARDS = "big_cards"
 
     private var prefs: SharedPreferences? = null
 
-    var light by mutableStateOf(false)
+    var mode by mutableStateOf(KaiThemeMode.DARK)
         private set
+    private var daytime by mutableStateOf(false)
+
+    val light: Boolean
+        get() = when (mode) {
+            KaiThemeMode.DARK -> false
+            KaiThemeMode.LIGHT -> true
+            KaiThemeMode.BY_TIME -> daytime
+        }
     var backdrop by mutableStateOf(KaiBackdropStyle.IMAGE)
         private set
 
@@ -52,7 +70,10 @@ object KaiAppearance {
     fun init(context: Context) {
         val store = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs = store
-        light = store.getBoolean(KEY_LIGHT, false)
+        mode = store.getString(KEY_MODE, null)
+            ?.let { name -> KaiThemeMode.entries.firstOrNull { it.name == name } }
+            ?: if (store.getBoolean(KEY_LIGHT, false)) KaiThemeMode.LIGHT else KaiThemeMode.DARK
+        refreshTime()
         backdrop = store.getString(KEY_BACKDROP, null)
             ?.let { name -> KaiBackdropStyle.entries.firstOrNull { it.name == name } }
             ?: KaiBackdropStyle.IMAGE
@@ -60,10 +81,20 @@ object KaiAppearance {
         growingCards = store.getBoolean(KEY_BIG_CARDS, true)
     }
 
-    fun chooseLight(value: Boolean) {
-        light = value
-        prefs?.edit()?.putBoolean(KEY_LIGHT, value)?.apply()
+    /** Looks at the clock again, for [KaiThemeMode.BY_TIME]. Nothing watches it in the background. */
+    fun refreshTime() {
+        daytime = isDaytime(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
     }
+
+    internal fun isDaytime(hour: Int): Boolean = hour in 7..18
+
+    fun chooseMode(value: KaiThemeMode) {
+        refreshTime()
+        mode = value
+        prefs?.edit()?.putString(KEY_MODE, value.name)?.apply()
+    }
+
+    fun chooseLight(value: Boolean) = chooseMode(if (value) KaiThemeMode.LIGHT else KaiThemeMode.DARK)
 
     fun chooseBackdrop(value: KaiBackdropStyle) {
         backdrop = value

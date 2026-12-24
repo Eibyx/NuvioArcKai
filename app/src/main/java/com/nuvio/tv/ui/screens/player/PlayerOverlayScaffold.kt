@@ -18,13 +18,10 @@ import androidx.compose.foundation.focusable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 
@@ -36,7 +33,6 @@ internal fun PlayerOverlayScaffold(
     captureKeys: Boolean = true,
     dismissOnCenter: Boolean = false,
     dismissOnBackgroundClick: Boolean = false,
-    overlayTint: Color = Color.Black.copy(alpha = 0.34f),
     contentPadding: PaddingValues = PaddingValues(),
     topEndContent: (@Composable () -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
@@ -105,34 +101,7 @@ internal fun PlayerOverlayScaffold(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .drawWithCache {
-                        // The scrim is darkest behind the content, which sits at the start edge:
-                        // the left in LTR, the right in RTL (drawing is not mirrored automatically).
-                        val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
-                        val horizontalGradient = Brush.horizontalGradient(
-                            colors = listOf(
-                                Color.Black.copy(alpha = 0.88f),
-                                Color.Transparent
-                            ),
-                            startX = if (rtl) size.width else 0f,
-                            endX = if (rtl) 0f else size.width
-                        )
-                        val verticalGradient = Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0f to Color.Black.copy(alpha = 0.6f),
-                                0.3f to Color.Black.copy(alpha = 0.4f),
-                                0.6f to Color.Black.copy(alpha = 0.2f),
-                                1f to Color.Transparent
-                            )
-                        )
-                        onDrawBehind {
-                            drawRect(brush = horizontalGradient)
-                            if (overlayTint.alpha > 0f) {
-                                drawRect(color = overlayTint)
-                            }
-                            drawRect(brush = verticalGradient)
-                        }
-                    }
+                    .kaiPlayerShade(rememberKaiPlayerColors())
                     .padding(contentPadding)
             ) {
                 if (topEndContent != null) {

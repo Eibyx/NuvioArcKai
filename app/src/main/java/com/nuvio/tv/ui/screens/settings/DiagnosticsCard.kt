@@ -2,11 +2,6 @@
 
 package com.nuvio.tv.ui.screens.settings
 
-import com.nuvio.tv.ui.theme.NuvioPrimitives
-import com.nuvio.tv.ui.theme.NuvioTheme
-import com.nuvio.tv.ui.util.keepLtr
-
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,8 +32,10 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
-import com.nuvio.tv.core.player.DolbyVisionCodecFallback
 import com.nuvio.tv.core.player.LastPlaybackDiagnostics
+import com.nuvio.tv.ui.theme.NuvioPrimitives
+import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.keepLtr
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -50,12 +46,13 @@ import java.util.Locale
  * Goal: minimize scrolling by packing related fields tightly per section.
  * Each section groups 6-10 rows of related info and is one D-pad stop.
  */
-internal fun LazyListScope.diagnosticsCardItems(
+@Composable
+internal fun DiagnosticsCards(
     diagnostics: LastPlaybackDiagnostics,
     dvCurrentlyEnabled: Boolean = true
 ) {
     if (diagnostics.timestampMs == 0L || diagnostics.host.isBlank()) {
-        item(key = "diagnostics_empty_intro") {
+        run {
             DiagnosticsSectionCard {
                 Text(
                     text = stringResource(R.string.diag_last_playback_title),
@@ -89,7 +86,7 @@ internal fun LazyListScope.diagnosticsCardItems(
         if (dvEngaged) (value?.takeIf { it.isNotBlank() } ?: "-") else "-"
 
     // Card 1: Source + Display + Decoder + Bridge (the input side)
-    item(key = "diag_card_input") {
+    run {
         val unknownLabel = stringResource(R.string.type_unknown)
         DiagnosticsSectionCard {
             SectionHeader(
@@ -144,7 +141,7 @@ internal fun LazyListScope.diagnosticsCardItems(
     }
 
     // Card 2: Decision + Settings (the configured/effective behaviour)
-    item(key = "diag_card_decision") {
+    run {
         DiagnosticsSectionCard {
             SectionHeader(stringResource(R.string.diag_section_decision_settings))
             DiagnosticRow(stringResource(R.string.diag_label_dv_mode_requested), dv(diagnostics.dv7ModeRequested))
@@ -197,7 +194,7 @@ internal fun LazyListScope.diagnosticsCardItems(
     }
 
     // Card 3: Outcome
-    item(key = "diag_card_outcome") {
+    run {
         DiagnosticsSectionCard {
             SectionHeader(stringResource(R.string.diag_section_outcome))
             DiagnosticRow(stringResource(R.string.diag_label_hdr_format_intended), diagnostics.videoHdrType?.takeIf { it.isNotBlank() } ?: "-")

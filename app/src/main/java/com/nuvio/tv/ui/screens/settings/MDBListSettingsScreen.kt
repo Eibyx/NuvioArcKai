@@ -2,12 +2,11 @@
 
 package com.nuvio.tv.ui.screens.settings
 
-import com.nuvio.tv.ui.theme.NuvioTheme
-
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,6 +76,7 @@ import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.components.TvReorderList
 import com.nuvio.tv.ui.components.tvReorderDisabledFocusBorder
 import com.nuvio.tv.ui.theme.NuvioMotion
+import com.nuvio.tv.ui.theme.NuvioTheme
 
 private data class RatingOrderItem(
     val provider: String,
@@ -140,9 +140,7 @@ internal fun MDBListSettingsBody(
     }
     val moveButtonFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
 
-    Column(
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    Column(modifier = SettingsPageFrame, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SettingsDetailHeader(
             title = stringResource(R.string.mdblist_title),
             subtitle = stringResource(R.string.mdblist_subtitle)
@@ -423,7 +421,6 @@ private fun RatingOrderRow(
             runCatching { moveFocusRequester.requestFocus() }
         }
     }
-    val flat = isFlatSettingsStyle()
     val contentAlpha = if (enabled) 1f else 0.4f
     val rowShape = settingsRowShape()
     val toggleShape = RoundedCornerShape(NuvioTheme.radii.md)
@@ -434,8 +431,7 @@ private fun RatingOrderRow(
     val containerColor by animateColorAsState(
         targetValue = when {
             isMoving -> NuvioTheme.colors.FocusBackground
-            flat -> Color.Transparent
-            else -> NuvioTheme.colors.Background
+            else -> Color.White.copy(alpha = if (NuvioTheme.colors.isLight) 0.46f else 0.11f)
         },
         animationSpec = NuvioMotion.focusTween(),
         label = "ratingOrderRowColor"
@@ -528,19 +524,11 @@ private fun RatingOrderRow(
                         )
                     } else {
                         ButtonDefaults.colors(
-                            containerColor = if (flat) {
-                                NuvioTheme.colors.BackgroundElevated.copy(alpha = 0.7f)
-                            } else {
-                                NuvioTheme.colors.BackgroundCard
-                            },
+                            containerColor = NuvioTheme.colors.BackgroundCard,
                             contentColor = NuvioTheme.colors.TextSecondary.copy(alpha = contentAlpha),
                             focusedContainerColor = NuvioTheme.colors.FocusBackground,
                             focusedContentColor = NuvioTheme.colors.Primary,
-                            disabledContainerColor = if (flat) {
-                                NuvioTheme.colors.BackgroundElevated.copy(alpha = 0.25f)
-                            } else {
-                                NuvioTheme.colors.BackgroundCard.copy(alpha = 0.4f)
-                            },
+                            disabledContainerColor = NuvioTheme.colors.BackgroundCard.copy(alpha = 0.4f),
                             disabledContentColor = NuvioTheme.colors.TextTertiary.copy(alpha = 0.4f)
                         )
                     },

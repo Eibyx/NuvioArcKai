@@ -2,6 +2,8 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.kai.PillShape
+import androidx.compose.ui.unit.sp
 import com.nuvio.tv.ui.util.isRtlLayout
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -409,7 +411,7 @@ internal fun SubtitleSelectionOverlay(
         onDismiss = onDismiss,
         modifier = modifier,
         captureKeys = false,
-        contentPadding = PaddingValues(start = 52.dp, end = 52.dp, top = 36.dp, bottom = 76.dp)
+        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 28.dp)
     ) {
         LaunchedEffect(visible) {
             if (!visible) return@LaunchedEffect
@@ -481,15 +483,11 @@ internal fun SubtitleSelectionOverlay(
             pendingStyleFocusKey = null
         }
 
-        Column(verticalArrangement = Arrangement.Bottom) {
-            Text(
-                text = stringResource(R.string.subtitle_dialog_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
-                modifier = Modifier.padding(bottom = NuvioTheme.spacing.md)
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        KaiPlayerPanel(title = "Subtítulos", width = 852.dp, height = 440.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
                 SubtitleLanguageRail(
                     items = languageItems,
                     selectedLanguageKey = selectedLanguageKey,
@@ -627,8 +625,8 @@ internal fun SubtitleSelectionOverlay(
         AutoSyncStatusIndicator(
             subtitleUrl = selectedAddonSubtitle?.url,
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .offset(y = 40.dp)
+                .align(Alignment.BottomCenter)
+                .offset(y = 20.dp)
         )
     }
 }
@@ -694,7 +692,7 @@ private fun SubtitleLanguageRail(
         onFocusRequestConsumed()
     }
 
-    RailColumn(width = 200.dp, title = stringResource(R.string.subtitle_tab_languages)) {
+    RailColumn(width = 196.dp, title = "Idioma") {
         LazyColumn(
             state = listState,
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
@@ -776,7 +774,7 @@ private fun SubtitleOptionsRail(
         onFocusRequestConsumed()
     }
 
-    RailColumn(width = 300.dp, title = stringResource(R.string.subtitle_dialog_title)) {
+    RailColumn(width = 308.dp, title = "Cuál") {
         when {
             selectedLanguageKey == SubtitleOffLanguageKey && hasAvailableLanguages -> {
                 OverlayEmptyCard(text = stringResource(R.string.subtitle_none))
@@ -861,8 +859,8 @@ private fun SubtitleStyleRail(
         Modifier
     }
     RailColumn(
-        width = 280.dp,
-        title = stringResource(R.string.subtitle_style_title)
+        width = 272.dp,
+        title = "Cómo se ve"
     ) {
         LazyColumn(
             state = listState,
@@ -875,7 +873,8 @@ private fun SubtitleStyleRail(
                 Card(
                     onClick = { onEvent(PlayerEvent.OnShowSubtitleDelayOverlay) },
                     colors = overlayCardColors(selected = false),
-                    shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+                    shape = CardDefaults.shape(OverlayRowShape),
+                    border = overlayCardBorder(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(requireNotNull(focusRequesters[StyleFocusKey.DelaySet]))
@@ -1128,7 +1127,8 @@ private fun SubtitleStyleRail(
                 Card(
                     onClick = { dispatchStyleEvent(PlayerEvent.OnResetSubtitleDefaults) },
                     colors = overlayCardColors(selected = false),
-                    shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+                    shape = CardDefaults.shape(OverlayRowShape),
+                    border = overlayCardBorder(),
                     modifier = Modifier
                         .then(styleCardModifier)
                         .focusRequester(requireNotNull(focusRequesters[StyleFocusKey.Reset]))
@@ -1177,8 +1177,9 @@ private fun RailColumn(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = NuvioTheme.colors.TextTertiary
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+            color = Color.White.copy(alpha = 0.62f),
+            modifier = Modifier.padding(start = 4.dp)
         )
         content()
     }
@@ -1234,20 +1235,21 @@ private fun SubtitleLanguageCard(
                 }
             },
         colors = overlayCardColors(selected = isSelected),
-        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+        shape = CardDefaults.shape(OverlayRowShape),
         border = overlayCardBorder(),
         scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = NuvioTheme.spacing.sm),
+                .overlayChosen(isSelected)
+                .padding(horizontal = 13.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = item.label,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp),
                 color = textColor,
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -1330,14 +1332,15 @@ private fun SubtitleOptionCard(
                 }
             },
         colors = overlayCardColors(selected = item.isSelected),
-        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+        shape = CardDefaults.shape(OverlayRowShape),
         border = overlayCardBorder(),
         scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = NuvioTheme.spacing.md, vertical = 9.dp),
+                .overlayChosen(item.isSelected)
+                .padding(horizontal = 13.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1402,9 +1405,9 @@ private fun CountBadge(
         modifier = Modifier
             .background(
                 color = if (selected) {
-                    Color.White.copy(alpha = 0.18f)
+                    NuvioTheme.colors.OnSecondary.copy(alpha = 0.16f)
                 } else {
-                    NuvioTheme.colors.Secondary.copy(alpha = 0.85f)
+                    Color.White.copy(alpha = 0.16f)
                 },
                 shape = RoundedCornerShape(999.dp)
             )
@@ -1413,7 +1416,7 @@ private fun CountBadge(
         Text(
             text = count.toString(),
             style = MaterialTheme.typography.labelSmall,
-            color = if (selected) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.OnSecondary
+            color = if (selected) NuvioTheme.colors.OnSecondary else Color.White
         )
     }
 }
@@ -1561,7 +1564,7 @@ internal fun StepperRow(
         Box(
             modifier = Modifier
                 .width(valueWidth)
-                .background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(NuvioTheme.radii.md))
+                .background(Color.White.copy(alpha = 0.08f), PillShape)
                 .padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm),
             contentAlignment = Alignment.Center
         ) {
@@ -1602,7 +1605,7 @@ private fun StepperButton(
     IconButton(
         onClick = onClick,
         modifier = Modifier
-            .size(40.dp)
+            .size(36.dp)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onPreviewKeyEvent { event ->
                 when (event.nativeKeyEvent.keyCode) {
@@ -1624,10 +1627,7 @@ private fun StepperButton(
             }
             .then(
                 if (isFocused) {
-                    Modifier.border(
-                        NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                        RoundedCornerShape(NuvioTheme.radii.md)
-                    )
+                    Modifier.border(NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), CircleShape)
                 } else {
                     Modifier
                 }
@@ -1639,12 +1639,12 @@ private fun StepperButton(
                 }
             },
         colors = IconButtonDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.08f),
-            focusedContainerColor = Color.White.copy(alpha = 0.14f),
+            containerColor = Color.White.copy(alpha = 0.15f),
+            focusedContainerColor = Color.White,
             contentColor = Color.White,
-            focusedContentColor = Color.White
+            focusedContentColor = Color(0xFF0B0A12)
         ),
-        shape = IconButtonDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.md)),
+        shape = IconButtonDefaults.shape(shape = CircleShape),
         scale = IconButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
         Icon(imageVector = icon, contentDescription = contentDescription)
@@ -1720,14 +1720,17 @@ internal fun ToggleChip(
                 .then(switchSemantics)
         },
         colors = overlayCardColors(selected = isEnabled),
-        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+        shape = CardDefaults.shape(PillShape),
+        border = overlayCardBorder(PillShape),
         scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             color = if (isEnabled) NuvioTheme.colors.OnSecondary else Color.White,
-            modifier = Modifier.padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm)
+            modifier = Modifier
+                .overlayChosen(isEnabled)
+                .padding(horizontal = 16.dp, vertical = NuvioTheme.spacing.sm)
         )
     }
 }
@@ -1827,21 +1830,28 @@ private fun ColorChip(
     ) {}
 }
 
+internal val OverlayRowShape = RoundedCornerShape(14.dp)
+
+/** A thin sheet of glass. What is chosen lets the colours of the theme through, see [overlayChosen]. */
 @Composable
 internal fun overlayCardColors(selected: Boolean) = CardDefaults.colors(
-    containerColor = if (selected) NuvioTheme.colors.Secondary else Color.Transparent,
-    focusedContainerColor = if (selected) NuvioTheme.colors.Secondary else Color.Transparent
+    containerColor = if (selected) Color.Transparent else Color.White.copy(alpha = 0.075f),
+    focusedContainerColor = if (selected) Color.Transparent else Color.White.copy(alpha = 0.22f)
 )
 
 @Composable
-internal fun overlayCardBorder() = CardDefaults.border(
+internal fun Modifier.overlayChosen(selected: Boolean): Modifier =
+    if (selected) background(rememberKaiPlayerColors().fill) else this
+
+@Composable
+internal fun overlayCardBorder(shape: androidx.compose.ui.graphics.Shape = OverlayRowShape) = CardDefaults.border(
     border = Border(
-        border = BorderStroke(NuvioTheme.spacing.xxs, Color.Transparent),
-        shape = RoundedCornerShape(NuvioTheme.radii.md)
+        border = BorderStroke(NuvioTheme.spacing.hairline, Color.White.copy(alpha = 0.10f)),
+        shape = shape
     ),
     focusedBorder = Border(
         border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-        shape = RoundedCornerShape(NuvioTheme.radii.md)
+        shape = shape
     )
 )
 

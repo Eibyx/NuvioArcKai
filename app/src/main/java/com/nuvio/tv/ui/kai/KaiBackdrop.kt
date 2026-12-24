@@ -3,10 +3,13 @@ package com.nuvio.tv.ui.kai
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -29,10 +32,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.nuvio.tv.ui.theme.NuvioTheme
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
-import kotlin.math.roundToInt
 
 /** Starts fast and lands softly: every movement of the new look uses it. */
 val KaiEaseOut = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
@@ -60,10 +63,19 @@ class KaiBackdropState {
         leaving = shown
         arrival.snapTo(0f)
         shown = art
-        KaiArtwork.show(art.colors)
+        KaiArtwork.show(art)
         arrival.animateTo(1f, tween(KAI_BACKDROP_MS, easing = KaiEaseOut))
         leaving = null
     }
+}
+
+/**
+ * Starts with the picture already on screen when [url] is the one the previous screen showed, so
+ * going from one to the other does not blink.
+ */
+@Composable
+fun rememberKaiBackdropState(url: String?): KaiBackdropState = remember {
+    KaiBackdropState().also { state -> KaiArtwork.lastShown(url)?.let { state.shown = it } }
 }
 
 /**
@@ -71,6 +83,7 @@ class KaiBackdropState {
  * title crossfades picture and colours together, and only this node is drawn again meanwhile.
  *
  * @param pictureAlpha fades only the picture, to uncover the trailer playing behind the window.
+ * @param veilAlpha fades the veil, for a trailer that takes the whole screen.
  * @param cover how much of the page covers the artwork, for a screen that scrolls over it.
  */
 @Composable
@@ -82,6 +95,7 @@ fun KaiBackdrop(
     state: KaiBackdropState = remember { KaiBackdropState() },
     style: KaiBackdropStyle = KaiAppearance.backdrop,
     pictureAlpha: () -> Float = { 1f },
+    veilAlpha: () -> Float = { 1f },
     cover: () -> Float = { 0f },
     onShown: (String) -> Unit = {}
 ) {
@@ -123,10 +137,11 @@ fun KaiBackdrop(
             val visible = pictureAlpha()
             if (leaving != null && arrival < 1f) drawPicture(leaving.image, visible, 0f)
             drawPicture(shown.image, visible * arrival, (1f - arrival) * ARRIVAL_ZOOM)
+            val veil = veilAlpha()
             if (leaving != null && arrival < 1f) {
-                drawStretched(plainMelt ?: leaving.colors.over(style, light), 1f - arrival)
+                drawStretched(plainMelt ?: leaving.colors.over(style, light), veil * (1f - arrival))
             }
-            drawStretched(plainMelt ?: shown.colors.over(style, light), arrival)
+            drawStretched(plainMelt ?: shown.colors.over(style, light), veil * arrival)
             val covered = cover()
             if (covered > 0f) {
                 if (plainMelt != null) drawRect(background, alpha = covered)
@@ -151,6 +166,16 @@ fun KaiPage(modifier: Modifier = Modifier, colors: ArtColors? = KaiArtwork.curre
 @Composable
 fun KaiPageBox(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     Box(modifier.fillMaxSize()) {
+        KaiPage()
+        content()
+    }
+}
+
+/** The same page for a window of its own, like a dialog that takes the whole screen. */
+@Composable
+fun KaiFullPage(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val solid = if (NuvioTheme.colors.isLight) Color(0xFFF4F2F7) else Color(0xFF0B0A10)
+    Box(modifier.fillMaxSize().background(solid)) {
         KaiPage()
         content()
     }

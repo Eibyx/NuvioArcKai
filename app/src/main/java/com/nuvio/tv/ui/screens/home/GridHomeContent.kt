@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.ui.util.rowTitle
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.directedFor
 
@@ -734,11 +735,11 @@ fun GridHomeContent(
                             "series" -> strTypeSeries
                             else -> gridItem.type.replaceFirstChar { it.uppercase() }
                         }
-                        val displayName = if (uiState.catalogTypeSuffixEnabled && typeLabel.isNotBlank()) {
-                            "${gridItem.catalogName.replaceFirstChar { it.uppercase() }} - $typeLabel"
-                        } else {
-                            gridItem.catalogName.replaceFirstChar { it.uppercase() }
-                        }
+                        val displayName = rowTitle(
+                            gridItem.catalogName,
+                            gridItem.type,
+                            typeLabel.takeIf { uiState.catalogTypeSuffixEnabled }
+                        )
                         SectionDivider(
                             catalogName = displayName
                         )

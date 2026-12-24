@@ -30,7 +30,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
@@ -40,10 +39,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import androidx.tv.material3.Button
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -52,9 +51,11 @@ import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.ui.components.PlayManualOverrideDialog
+import com.nuvio.tv.ui.kai.KaiFullPage
+import com.nuvio.tv.ui.kai.KaiPill
+import com.nuvio.tv.ui.screens.ambient.AmbientDialogEffect
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.localizeEpisodeTitle
-import com.nuvio.tv.ui.screens.ambient.AmbientDialogEffect
 
 @Composable
 internal fun EpisodeShufflePreview(
@@ -91,9 +92,9 @@ internal fun EpisodeShufflePreview(
             window?.setWindowAnimations(0)
             window?.setDimAmount(0f)
         }
+        KaiFullPage {
         Column(
             modifier = Modifier.fillMaxSize()
-                .background(Brush.linearGradient(listOf(Color(0xFF070707), Color(0xFF101010), Color(0xFF151515))))
                 .onPreviewKeyEvent { event ->
                     if (starting) return@onPreviewKeyEvent true
                     val native = event.nativeKeyEvent
@@ -111,13 +112,13 @@ internal fun EpisodeShufflePreview(
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                Button(
+                KaiPill(
+                    text = "Volver",
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
                     onClick = { if (!starting) onBack() },
+                    height = 38.dp,
                     modifier = Modifier.focusRequester(backFocus).focusProperties { down = playFocus }
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.action_back), modifier = Modifier.padding(start = 8.dp))
-                }
+                )
                 Text(meta.name, style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -161,13 +162,14 @@ internal fun EpisodeShufflePreview(
                             modifier = Modifier.focusProperties { up = backFocus; down = FocusRequester.Cancel }
                         )
                         if (canShuffleAgain) {
-                            Button(
+                            KaiPill(
+                                text = "Otro al azar",
+                                icon = Icons.Default.Shuffle,
                                 onClick = { if (!starting) onShuffleAgain() },
+                                height = 42.dp,
+                                fontSize = 15.sp,
                                 modifier = Modifier.focusProperties { up = backFocus; down = FocusRequester.Cancel }
-                            ) {
-                                Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text(stringResource(R.string.shuffle_again), modifier = Modifier.padding(start = 8.dp))
-                            }
+                            )
                         }
                     }
                     if (!canShuffleAgain && !starting) {
@@ -176,6 +178,7 @@ internal fun EpisodeShufflePreview(
                     }
                 }
             }
+        }
         }
     }
     if (showPlayOptions && !starting && (showManualPlayOption || isResume)) {

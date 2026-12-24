@@ -1,9 +1,5 @@
 package com.nuvio.tv.ui.screens.player
 
-import com.nuvio.tv.ui.theme.NuvioMotion
-
-import com.nuvio.tv.ui.theme.NuvioTheme
-
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
@@ -40,17 +36,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import androidx.compose.ui.platform.LocalContext
-import com.nuvio.tv.ui.components.LoadingIndicator
-import androidx.compose.ui.res.stringResource
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.components.LoadingIndicator
+import com.nuvio.tv.ui.theme.NuvioMotion
+import com.nuvio.tv.ui.theme.NuvioTheme
 
 @Composable
 fun LoadingOverlay(
@@ -103,14 +101,13 @@ fun LoadingOverlay(
                     .build()
             }
         }
-        val overlayBrush = remember {
+        val colors = rememberKaiPlayerColors()
+        val overlayBrush = remember(colors) {
             Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0f to Color(0x4D000000),
-                    0.35f to Color(0x99000000),
-                    0.7f to Color(0xCC000000),
-                    1f to Color(0xE6000000)
-                )
+                0f to colors.shade.copy(alpha = 0.34f),
+                0.35f to colors.shade.copy(alpha = 0.58f),
+                0.7f to colors.shade.copy(alpha = 0.80f),
+                1f to colors.shade.copy(alpha = 0.92f)
             )
         }
 
@@ -253,8 +250,8 @@ fun LoadingOverlay(
                                 if (loadingMessage != null) {
                                     Text(
                                         text = loadingMessage,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = Color.White.copy(alpha = 0.72f),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White.copy(alpha = 0.84f),
                                         textAlign = TextAlign.Center,
                                         maxLines = 2,
                                         modifier = Modifier.fillMaxWidth()
@@ -282,10 +279,7 @@ fun LoadingOverlay(
                                     modifier = Modifier
                                         .fillMaxWidth(animatedProgress)
                                         .height(NuvioTheme.spacing.xs)
-                                        .background(
-                                            color = Color.White.copy(alpha = 0.85f),
-                                            shape = RoundedCornerShape(NuvioTheme.radii.xxs)
-                                        )
+                                        .background(colors.fill, RoundedCornerShape(NuvioTheme.radii.xxs))
                                 )
                             }
                         }

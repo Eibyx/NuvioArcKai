@@ -38,6 +38,8 @@ data class EpisodeSchedule(
 )
 
 enum class CalendarViewMode {
+    /** NuvioLiteKai: seven columns, one for each day of the week. */
+    WEEK,
     MONTH,
     AGENDA
 }

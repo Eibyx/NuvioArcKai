@@ -3,38 +3,29 @@
 
 package com.nuvio.tv.ui.screens.settings
 
-import com.nuvio.tv.core.network.NetworkConnectionKind
-import com.nuvio.tv.core.network.NetworkTransport
-import com.nuvio.tv.core.network.networkConnectionKind
-import com.nuvio.tv.ui.theme.NuvioTheme
-import com.nuvio.tv.ui.util.keepLtr
-
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.HdrOn
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SignalWifiOff
 import androidx.compose.material.icons.filled.Speed
@@ -44,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,8 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -70,9 +60,18 @@ import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.core.build.AppFeaturePolicy
 import com.nuvio.tv.core.device.DeviceMemoryTier
+import com.nuvio.tv.core.network.NetworkConnectionKind
+import com.nuvio.tv.core.network.NetworkTransport
+import com.nuvio.tv.core.network.networkConnectionKind
+import com.nuvio.tv.core.streams.ConnectionSpeed
 import com.nuvio.tv.data.local.Dv7HandlingMode
 import com.nuvio.tv.data.local.InternalPlayerEngine
 import com.nuvio.tv.domain.model.ExperienceMode
+import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.keepLtr
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -80,8 +79,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 @dagger.hilt.EntryPoint
 @dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
@@ -189,8 +186,9 @@ private suspend fun fetchFastComUrls(context: android.content.Context): List<Str
     (0 until targets.length()).map { targets.getJSONObject(it).getString("url") }
 }
 
+/** "Red y memoria": the internet at home, the memory of the TV and what the app writes down. */
 @Composable
-fun AdvancedSettingsContent(
+internal fun NetworkSettingsContent(
     initialFocusRequester: FocusRequester? = null,
     viewModel: AdvancedSettingsViewModel = hiltViewModel(),
     experienceModeViewModel: ExperienceModeSettingsViewModel = hiltViewModel()
@@ -202,6 +200,9 @@ fun AdvancedSettingsContent(
     var latencyMs by remember { mutableStateOf<Long?>(null) }
     var downloadMbps by remember { mutableStateOf<Double?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    var megabits by remember { mutableIntStateOf(ConnectionSpeed.megabits(context)) }
+    var askSpeed by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     val unknownError = stringResource(R.string.error_unknown)
@@ -396,7 +397,13 @@ fun AdvancedSettingsContent(
                         Pair(total, System.currentTimeMillis() - startTime)
                     }
                 }
-                downloadMbps = if (elapsed > 0) (totalBytes * 8.0) / (elapsed * 1000.0) else 0.0
+                val measured = if (elapsed > 0) (totalBytes * 8.0) / (elapsed * 1000.0) else 0.0
+                downloadMbps = measured
+                // What was measured is what the list of sources compares every file with.
+                if (measured >= 1.0) {
+                    megabits = measured.roundToInt()
+                    ConnectionSpeed.choose(context, megabits)
+                }
                 testState = NetworkTestState.Done
 
             } catch (e: Exception) {
@@ -406,465 +413,452 @@ fun AdvancedSettingsContent(
         }
     }
 
-    val networkListState = rememberLazyListState()
     var showExperienceModeConfirmation by remember { mutableStateOf(false) }
     var showSentryDialog by remember { mutableStateOf(false) }
-    Box(modifier = Modifier.fillMaxSize()) {
-    LazyColumn(
-        state = networkListState,
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+    val usesExoPlayer = dvPlayerSettings.internalPlayerEngine == InternalPlayerEngine.EXOPLAYER ||
+        dvPlayerSettings.internalPlayerEngine == InternalPlayerEngine.AUTO
+
+    val speedPage = SettingsPage(
+        id = "speed",
+        name = "Velocidad de internet",
+        explanation = "Mide tu conexión y prueba la última fuente que viste. Con ese dato la app te avisa qué fuentes van a ir fluidas y cuáles se pueden trabar.",
+        icon = Icons.Default.Speed,
+        value = "$megabits Mbps"
     ) {
-        item(key = "header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                SettingsDetailHeader(
-                    modifier = Modifier.weight(1f),
-                    title = stringResource(R.string.settings_advanced),
-                    subtitle = stringResource(R.string.settings_advanced_subtitle)
-                )
-                AnimatedVisibility(
-                    visible = testState != NetworkTestState.Idle,
-                    enter = fadeIn(),
-                    exit = fadeOut()
-                ) {
-                    ConnectionStatusBadge(type = connectionType)
+        SettingsActionRow(
+            title = "Velocidad de tu internet",
+            subtitle = "Con este número se decide si una fuente es ligera o pesada para tu casa. Ponlo a mano, o deja que lo ponga la prueba de abajo.",
+            value = "$megabits Mbps",
+            onClick = { askSpeed = true }
+        )
+        val isRunning = testState == NetworkTestState.TestingLatency ||
+                testState == NetworkTestState.TestingDownload
+        SettingsActionRow(
+            title = stringResource(
+                if (isRunning) R.string.network_speed_test_running
+                else R.string.network_speed_test_run
+            ),
+            subtitle = stringResource(R.string.network_speed_test_subtitle),
+            value = if (isRunning) stringResource(
+                when (testState) {
+                    NetworkTestState.TestingLatency -> R.string.network_testing_latency
+                    else -> R.string.network_testing_download
                 }
-            }
-        }
-
-        // NuvioLiteKai: diagnostics first, so it is one press away.
-        item(key = "kai_diagnostics") {
-            KaiDiagnosticsCard(initialFocusRequester = initialFocusRequester)
-        }
-
-        item(key = "experience_mode_settings") {
-            SettingsGroupCard(
-                modifier = Modifier.fillMaxWidth(),
-                title = stringResource(R.string.experience_mode_group_title)
-            ) {
-                SettingsActionRow(
-                    title = stringResource(R.string.experience_mode_switch_to_essential),
-                    subtitle = stringResource(R.string.experience_mode_switch_to_essential_subtitle),
-                    value = stringResource(R.string.experience_mode_advanced),
-                    onClick = { showExperienceModeConfirmation = true }
-                )
-            }
-        }
-
-        item(key = "performance_settings") {
-            SettingsGroupCard(
-                modifier = Modifier.fillMaxWidth(),
-                title = stringResource(R.string.advanced_section_performance)
-            ) {
-                SettingsToggleRow(
-                    title = stringResource(R.string.advanced_fast_horizontal_navigation),
-                    subtitle = stringResource(R.string.advanced_fast_horizontal_navigation_subtitle),
-                    checked = uiState.fastHorizontalNavigationEnabled,
-                    onToggle = {
-                        viewModel.onEvent(
-                            AdvancedSettingsEvent.SetFastHorizontalNavigationEnabled(
-                                !uiState.fastHorizontalNavigationEnabled
-                            )
-                        )
-                    }
-                )
-                SettingsToggleRow(
-                    title = stringResource(R.string.advanced_nuvio_focus_scroll),
-                    subtitle = stringResource(R.string.advanced_nuvio_focus_scroll_subtitle),
-                    checked = uiState.smoothBringIntoViewEnabled,
-                    onToggle = {
-                        viewModel.onEvent(
-                            AdvancedSettingsEvent.SetSmoothBringIntoViewEnabled(
-                                !uiState.smoothBringIntoViewEnabled
-                            )
-                        )
-                    }
-                )
-                // Forced on where poster bytes are not optional, so the row would not do anything.
-                if (!DeviceMemoryTier.dropsOptionalWork) {
-                    SettingsToggleRow(
-                        title = stringResource(R.string.advanced_rgb565),
-                        subtitle = stringResource(R.string.advanced_rgb565_subtitle),
-                        checked = uiState.rgb565Enabled,
-                        onToggle = {
-                            viewModel.onEvent(
-                                AdvancedSettingsEvent.SetRgb565Enabled(
-                                    !uiState.rgb565Enabled
-                                )
-                            )
-                        }
-                    )
+            ) else null,
+            onClick = { if (!isRunning) runSpeedTest() }
+        )
+        val isStreamRunning = streamTestState != "Idle" && streamTestState != "Done" && streamTestState != "Error"
+        val hasStream = !lastStreamUrl.isNullOrBlank()
+        // A link served from this device, such as a built-in Usenet
+        // session, closes with its playback: there is no server to test.
+        val localStream = hasStream && android.net.Uri.parse(lastStreamUrl).host in
+            setOf("127.0.0.1", "localhost", "::1", "[::1]")
+        SettingsActionRow(
+            title = stringResource(
+                if (isStreamRunning) R.string.stream_test_btn_running
+                else R.string.stream_test_card_title
+            ),
+            subtitle = if (localStream) {
+                stringResource(R.string.stream_test_local_stream)
+            } else if (hasStream) {
+                stringResource(R.string.stream_test_server_label, lastStreamUrl.let { android.net.Uri.parse(it).host } ?: stringResource(R.string.stream_quality_unknown))
+            } else {
+                stringResource(R.string.stream_test_no_stream)
+            },
+            value = if (isStreamRunning) {
+                when (streamTestState) {
+                    "Baseline" -> stringResource(R.string.stream_test_btn_measuring_baseline)
+                    "Parallel1" -> stringResource(R.string.stream_test_btn_measuring_parallel1)
+                    "Parallel4" -> stringResource(R.string.stream_test_btn_measuring_parallel4)
+                    "Parallel8" -> stringResource(R.string.stream_test_btn_measuring_parallel8)
+                    "Parallel16" -> stringResource(R.string.stream_test_btn_measuring_parallel16)
+                    else -> stringResource(R.string.stream_test_btn_running)
                 }
-                SettingsToggleRow(
-                    title = stringResource(R.string.advanced_hardware_bitmaps),
-                    subtitle = stringResource(R.string.advanced_hardware_bitmaps_subtitle),
-                    checked = uiState.hardwareBitmapsEnabled,
-                    onToggle = {
-                        viewModel.onEvent(
-                            AdvancedSettingsEvent.SetHardwareBitmapsEnabled(
-                                !uiState.hardwareBitmapsEnabled
-                            )
-                        )
-                    }
-                )
-            }
-        }
-
-        item(key = "startup_settings") {
-            SettingsGroupCard(
-                modifier = Modifier.fillMaxWidth(),
-                title = stringResource(R.string.advanced_section_startup)
-            ) {
-                val profileManager = remember {
-                    dagger.hilt.android.EntryPointAccessors.fromApplication(
-                        context.applicationContext,
-                        ProfileManagerEntryPoint::class.java
-                    ).profileManager()
-                }
-                val startupSplashEnabled by profileManager.startupSplashEnabled.collectAsState()
-                SettingsToggleRow(
-                    title = stringResource(R.string.appearance_startup_splash),
-                    subtitle = stringResource(R.string.appearance_startup_splash_subtitle),
-                    checked = startupSplashEnabled,
-                    onToggle = {
-                        scope.launch {
-                            profileManager.setStartupSplashEnabled(!startupSplashEnabled)
-                        }
-                    }
-                )
-                val rememberLastProfileEnabled by profileManager.rememberLastProfileEnabled.collectAsState()
-                SettingsToggleRow(
-                    title = stringResource(R.string.advanced_remember_last_profile),
-                    subtitle = stringResource(R.string.advanced_remember_last_profile_subtitle),
-                    checked = rememberLastProfileEnabled,
-                    onToggle = {
-                        scope.launch {
-                            profileManager.setRememberLastProfileEnabled(!rememberLastProfileEnabled)
-                        }
-                    }
-                )
-
-                val confirmExitEnabled by profileManager.confirmExitEnabled.collectAsState()
-                SettingsToggleRow(
-                    title = stringResource(R.string.advanced_confirm_exit),
-                    subtitle = stringResource(R.string.advanced_confirm_exit_subtitle),
-                    checked = confirmExitEnabled,
-                    onToggle = {
-                        scope.launch {
-                            profileManager.setConfirmExitEnabled(!confirmExitEnabled)
-                        }
-                    }
-                )
-            }
-        }
-
-        item(key = "playback_issue_reports") {
-            SettingsGroupCard(
-                modifier = Modifier.fillMaxWidth(),
-                title = stringResource(R.string.advanced_section_diagnostics)
-            ) {
-                if (!AppFeaturePolicy.liteMode) {
-                    SettingsToggleRow(
-                        title = stringResource(R.string.advanced_sentry_reports),
-                        subtitle = stringResource(R.string.advanced_sentry_reports_subtitle),
-                        checked = uiState.sentryEnabled,
-                        onToggle = { showSentryDialog = true }
-                    )
-                }
-                SettingsToggleRow(
-                    title = stringResource(R.string.advanced_playback_issue_reports),
-                    subtitle = stringResource(R.string.advanced_playback_issue_reports_subtitle),
-                    checked = uiState.playbackIssueReportsEnabled,
-                    onToggle = {
-                        viewModel.onEvent(
-                            AdvancedSettingsEvent.SetPlaybackIssueReportsEnabled(
-                                !uiState.playbackIssueReportsEnabled
-                            )
-                        )
-                    }
-                )
-                SettingsToggleRow(
-                    title = stringResource(R.string.advanced_player_stats_hud),
-                    subtitle = stringResource(R.string.advanced_player_stats_hud_subtitle),
-                    checked = uiState.playerStatsHudEnabled,
-                    onToggle = {
-                        viewModel.onEvent(
-                            AdvancedSettingsEvent.SetPlayerStatsHudEnabled(
-                                !uiState.playerStatsHudEnabled
-                            )
-                        )
-                    }
-                )
-            }
-        }
-
-        item(key = "network_tests") {
-            SettingsGroupCard(
-                modifier = Modifier.fillMaxWidth(),
-                title = stringResource(R.string.advanced_section_network_tests)
-            ) {
-                val isRunning = testState == NetworkTestState.TestingLatency ||
-                        testState == NetworkTestState.TestingDownload
-                SettingsActionRow(
-                    title = stringResource(
-                        if (isRunning) R.string.network_speed_test_running
-                        else R.string.network_speed_test_run
-                    ),
-                    subtitle = stringResource(R.string.network_speed_test_subtitle),
-                    value = if (isRunning) stringResource(
-                        when (testState) {
-                            NetworkTestState.TestingLatency -> R.string.network_testing_latency
-                            else -> R.string.network_testing_download
-                        }
-                    ) else null,
-                    onClick = { if (!isRunning) runSpeedTest() }
-                )
-                val isStreamRunning = streamTestState != "Idle" && streamTestState != "Done" && streamTestState != "Error"
-                val hasStream = !lastStreamUrl.isNullOrBlank()
-                // A link served from this device, such as a built-in Usenet
-                // session, closes with its playback: there is no server to test.
-                val localStream = hasStream && android.net.Uri.parse(lastStreamUrl).host in
-                    setOf("127.0.0.1", "localhost", "::1", "[::1]")
-                SettingsActionRow(
-                    title = stringResource(
-                        if (isStreamRunning) R.string.stream_test_btn_running
-                        else R.string.stream_test_card_title
-                    ),
-                    subtitle = if (localStream) {
-                        stringResource(R.string.stream_test_local_stream)
-                    } else if (hasStream) {
-                        stringResource(R.string.stream_test_server_label, lastStreamUrl.let { android.net.Uri.parse(it).host } ?: stringResource(R.string.stream_quality_unknown))
-                    } else {
-                        stringResource(R.string.stream_test_no_stream)
-                    },
-                    value = if (isStreamRunning) {
-                        when (streamTestState) {
-                            "Baseline" -> stringResource(R.string.stream_test_btn_measuring_baseline)
-                            "Parallel1" -> stringResource(R.string.stream_test_btn_measuring_parallel1)
-                            "Parallel4" -> stringResource(R.string.stream_test_btn_measuring_parallel4)
-                            "Parallel8" -> stringResource(R.string.stream_test_btn_measuring_parallel8)
-                            "Parallel16" -> stringResource(R.string.stream_test_btn_measuring_parallel16)
-                            else -> stringResource(R.string.stream_test_btn_running)
-                        }
-                    } else null,
-                    enabled = hasStream && !localStream && !isStreamRunning,
-                    onClick = { if (hasStream && !localStream && !isStreamRunning) runStreamDiagnostics() }
-                )
-            }
-        }
-
+            } else null,
+            enabled = hasStream && !localStream && !isStreamRunning,
+            onClick = { if (hasStream && !localStream && !isStreamRunning) runStreamDiagnostics() }
+        )
         if (testState != NetworkTestState.Idle) {
-            item(key = "speed_results") {
-                SettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(NuvioTheme.spacing.xs),
-                        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
+            ConnectionStatusBadge(type = connectionType)
+            SettingsGroupCard(panel = true) {
+                Column(
+                    modifier = Modifier.padding(NuvioTheme.spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
+                ) {
+                    Text(
+                        text = stringResource(R.string.network_results_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = NuvioTheme.colors.TextSecondary
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl)
+                    ) {
+                        NetworkMetricCard(
+                            modifier = Modifier.weight(1f),
+                            icon = Icons.Default.Timer,
+                            label = stringResource(R.string.network_latency_label),
+                            value = latencyMs?.let { "$it ms" },
+                            loading = testState == NetworkTestState.TestingLatency
+                        )
+                        NetworkMetricCard(
+                            modifier = Modifier.weight(1f),
+                            icon = Icons.Default.Speed,
+                            label = stringResource(R.string.network_download_label),
+                            value = downloadMbps?.let { "%.1f Mbps".format(it) },
+                            loading = testState == NetworkTestState.TestingDownload
+                        )
+                    }
+
+                    if (testState == NetworkTestState.Error && errorMessage != null) {
+                        Text(
+                            text = stringResource(R.string.network_error_prefix, errorMessage!!),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NuvioTheme.colors.Error
+                        )
+                    }
+
+                    Text(
+                        text = stringResource(R.string.network_powered_by_fast),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NuvioTheme.colors.TextSecondary.copy(alpha = 0.45f)
+                    )
+                }
+            }
+        }
+        if (streamTestState != "Idle") {
+            SettingsGroupCard(panel = true) {
+                Column(
+                    modifier = Modifier.padding(NuvioTheme.spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = stringResource(R.string.network_results_title),
+                            text = stringResource(R.string.stream_test_section_header),
                             style = MaterialTheme.typography.titleSmall,
                             color = NuvioTheme.colors.TextSecondary
                         )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl)
-                        ) {
-                            NetworkMetricCard(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Default.Timer,
-                                label = stringResource(R.string.network_latency_label),
-                                value = latencyMs?.let { "$it ms" },
-                                loading = testState == NetworkTestState.TestingLatency
-                            )
-                            NetworkMetricCard(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Default.Speed,
-                                label = stringResource(R.string.network_download_label),
-                                value = downloadMbps?.let { "%.1f Mbps".format(it) },
-                                loading = testState == NetworkTestState.TestingDownload
+                        val bitrateMbps = estimatedBitrate?.takeIf { it > 0 }?.let { it.toDouble() / 1_000_000.0 }
+                        if (bitrateMbps != null) {
+                            Text(
+                                text = stringResource(R.string.stream_test_video_bitrate, "%.1f Mbps".format(bitrateMbps)),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = NuvioTheme.colors.TextPrimary
                             )
                         }
+                    }
 
-                        if (testState == NetworkTestState.Error && errorMessage != null) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)
+                    ) {
+                        StreamTestResultRow(
+                            label = stringResource(R.string.stream_test_label_baseline),
+                            speed = streamBaselineSpeed,
+                            isRunning = streamTestState == "Baseline"
+                        )
+                        StreamTestResultRow(
+                            label = stringResource(R.string.stream_test_label_parallel1),
+                            speed = streamParallel1Speed,
+                            isRunning = streamTestState == "Parallel1"
+                        )
+                        StreamTestResultRow(
+                            label = stringResource(R.string.stream_test_label_parallel4),
+                            speed = streamParallel4Speed,
+                            isRunning = streamTestState == "Parallel4"
+                        )
+                        StreamTestResultRow(
+                            label = stringResource(R.string.stream_test_label_parallel8),
+                            speed = streamParallel8Speed,
+                            isRunning = streamTestState == "Parallel8"
+                        )
+                        StreamTestResultRow(
+                            label = stringResource(R.string.stream_test_label_parallel16),
+                            speed = streamParallel16Speed,
+                            isRunning = streamTestState == "Parallel16"
+                        )
+
+                        if (streamTestState == "Error" && streamErrorMessage != null) {
                             Text(
-                                text = stringResource(R.string.network_error_prefix, errorMessage!!),
+                                text = stringResource(R.string.stream_test_error_prefix, streamErrorMessage!!),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = NuvioTheme.colors.Error
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
 
-                        Text(
-                            text = stringResource(R.string.network_powered_by_fast),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = NuvioTheme.colors.TextSecondary.copy(alpha = 0.45f)
+    val memoryPage = SettingsPage(
+        id = "memory",
+        name = "Memoria y fluidez",
+        explanation = "Cómo se mueven las listas y cuánta memoria gastan las imágenes. Si la app se siente lenta o se cierra sola, empieza por aquí.",
+        icon = Icons.Default.Memory
+    ) {
+        SettingsToggleRow(
+            title = stringResource(R.string.advanced_fast_horizontal_navigation),
+            subtitle = stringResource(R.string.advanced_fast_horizontal_navigation_subtitle),
+            checked = uiState.fastHorizontalNavigationEnabled,
+            onToggle = {
+                viewModel.onEvent(
+                    AdvancedSettingsEvent.SetFastHorizontalNavigationEnabled(
+                        !uiState.fastHorizontalNavigationEnabled
+                    )
+                )
+            }
+        )
+        SettingsToggleRow(
+            title = stringResource(R.string.advanced_nuvio_focus_scroll),
+            subtitle = stringResource(R.string.advanced_nuvio_focus_scroll_subtitle),
+            checked = uiState.smoothBringIntoViewEnabled,
+            onToggle = {
+                viewModel.onEvent(
+                    AdvancedSettingsEvent.SetSmoothBringIntoViewEnabled(
+                        !uiState.smoothBringIntoViewEnabled
+                    )
+                )
+            }
+        )
+        // Forced on where poster bytes are not optional, so the row would not do anything.
+        if (!DeviceMemoryTier.dropsOptionalWork) {
+            SettingsToggleRow(
+                title = stringResource(R.string.advanced_rgb565),
+                subtitle = stringResource(R.string.advanced_rgb565_subtitle),
+                checked = uiState.rgb565Enabled,
+                onToggle = {
+                    viewModel.onEvent(
+                        AdvancedSettingsEvent.SetRgb565Enabled(
+                            !uiState.rgb565Enabled
                         )
-                    }
-                }
-            }
-        }
-
-        if (streamTestState != "Idle") {
-            item(key = "stream_speed_results") {
-                SettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(NuvioTheme.spacing.xs),
-                        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stringResource(R.string.stream_test_section_header),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = NuvioTheme.colors.TextSecondary
-                            )
-
-                            val bitrateMbps = estimatedBitrate?.takeIf { it > 0 }?.let { it.toDouble() / 1_000_000.0 }
-                            if (bitrateMbps != null) {
-                                Text(
-                                    text = stringResource(R.string.stream_test_video_bitrate, "%.1f Mbps".format(bitrateMbps)),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = NuvioTheme.colors.TextPrimary
-                                )
-                            }
-                        }
-
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)
-                        ) {
-                            StreamTestResultRow(
-                                label = stringResource(R.string.stream_test_label_baseline),
-                                speed = streamBaselineSpeed,
-                                isRunning = streamTestState == "Baseline"
-                            )
-                            StreamTestResultRow(
-                                label = stringResource(R.string.stream_test_label_parallel1),
-                                speed = streamParallel1Speed,
-                                isRunning = streamTestState == "Parallel1"
-                            )
-                            StreamTestResultRow(
-                                label = stringResource(R.string.stream_test_label_parallel4),
-                                speed = streamParallel4Speed,
-                                isRunning = streamTestState == "Parallel4"
-                            )
-                            StreamTestResultRow(
-                                label = stringResource(R.string.stream_test_label_parallel8),
-                                speed = streamParallel8Speed,
-                                isRunning = streamTestState == "Parallel8"
-                            )
-                            StreamTestResultRow(
-                                label = stringResource(R.string.stream_test_label_parallel16),
-                                speed = streamParallel16Speed,
-                                isRunning = streamTestState == "Parallel16"
-                            )
-
-                            if (streamTestState == "Error" && streamErrorMessage != null) {
-                                Text(
-                                    text = stringResource(R.string.stream_test_error_prefix, streamErrorMessage!!),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = NuvioTheme.colors.Error
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item(key = "clear_cw_cache") {
-            SettingsGroupCard(
-                modifier = Modifier.fillMaxWidth(),
-                title = stringResource(R.string.advanced_section_cache)
-            ) {
-                var cleared by remember { mutableStateOf(false) }
-                SettingsActionRow(
-                    title = stringResource(R.string.advanced_clear_cw_cache),
-                    subtitle = if (cleared) {
-                        stringResource(R.string.advanced_clear_cw_cache_done)
-                    } else {
-                        stringResource(R.string.advanced_clear_cw_cache_subtitle)
-                    },
-                    onClick = {
-                        if (!cleared) {
-                            scope.launch {
-                                val entryPoint = dagger.hilt.android.EntryPointAccessors
-                                    .fromApplication(
-                                        context.applicationContext,
-                                        ClearCwCacheEntryPoint::class.java
-                                    )
-                                entryPoint.cwEnrichmentCache().clearAll()
-                                entryPoint.calendarRepository().expireAll()
-                                cleared = true
-                            }
-                        }
-                    }
-                )
-            }
-        }
-
-        if (dvPlayerSettings.internalPlayerEngine == InternalPlayerEngine.EXOPLAYER ||
-            dvPlayerSettings.internalPlayerEngine == InternalPlayerEngine.AUTO) {
-            item(key = "dv_conversion_mode") {
-                val overrideEnabled = dvPlayerSettings.dv7HandlingMode == Dv7HandlingMode.DV81_LIBDOVI
-                var showModeDialog by remember { mutableStateOf(false) }
-                val modeOptions = listOf(
-                    SettingsPickerOption(
-                        -1,
-                        stringResource(R.string.dv7_libdovi_mode_none_title),
-                        stringResource(R.string.dv7_libdovi_mode_none_sub)
-                    ),
-                    SettingsPickerOption(0, stringResource(R.string.dv7_libdovi_mode_0_title), stringResource(R.string.dv7_libdovi_mode_0_sub)),
-                    SettingsPickerOption(1, stringResource(R.string.dv7_libdovi_mode_1_title), stringResource(R.string.dv7_libdovi_mode_1_sub)),
-                    SettingsPickerOption(2, stringResource(R.string.dv7_libdovi_mode_2_title), stringResource(R.string.dv7_libdovi_mode_2_sub)),
-                    SettingsPickerOption(3, stringResource(R.string.dv7_libdovi_mode_3_title), stringResource(R.string.dv7_libdovi_mode_3_sub)),
-                    SettingsPickerOption(4, stringResource(R.string.dv7_libdovi_mode_4_title), stringResource(R.string.dv7_libdovi_mode_4_sub))
-                )
-                val effectiveOverride = if (overrideEnabled) dvPlayerSettings.dv7LibdoviModeOverride else -1
-                val currentLabel = modeOptions.firstOrNull { it.value == effectiveOverride }?.title
-                    ?: modeOptions.first().title
-                SettingsGroupCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    title = stringResource(R.string.advanced_section_dv_diagnostics)
-                ) {
-                    SettingsActionRow(
-                        title = stringResource(R.string.dv7_libdovi_mode_row_title),
-                        subtitle = stringResource(R.string.dv7_libdovi_mode_caption),
-                        value = currentLabel,
-                        onClick = { showModeDialog = true },
-                        enabled = overrideEnabled
                     )
                 }
-                if (showModeDialog) {
-                    SettingsSingleChoiceDialog(
-                        title = stringResource(R.string.dv7_libdovi_mode_row_title),
-                        subtitle = stringResource(R.string.dv7_libdovi_mode_caption),
-                        options = modeOptions,
-                        selectedValue = effectiveOverride,
-                        onOptionSelected = { value ->
-                            scope.launch { playbackVm.setDv7LibdoviModeOverride(value) }
-                            showModeDialog = false
-                        },
-                        onDismiss = { showModeDialog = false },
-                        width = 460.dp,
-                        maxHeight = 360.dp
+            )
+        }
+        SettingsToggleRow(
+            title = stringResource(R.string.advanced_hardware_bitmaps),
+            subtitle = stringResource(R.string.advanced_hardware_bitmaps_subtitle),
+            checked = uiState.hardwareBitmapsEnabled,
+            onToggle = {
+                viewModel.onEvent(
+                    AdvancedSettingsEvent.SetHardwareBitmapsEnabled(
+                        !uiState.hardwareBitmapsEnabled
                     )
+                )
+            }
+        )
+        var cleared by remember { mutableStateOf(false) }
+        SettingsActionRow(
+            title = stringResource(R.string.advanced_clear_cw_cache),
+            subtitle = if (cleared) {
+                stringResource(R.string.advanced_clear_cw_cache_done)
+            } else {
+                stringResource(R.string.advanced_clear_cw_cache_subtitle)
+            },
+            onClick = {
+                if (!cleared) {
+                    scope.launch {
+                        val entryPoint = dagger.hilt.android.EntryPointAccessors
+                            .fromApplication(
+                                context.applicationContext,
+                                ClearCwCacheEntryPoint::class.java
+                            )
+                        entryPoint.cwEnrichmentCache().clearAll()
+                        entryPoint.calendarRepository().expireAll()
+                        cleared = true
+                    }
                 }
             }
+        )
+    }
 
-            diagnosticsCardItems(
-                diagnostics = dvDiagnostics,
-                dvCurrentlyEnabled = dvPlayerSettings.dv7HandlingMode != Dv7HandlingMode.OFF
+    val startupPage = SettingsPage(
+        id = "startup",
+        name = "Al abrir y al salir",
+        explanation = "La animación del comienzo, si entra directo a tu perfil y si pregunta antes de cerrarse.",
+        icon = Icons.Default.PowerSettingsNew
+    ) {
+        val profileManager = remember {
+            dagger.hilt.android.EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                ProfileManagerEntryPoint::class.java
+            ).profileManager()
+        }
+        val startupSplashEnabled by profileManager.startupSplashEnabled.collectAsState()
+        SettingsToggleRow(
+            title = stringResource(R.string.appearance_startup_splash),
+            subtitle = stringResource(R.string.appearance_startup_splash_subtitle),
+            checked = startupSplashEnabled,
+            onToggle = {
+                scope.launch {
+                    profileManager.setStartupSplashEnabled(!startupSplashEnabled)
+                }
+            }
+        )
+        val rememberLastProfileEnabled by profileManager.rememberLastProfileEnabled.collectAsState()
+        SettingsToggleRow(
+            title = stringResource(R.string.advanced_remember_last_profile),
+            subtitle = stringResource(R.string.advanced_remember_last_profile_subtitle),
+            checked = rememberLastProfileEnabled,
+            onToggle = {
+                scope.launch {
+                    profileManager.setRememberLastProfileEnabled(!rememberLastProfileEnabled)
+                }
+            }
+        )
+
+        val confirmExitEnabled by profileManager.confirmExitEnabled.collectAsState()
+        SettingsToggleRow(
+            title = stringResource(R.string.advanced_confirm_exit),
+            subtitle = stringResource(R.string.advanced_confirm_exit_subtitle),
+            checked = confirmExitEnabled,
+            onToggle = {
+                scope.launch {
+                    profileManager.setConfirmExitEnabled(!confirmExitEnabled)
+                }
+            }
+        )
+    }
+
+    val reportsPage = SettingsPage(
+        id = "reports",
+        name = "Registros y diagnóstico",
+        explanation = "Lo que la app va anotando mientras la usas y los datos del último video. Sirve para saber por qué algo falló. Nunca guarda enlaces ni claves.",
+        icon = Icons.Default.BugReport
+    ) {
+        KaiDiagnosticsCard()
+        if (!AppFeaturePolicy.liteMode) {
+            SettingsToggleRow(
+                title = stringResource(R.string.advanced_sentry_reports),
+                subtitle = stringResource(R.string.advanced_sentry_reports_subtitle),
+                checked = uiState.sentryEnabled,
+                onToggle = { showSentryDialog = true }
+            )
+        }
+        SettingsToggleRow(
+            title = stringResource(R.string.advanced_playback_issue_reports),
+            subtitle = stringResource(R.string.advanced_playback_issue_reports_subtitle),
+            checked = uiState.playbackIssueReportsEnabled,
+            onToggle = {
+                viewModel.onEvent(
+                    AdvancedSettingsEvent.SetPlaybackIssueReportsEnabled(
+                        !uiState.playbackIssueReportsEnabled
+                    )
+                )
+            }
+        )
+        SettingsToggleRow(
+            title = stringResource(R.string.advanced_player_stats_hud),
+            subtitle = stringResource(R.string.advanced_player_stats_hud_subtitle),
+            checked = uiState.playerStatsHudEnabled,
+            onToggle = {
+                viewModel.onEvent(
+                    AdvancedSettingsEvent.SetPlayerStatsHudEnabled(
+                        !uiState.playerStatsHudEnabled
+                    )
+                )
+            }
+        )
+        DiagnosticsCards(
+            diagnostics = dvDiagnostics,
+            dvCurrentlyEnabled = dvPlayerSettings.dv7HandlingMode != Dv7HandlingMode.OFF
+        )
+    }
+
+    val dolbyPage = SettingsPage(
+        id = "dolby",
+        name = "Dolby Vision a mano",
+        explanation = "Solo si un video Dolby Vision se ve verde o morado: cambia la forma en que se convierte.",
+        icon = Icons.Default.HdrOn
+    ) {
+        val overrideEnabled = dvPlayerSettings.dv7HandlingMode == Dv7HandlingMode.DV81_LIBDOVI
+        var showModeDialog by remember { mutableStateOf(false) }
+        val modeOptions = listOf(
+            SettingsPickerOption(
+                -1,
+                stringResource(R.string.dv7_libdovi_mode_none_title),
+                stringResource(R.string.dv7_libdovi_mode_none_sub)
+            ),
+            SettingsPickerOption(0, stringResource(R.string.dv7_libdovi_mode_0_title), stringResource(R.string.dv7_libdovi_mode_0_sub)),
+            SettingsPickerOption(1, stringResource(R.string.dv7_libdovi_mode_1_title), stringResource(R.string.dv7_libdovi_mode_1_sub)),
+            SettingsPickerOption(2, stringResource(R.string.dv7_libdovi_mode_2_title), stringResource(R.string.dv7_libdovi_mode_2_sub)),
+            SettingsPickerOption(3, stringResource(R.string.dv7_libdovi_mode_3_title), stringResource(R.string.dv7_libdovi_mode_3_sub)),
+            SettingsPickerOption(4, stringResource(R.string.dv7_libdovi_mode_4_title), stringResource(R.string.dv7_libdovi_mode_4_sub))
+        )
+        val effectiveOverride = if (overrideEnabled) dvPlayerSettings.dv7LibdoviModeOverride else -1
+        val currentLabel = modeOptions.firstOrNull { it.value == effectiveOverride }?.title
+            ?: modeOptions.first().title
+        SettingsActionRow(
+            title = stringResource(R.string.dv7_libdovi_mode_row_title),
+            subtitle = stringResource(R.string.dv7_libdovi_mode_caption),
+            value = currentLabel,
+            onClick = { showModeDialog = true },
+            enabled = overrideEnabled
+        )
+        if (showModeDialog) {
+            SettingsSingleChoiceDialog(
+                title = stringResource(R.string.dv7_libdovi_mode_row_title),
+                subtitle = stringResource(R.string.dv7_libdovi_mode_caption),
+                options = modeOptions,
+                selectedValue = effectiveOverride,
+                onOptionSelected = { value ->
+                    scope.launch { playbackVm.setDv7LibdoviModeOverride(value) }
+                    showModeDialog = false
+                },
+                onDismiss = { showModeDialog = false },
+                width = 460.dp,
+                maxHeight = 360.dp
             )
         }
     }
-        SettingsVerticalScrollIndicators(state = networkListState)
+
+    PlaybackPagesHost(viewModel = playbackVm) { playback ->
+        SettingsPages(
+            title = "Red y memoria",
+            explanation = "Tu internet, cuánto video se guarda por adelantado y lo que ayuda a que una TV con poca memoria vaya fluida.",
+            pages = buildList {
+                add(speedPage)
+                addAll(playback.pages(PlaybackPart.NETWORK))
+                add(memoryPage)
+                add(startupPage)
+                add(reportsPage)
+                if (usesExoPlayer) add(dolbyPage)
+                add(
+                    SettingsPage(
+                        id = "simple_mode",
+                        name = "Pasar al modo sencillo",
+                        explanation = "Esconde los ajustes finos y deja solo lo que se usa todos los días. No borra nada y puedes volver cuando quieras.",
+                        icon = Icons.Default.AutoAwesome,
+                        value = "Modo completo",
+                        onOpen = { showExperienceModeConfirmation = true }
+                    )
+                )
+            },
+            initialFocusRequester = initialFocusRequester
+        )
+    }
+
+    if (askSpeed) {
+        val choices = (ConnectionSpeed.CHOICES + megabits).distinct().sorted()
+        SettingsSingleChoiceDialog(
+            title = "Velocidad de tu internet",
+            subtitle = "La que pagas o la que te salió en la prueba.",
+            options = choices.map { SettingsPickerOption(it, "$it Mbps", speedMeaning(it)) },
+            selectedValue = megabits,
+            onOptionSelected = {
+                megabits = it
+                ConnectionSpeed.choose(context, it)
+                askSpeed = false
+            },
+            onDismiss = { askSpeed = false },
+            width = 500.dp
+        )
     }
 
     if (showExperienceModeConfirmation) {
@@ -886,6 +880,15 @@ fun AdvancedSettingsContent(
             onDismiss = { showSentryDialog = false }
         )
     }
+}
+
+/** What can be watched without stops with that speed. */
+private fun speedMeaning(megabits: Int): String = when {
+    megabits < 15 -> "Alcanza para 720p y 1080p ligero"
+    megabits < 25 -> "Alcanza para 1080p normal"
+    megabits < 45 -> "Alcanza para casi todo el 1080p"
+    megabits < 90 -> "Alcanza para 1080p pesado y 4K ligero"
+    else -> "Alcanza para casi cualquier archivo"
 }
 
 @Composable

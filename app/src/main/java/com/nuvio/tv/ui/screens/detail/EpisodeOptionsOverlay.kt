@@ -1,7 +1,5 @@
 package com.nuvio.tv.ui.screens.detail
 
-import com.nuvio.tv.ui.util.towardEnd
-import com.nuvio.tv.ui.util.isRtlLayout
 import android.content.Context
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.AnimatedContent
@@ -15,8 +13,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,7 +56,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -65,13 +63,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -85,15 +80,21 @@ import com.nuvio.tv.core.tracking.TrackingRatingState
 import com.nuvio.tv.domain.model.EpisodeOptionsOverlayStyle
 import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.ui.components.ImdbRatingSourceLabel
+import com.nuvio.tv.ui.kai.KaiGlass
+import com.nuvio.tv.ui.kai.KaiGlassPaint
+import com.nuvio.tv.ui.kai.KaiPressable
+import com.nuvio.tv.ui.kai.kaiGlass
+import com.nuvio.tv.ui.screens.ambient.AmbientDialogEffect
 import com.nuvio.tv.ui.theme.NuvioPrimitives
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.BlurTransformation
 import com.nuvio.tv.ui.util.contentTextDirection
+import com.nuvio.tv.ui.util.isRtlLayout
 import com.nuvio.tv.ui.util.localizeEpisodeTitle
 import com.nuvio.tv.ui.util.toAbsoluteAlignment
-import kotlinx.coroutines.launch
+import com.nuvio.tv.ui.util.towardEnd
 import java.util.Locale
-import com.nuvio.tv.ui.screens.ambient.AmbientDialogEffect
+import kotlinx.coroutines.launch
 
 private data class EpisodeOverlayAction(
     val label: String,
@@ -487,7 +488,7 @@ internal fun EpisodeOptionsOverlay(
                         Text(
                             text = episodeLabel,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = NuvioTheme.colors.Primary
+                            color = Color.White.copy(alpha = 0.85f)
                         )
 
                         ratingLabel?.let { rating ->
@@ -569,12 +570,15 @@ internal fun EpisodeOptionsOverlay(
                                     }
                                 }
                                 .focusGroup(),
-                            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+                            verticalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
                             actions.forEachIndexed { index, action ->
-                                Button(
+                                val shape = RoundedCornerShape(16.dp)
+                                KaiPressable(
                                     onClick = action.onClick,
                                     enabled = action.enabled,
+                                    shape = shape,
+                                    focusedScale = 1.03f,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .then(
@@ -603,13 +607,21 @@ internal fun EpisodeOptionsOverlay(
                                             } else {
                                                 Modifier
                                             }
-                                        ),
-                                    colors = ButtonDefaults.colors(
-                                        containerColor = NuvioTheme.colors.BackgroundCard,
-                                        contentColor = NuvioTheme.colors.TextPrimary
+                                        )
+                                ) { focused ->
+                                    // Always over a darkened picture, so it is dark glass in both themes.
+                                    val paint = if (focused) KaiGlassPaint(Color.White, Color.White, Color.White, Color.White) else KaiGlass.of(false)
+                                    Text(
+                                        text = action.label,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
+                                        color = (if (focused) Color(0xFF14121C) else Color.White).copy(alpha = if (action.enabled) 1f else 0.45f),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .kaiGlass(paint, shape)
+                                            .padding(horizontal = 18.dp, vertical = 12.dp)
                                     )
-                                ) {
-                                    Text(action.label)
                                 }
                             }
                         }
@@ -624,8 +636,8 @@ internal fun EpisodeOptionsOverlay(
 private fun episodeOverlayTitleStyle(length: Int): TextStyle {
     val typography = MaterialTheme.typography
     return when {
-        length <= 40 -> typography.displayLarge
-        length <= 75 -> typography.displayMedium
+        length <= 40 -> typography.displayMedium.copy(fontWeight = FontWeight.SemiBold)
+        length <= 75 -> typography.displaySmall
         length <= 120 -> typography.headlineLarge
         else -> typography.headlineMedium
     }
@@ -635,8 +647,7 @@ private fun episodeOverlayTitleStyle(length: Int): TextStyle {
 private fun episodeOverlayDescriptionStyle(length: Int): TextStyle {
     val typography = MaterialTheme.typography
     return when {
-        length <= 240 -> typography.headlineMedium.copy(fontWeight = FontWeight.Normal)
-        length <= 420 -> typography.titleLarge.copy(fontWeight = FontWeight.Normal)
+        length <= 420 -> typography.titleLarge.copy(fontWeight = FontWeight.Normal, fontSize = 19.sp, lineHeight = 27.sp)
         length <= 700 -> typography.titleMedium.copy(
             fontWeight = FontWeight.Normal,
             fontSize = 18.sp,

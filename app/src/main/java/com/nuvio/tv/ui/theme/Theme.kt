@@ -88,11 +88,34 @@ fun NuvioTheme(
     }
 }
 
+/**
+ * The same theme with see-through surfaces, for the screens that lie on the colours of an artwork:
+ * their cards, rows and fields become sheets of glass, and none of them paints its own background.
+ */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun NuvioGlassTheme(content: @Composable () -> Unit) {
+    val palette = NuvioTheme.palette
+    val light = NuvioTheme.colors.isLight
+    if (palette.background == Color.Transparent) {
+        content()
+        return
+    }
+    ThemedColors(
+        palette = remember(palette, light) { palette.toGlass(light) },
+        typography = MaterialTheme.typography,
+        amoledMode = false,
+        amoledSurfacesMode = false,
+        isLight = light,
+        content = content
+    )
+}
+
 /** The same theme on dark, whatever the app shows: what sits on top of a video. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun NuvioDarkTheme(content: @Composable () -> Unit) {
-    if (!NuvioTheme.colors.isLight) {
+    if (!NuvioTheme.colors.isLight && NuvioTheme.palette.background != Color.Transparent) {
         content()
         return
     }

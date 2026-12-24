@@ -2,6 +2,12 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.foundation.BorderStroke
@@ -172,26 +178,12 @@ internal fun AudioSelectionOverlay(
         onDismiss = onDismiss,
         modifier = modifier,
         captureKeys = false,
-        contentPadding = PaddingValues(start = 44.dp, end = 44.dp, top = 28.dp, bottom = 64.dp)
+        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 28.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .width(724.dp)
-                .align(Alignment.BottomStart)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.Bottom
-        ) {
-            Text(
-                text = stringResource(R.string.audio_dialog_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
-                modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm)
-            )
-
+        KaiPlayerPanel(title = "Audio", width = 780.dp) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
-                verticalAlignment = Alignment.Top,
-                modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm)
+                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg),
+                verticalAlignment = Alignment.Top
             ) {
                 Column(modifier = Modifier.width(444.dp)) {
                     AudioTracksContent(
@@ -319,21 +311,9 @@ private fun AudioTrackCard(
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .focusProperties { end = rightFocusRequester }
             .onFocusChanged { if (it.isFocused) onFocused() },
-        colors = CardDefaults.colors(
-            containerColor = if (isSelected) NuvioTheme.colors.Secondary else Color.Transparent,
-            focusedContainerColor = if (isSelected) NuvioTheme.colors.Secondary else Color.Transparent
-        ),
-        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-        border = CardDefaults.border(
-            border = Border(
-                border = BorderStroke(NuvioTheme.spacing.xxs, Color.Transparent),
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
-            ),
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
-            )
-        ),
+        colors = overlayCardColors(selected = isSelected),
+        shape = CardDefaults.shape(OverlayRowShape),
+        border = overlayCardBorder(),
         scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
         val primaryTextColor = if (isSelected) NuvioTheme.colors.OnSecondary else Color.White
@@ -351,7 +331,8 @@ private fun AudioTrackCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm),
+                .overlayChosen(isSelected)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -479,23 +460,14 @@ private fun AudioControlsContent(
         else -> leftFocusRequester
     }
     val centerHelperText = if (isCenterMixAvailable) {
-        stringResource(R.string.audio_center_mix_help)
+        "Sube solo las voces; la música y los efectos quedan igual."
     } else {
-        stringResource(R.string.audio_center_mix_unavailable)
+        "No se puede con este audio."
     }
-
-    val amplificationHelperText = when {
-        !isAmplificationAvailable -> stringResource(R.string.audio_mix_unavailable)
-        persistAmplification -> stringResource(
-            R.string.audio_mix_range_saved,
-            AUDIO_AMPLIFICATION_MIN_DB,
-            AUDIO_AMPLIFICATION_MAX_DB
-        )
-        else -> stringResource(
-            R.string.audio_mix_range,
-            AUDIO_AMPLIFICATION_MIN_DB,
-            AUDIO_AMPLIFICATION_MAX_DB
-        )
+    val amplificationHelperText = if (isAmplificationAvailable) {
+        "Para archivos que suenan muy bajo."
+    } else {
+        "No se puede con este audio."
     }
 
     // Scrolls when the controls are taller than the overlay; focus brings the focused control into view.
@@ -507,13 +479,9 @@ private fun AudioControlsContent(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         AdjustmentSection(
-            title = stringResource(R.string.audio_delay_label),
+            title = "Adelantar o atrasar el sonido",
             valueText = formatAudioDelay(currentDelayMs),
-            helperText = stringResource(
-                R.string.audio_delay_range,
-                AUDIO_DELAY_MIN_MS / 1000f,
-                AUDIO_DELAY_MAX_MS / 1000f
-            ),
+            helperText = "Si la voz no va con los labios, muévelo poco a poco.",
             canDecrease = canDecreaseDelay,
             canIncrease = canIncreaseDelay,
             minusFocusRequester = delayMinusFocusRequester,
@@ -557,7 +525,7 @@ private fun AudioControlsContent(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             AdjustmentSection(
-                title = stringResource(R.string.audio_mix_label),
+                title = "Volumen extra",
                 valueText = stringResource(R.string.audio_mix_value_db, currentDb),
                 helperText = amplificationHelperText,
                 canDecrease = canDecreaseAmp,
@@ -595,7 +563,7 @@ private fun AudioControlsContent(
             )
 
             AdjustmentSection(
-                title = stringResource(R.string.audio_center_mix_label),
+                title = "Voces más fuertes",
                 valueText = stringResource(R.string.audio_center_mix_value_db, currentCenterMixDb),
                 helperText = centerHelperText,
                 canDecrease = canDecreaseCenterMix,
@@ -637,28 +605,15 @@ private fun AudioControlsContent(
                             up = persistUpFocusRequester
                             down = persistFocusRequester
                         },
-                    colors = CardDefaults.colors(
-                        containerColor = if (nightModeOn) NuvioTheme.colors.Secondary else Color.Transparent,
-                        focusedContainerColor = if (nightModeOn) NuvioTheme.colors.Secondary else Color.Transparent
-                    ),
-                    shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-                    border = CardDefaults.border(
-                        border = Border(
-                            border = BorderStroke(NuvioTheme.spacing.xxs, Color.White.copy(alpha = 0.18f)),
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
-                        ),
-                        focusedBorder = Border(
-                            border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
-                        )
-                    ),
+                    colors = overlayCardColors(selected = nightModeOn),
+                    shape = CardDefaults.shape(OverlayRowShape),
+                    border = overlayCardBorder(),
                     scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
                 ) {
-                    Text(
-                        text = stringResource(R.string.audio_night_mode_value, nightModeLevelLabel(nightMode)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (nightModeOn) NuvioTheme.colors.OnSecondary else Color.White,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    AudioSwitchText(
+                        name = "Modo noche: ${nightModeLevelLabel(nightMode)}",
+                        explanation = "Baja los golpes fuertes y sube los susurros.",
+                        on = nightModeOn
                     )
                 }
             }
@@ -680,32 +635,15 @@ private fun AudioControlsContent(
                         start = persistLeftFocusRequester
                         up = if (isNightModeAvailable) nightModeFocusRequester else persistUpFocusRequester
                     },
-                colors = CardDefaults.colors(
-                    containerColor = if (persistAmplification) NuvioTheme.colors.Secondary else Color.Transparent,
-                    focusedContainerColor = if (persistAmplification) NuvioTheme.colors.Secondary else Color.Transparent
-                ),
-                shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-                border = CardDefaults.border(
-                    border = Border(
-                        border = BorderStroke(NuvioTheme.spacing.xxs, Color.Transparent),
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
-                    ),
-                    focusedBorder = Border(
-                        border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
-                    )
-                ),
+                colors = overlayCardColors(selected = persistAmplification),
+                shape = CardDefaults.shape(OverlayRowShape),
+                border = overlayCardBorder(),
                 scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
             ) {
-                Text(
-                    text = if (persistAmplification) {
-                        stringResource(R.string.audio_mix_persist_on)
-                    } else {
-                        stringResource(R.string.audio_mix_persist_off)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (persistAmplification) NuvioTheme.colors.OnSecondary else Color.White,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                AudioSwitchText(
+                    name = if (persistAmplification) "Recordar el volumen: sí" else "Recordar el volumen: no",
+                    explanation = "Usa este volumen también en lo próximo que veas.",
+                    on = persistAmplification
                 )
             }
         }
@@ -732,54 +670,77 @@ private fun AdjustmentSection(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = 0.92f)
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
+            color = Color.White
         )
-
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White
-            )
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            StepCard(
-                icon = Icons.Default.Remove,
-                contentDescription = stringResource(R.string.cd_decrease),
-                enabled = canDecrease,
-                focusRequester = minusFocusRequester,
-                leftFocusRequester = minusLeftFocusRequester,
-                rightFocusRequester = if (canIncrease) plusFocusRequester else FocusRequester.Default,
-                upFocusRequester = upFocusRequester,
-                downFocusRequester = downFocusRequester,
-                onClick = onDecrease,
-                onHoldTick = onDecreaseHold
-            )
-            StepCard(
-                icon = Icons.Default.Add,
-                contentDescription = stringResource(R.string.cd_increase),
-                enabled = canIncrease,
-                focusRequester = plusFocusRequester,
-                leftFocusRequester = plusLeftFocusRequester,
-                upFocusRequester = upFocusRequester,
-                downFocusRequester = downFocusRequester,
-                onClick = onIncrease,
-                onHoldTick = onIncreaseHold
-            )
-        }
-
         Text(
             text = helperText,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
             color = Color.White.copy(alpha = 0.66f)
+        )
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                modifier = Modifier.padding(top = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                StepCard(
+                    icon = Icons.Default.Remove,
+                    contentDescription = stringResource(R.string.cd_decrease),
+                    enabled = canDecrease,
+                    focusRequester = minusFocusRequester,
+                    leftFocusRequester = minusLeftFocusRequester,
+                    rightFocusRequester = if (canIncrease) plusFocusRequester else FocusRequester.Default,
+                    upFocusRequester = upFocusRequester,
+                    downFocusRequester = downFocusRequester,
+                    onClick = onDecrease,
+                    onHoldTick = onDecreaseHold
+                )
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.width(104.dp)
+                )
+                StepCard(
+                    icon = Icons.Default.Add,
+                    contentDescription = stringResource(R.string.cd_increase),
+                    enabled = canIncrease,
+                    focusRequester = plusFocusRequester,
+                    leftFocusRequester = plusLeftFocusRequester,
+                    upFocusRequester = upFocusRequester,
+                    downFocusRequester = downFocusRequester,
+                    onClick = onIncrease,
+                    onHoldTick = onIncreaseHold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioSwitchText(name: String, explanation: String, on: Boolean) {
+    val ink = if (on) NuvioTheme.colors.OnSecondary else Color.White
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .overlayChosen(on)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = name,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+            color = ink
+        )
+        Text(
+            text = explanation,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+            color = ink.copy(alpha = 0.72f)
         )
     }
 }
@@ -832,7 +793,7 @@ private fun StepCard(
         },
         interactionSource = interactionSource,
         modifier = Modifier
-            .width(NuvioTheme.spacing.huge)
+            .size(36.dp)
             .focusRequester(focusRequester)
             .focusProperties {
                 canFocus = enabled
@@ -842,30 +803,17 @@ private fun StepCard(
                 downFocusRequester?.let { down = it }
             },
         colors = CardDefaults.colors(
-            containerColor = if (enabled) Color.Transparent else Color.White.copy(alpha = 0.06f),
-            focusedContainerColor = if (enabled) Color.Transparent else Color.White.copy(alpha = 0.06f)
+            containerColor = Color.White.copy(alpha = if (enabled) 0.15f else 0.06f),
+            focusedContainerColor = Color.White.copy(alpha = if (enabled) 0.34f else 0.06f)
         ),
-        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-        border = CardDefaults.border(
-            border = Border(
-                border = BorderStroke(NuvioTheme.spacing.xxs, if (enabled) Color.White.copy(alpha = 0.18f) else Color.Transparent),
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
-            ),
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(
-                    width = NuvioTheme.spacing.xxs,
-                    alpha = if (enabled) 1f else 0f
-                ),
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
-            )
-        ),
+        shape = CardDefaults.shape(CircleShape),
+        border = overlayCardBorder(CircleShape),
         scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.Center
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = icon,

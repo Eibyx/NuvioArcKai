@@ -1,34 +1,24 @@
-@file:OptIn(ExperimentalTvMaterial3Api::class)
-
 package com.nuvio.tv.ui.screens.addon
-
-import com.nuvio.tv.ui.theme.NuvioMotion
-import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.filled.Reorder
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -47,186 +36,126 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.tv.material3.Border
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
-import androidx.tv.material3.SurfaceDefaults
-import androidx.tv.material3.Switch
-import androidx.tv.material3.SwitchDefaults
 import androidx.tv.material3.Text
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.TvReorderList
-import com.nuvio.tv.ui.components.tvReorderDisabledFocusBorder
+import com.nuvio.tv.ui.kai.KaiGlass
+import com.nuvio.tv.ui.kai.KaiOption
+import com.nuvio.tv.ui.kai.KaiPressable
+import com.nuvio.tv.ui.kai.KaiRound
+import com.nuvio.tv.ui.kai.KaiSwitch
+import com.nuvio.tv.ui.kai.PillShape
+import com.nuvio.tv.ui.kai.kaiDialog
+import com.nuvio.tv.ui.kai.kaiGlass
+import com.nuvio.tv.ui.kai.kaiInk
+import com.nuvio.tv.ui.kai.kaiRing
+import com.nuvio.tv.ui.kai.lit
 import com.nuvio.tv.ui.screens.settings.SettingsVerticalScrollIndicators
-import androidx.compose.ui.res.stringResource
-import com.nuvio.tv.R
+import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.delay
 
+/** Which rows the home screen has, and in which order. */
 @Composable
 fun CatalogOrderScreen(
     viewModel: CatalogOrderViewModel = hiltViewModel(),
     onBackPress: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val pinToMoveNotice = stringResource(R.string.catalog_order_pin_to_move_toast)
-    var pinnedNoticeMessage by remember { mutableStateOf<String?>(null) }
+    var pinnedNotice by remember { mutableStateOf(false) }
     var pinnedNoticeNonce by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(pinnedNoticeNonce) {
-        if (pinnedNoticeMessage != null) {
+        if (pinnedNotice) {
             delay(3_000)
-            pinnedNoticeMessage = null
+            pinnedNotice = false
         }
     }
 
-    BackHandler(enabled = uiState.movingKey == null) {
-        onBackPress()
-    }
+    BackHandler(enabled = uiState.movingKey == null) { onBackPress() }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NuvioTheme.colors.Background),
-    ) {
-        when {
-            uiState.isLoading -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = NuvioTheme.spacing.xxxl, vertical = NuvioTheme.spacing.xl),
-                ) {
-                    CatalogOrderHeader(
-                        followAddonsOrder = uiState.followAddonsOrder,
-                        movingKey = uiState.movingKey,
-                        onToggleFollowAddons = viewModel::toggleFollowAddonsOrder,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center,
-                    ) {
+    Box(Modifier.fillMaxSize()) {
+        if (uiState.isLoading || uiState.items.isEmpty()) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 30.dp)) {
+                CatalogOrderHeader(uiState.followAddonsOrder, uiState.movingKey, viewModel::toggleFollowAddonsOrder)
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    if (uiState.isLoading) {
                         LoadingIndicator()
+                    } else {
+                        Text(
+                            text = "Todavía no hay filas. Instala un complemento que tenga catálogos y aparecerán aquí.",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                            color = kaiInk().copy(alpha = 0.8f)
+                        )
                     }
                 }
             }
-
-            uiState.items.isEmpty() -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = NuvioTheme.spacing.xxxl, vertical = NuvioTheme.spacing.xl),
-                ) {
-                    CatalogOrderHeader(
-                        followAddonsOrder = uiState.followAddonsOrder,
-                        movingKey = uiState.movingKey,
-                        onToggleFollowAddons = viewModel::toggleFollowAddonsOrder,
-                    )
-                    Text(
-                        text = stringResource(R.string.catalog_order_empty),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = NuvioTheme.colors.TextSecondary,
-                    )
-                }
-            }
-
-            else -> {
-                val reorderScrollState = rememberScrollState()
-                val movingItem = uiState.movingKey?.let { movingKey ->
-                    uiState.items.firstOrNull { it.key == movingKey }
-                }
-                Box(modifier = Modifier.fillMaxSize()) {
-                TvReorderList(
-                    items = uiState.items,
-                    key = { it.key },
-                    canMove = { it.canMove && uiState.movingKey == null },
-                    movingKey = uiState.movingKey,
-                    onStartMove = viewModel::enterMoveMode,
-                    onMoveBy = viewModel::moveDuringDrag,
-                    onConfirmMove = { viewModel.confirmMove() },
-                    onCancelMove = { viewModel.cancelMove() },
-                    modifier = Modifier.fillMaxSize(),
-                    scrollState = reorderScrollState,
-                    contentPadding = PaddingValues(
-                        start = NuvioTheme.spacing.xxxl,
-                        end = NuvioTheme.spacing.xxxl,
-                        top = NuvioTheme.spacing.xl,
-                        bottom = NuvioTheme.spacing.xxxl,
-                    ),
-                    header = {
-                        CatalogOrderHeader(
-                            followAddonsOrder = uiState.followAddonsOrder,
-                            movingKey = uiState.movingKey,
-                            onToggleFollowAddons = viewModel::toggleFollowAddonsOrder,
-                        )
+        } else {
+            val reorderScrollState = rememberScrollState()
+            val movingItem = uiState.movingKey?.let { movingKey -> uiState.items.firstOrNull { it.key == movingKey } }
+            TvReorderList(
+                items = uiState.items,
+                key = { it.key },
+                canMove = { it.canMove && uiState.movingKey == null },
+                movingKey = uiState.movingKey,
+                onStartMove = viewModel::enterMoveMode,
+                onMoveBy = viewModel::moveDuringDrag,
+                onConfirmMove = { viewModel.confirmMove() },
+                onCancelMove = { viewModel.cancelMove() },
+                modifier = Modifier.fillMaxSize(),
+                scrollState = reorderScrollState,
+                rowSpacing = 8.dp,
+                contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 30.dp, bottom = 48.dp),
+                header = {
+                    CatalogOrderHeader(uiState.followAddonsOrder, uiState.movingKey, viewModel::toggleFollowAddonsOrder)
+                },
+                useHeaderAwareBringIntoView = true,
+                scrollToTopOnEdgeItem = true
+            ) { item, isMoving, onStartMove, onConfirmMove ->
+                CatalogOrderCard(
+                    item = item,
+                    isMoving = isMoving,
+                    onStartMove = onStartMove,
+                    onConfirmMove = onConfirmMove,
+                    onPinnedMoveAttempt = {
+                        pinnedNotice = true
+                        pinnedNoticeNonce++
                     },
-                    useHeaderAwareBringIntoView = true,
-                    scrollToTopOnEdgeItem = true,
-                ) { item, isMoving, onStartMove, onConfirmMove ->
-                    CatalogOrderCard(
-                        item = item,
-                        isMoving = isMoving,
-                        onStartMove = onStartMove,
-                        onConfirmMove = onConfirmMove,
-                        onPinnedMoveAttempt = {
-                            pinnedNoticeMessage = pinToMoveNotice
-                            pinnedNoticeNonce++
-                        },
-                        onToggleEnabled = { viewModel.toggleCatalogEnabled(item.disableKey) },
-                        actionsEnabled = uiState.movingKey == null || isMoving,
-                    )
-                }
-                SettingsVerticalScrollIndicators(
-                    state = reorderScrollState,
-                    suppressBackward = movingItem != null && !movingItem.canMoveUp,
-                    suppressForward = movingItem != null && !movingItem.canMoveDown,
-                    forceBackward = movingItem?.canMoveUp == true,
-                    forceForward = movingItem?.canMoveDown == true
+                    onToggleEnabled = { viewModel.toggleCatalogEnabled(item.disableKey) },
+                    actionsEnabled = uiState.movingKey == null || isMoving
                 )
-                }
             }
+            SettingsVerticalScrollIndicators(
+                state = reorderScrollState,
+                suppressBackward = movingItem != null && !movingItem.canMoveUp,
+                suppressForward = movingItem != null && !movingItem.canMoveDown,
+                forceBackward = movingItem?.canMoveUp == true,
+                forceForward = movingItem?.canMoveDown == true
+            )
         }
 
         AnimatedVisibility(
-            visible = pinnedNoticeMessage != null,
+            visible = pinnedNotice,
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = NuvioTheme.spacing.xxxl, vertical = NuvioTheme.spacing.xl),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp)
         ) {
-            val visibleMessage = pinnedNoticeMessage ?: return@AnimatedVisibility
-            Surface(
-                shape = RoundedCornerShape(NuvioTheme.radii.md),
-                colors = SurfaceDefaults.colors(containerColor = NuvioTheme.colors.BackgroundElevated),
-                border = Border(
-                    border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border),
-                    shape = RoundedCornerShape(NuvioTheme.radii.md),
-                ),
+            Row(
+                modifier = Modifier.kaiDialog(PillShape).padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(11.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = NuvioTheme.spacing.md),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = null,
-                        tint = NuvioTheme.colors.Secondary,
-                    )
-                    Text(
-                        text = visibleMessage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = NuvioTheme.colors.TextPrimary,
-                    )
-                }
+                Icon(Icons.Rounded.Lock, contentDescription = null, tint = kaiInk(), modifier = Modifier.size(18.dp))
+                Text(
+                    text = "Esta fila va siempre arriba. Para moverla, quítale lo de fijarla en sus opciones.",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    color = kaiInk()
+                )
             }
         }
     }
@@ -236,78 +165,34 @@ fun CatalogOrderScreen(
 private fun CatalogOrderHeader(
     followAddonsOrder: Boolean,
     movingKey: String?,
-    onToggleFollowAddons: (Boolean) -> Unit,
+    onToggleFollowAddons: (Boolean) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-    Text(
-        text = stringResource(R.string.catalog_order_title),
-        style = MaterialTheme.typography.headlineLarge,
-        color = NuvioTheme.colors.TextPrimary,
-    )
-    Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
-    Text(
-        text = stringResource(R.string.catalog_order_subtitle),
-        style = MaterialTheme.typography.bodyMedium,
-        color = NuvioTheme.colors.TextSecondary,
-    )
-    Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
+    val ink = kaiInk()
+    Column(Modifier.fillMaxWidth().padding(bottom = 13.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        Column {
             Text(
-                text = stringResource(R.string.catalog_order_follow_addons),
-                style = MaterialTheme.typography.titleMedium,
-                color = NuvioTheme.colors.TextPrimary,
+                text = "Filas del inicio",
+                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 26.sp, fontWeight = FontWeight.SemiBold),
+                color = ink
             )
             Text(
-                text = stringResource(R.string.catalog_order_follow_addons_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = NuvioTheme.colors.TextSecondary,
+                text = "Presiona el botón de mover, sube o baja la fila con el control y presiona OK para dejarla. Mientras menos filas, más rápido abre el inicio.",
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                color = ink.copy(alpha = 0.78f),
+                modifier = Modifier.padding(top = 2.dp)
             )
         }
-        Surface(
-            onClick = {
-                if (movingKey == null) {
-                    onToggleFollowAddons(!followAddonsOrder)
-                }
-            },
+        KaiOption(
+            name = "Ordenar como mis complementos",
+            explanation = "Las filas salen en el orden en que están tus complementos. Así solo puedes mover las colecciones.",
+            checked = followAddonsOrder,
+            dimmed = movingKey != null,
+            onClick = { if (movingKey == null) onToggleFollowAddons(!followAddonsOrder) },
             modifier = Modifier.semantics {
                 role = Role.Switch
                 toggleableState = if (followAddonsOrder) ToggleableState.On else ToggleableState.Off
-            },
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = Color.Transparent,
-                focusedContainerColor = NuvioTheme.colors.FocusBackground
-            ),
-            border = ClickableSurfaceDefaults.border(
-                focusedBorder = Border(
-                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                    shape = RoundedCornerShape(NuvioTheme.radii.md)
-                )
-            ),
-            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f)
-        ) {
-            Box(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Switch(
-                    checked = followAddonsOrder,
-                    onCheckedChange = null,
-                    enabled = movingKey == null,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = NuvioTheme.colors.Secondary,
-                        checkedTrackColor = NuvioTheme.colors.Secondary.copy(alpha = 0.3f)
-                    ),
-                )
             }
-        }
-    }
-    Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
+        )
     }
 }
 
@@ -319,183 +204,80 @@ private fun CatalogOrderCard(
     onConfirmMove: () -> Unit,
     onPinnedMoveAttempt: () -> Unit,
     onToggleEnabled: () -> Unit,
-    actionsEnabled: Boolean,
+    actionsEnabled: Boolean
 ) {
-    val cardColor by animateColorAsState(
-        targetValue = if (isMoving) {
-            NuvioTheme.colors.FocusBackground
-        } else {
-            NuvioTheme.colors.BackgroundCard
-        },
-        animationSpec = NuvioMotion.focusTween(),
-        label = "catalogOrderCardColor",
-    )
-    val cardBorder = if (isMoving) {
-        BorderStroke(NuvioTheme.spacing.xxs, NuvioTheme.colors.FocusRing)
-    } else {
-        null
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = cardColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        shape = RoundedCornerShape(NuvioTheme.radii.md),
-        border = cardBorder,
+    val shape = RoundedCornerShape(18.dp)
+    val glass = KaiGlass.of(NuvioTheme.colors.isLight)
+    val ink = kaiInk().copy(alpha = if (item.isDisabled) 0.55f else 1f)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .kaiGlass(if (isMoving) glass.lit() else glass, shape)
+            .kaiRing(NuvioTheme.focusRing.brush(), shape, visible = { if (isMoving) 1f else 0f })
+            .padding(start = 18.dp, end = 13.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
-            ) {
-                Column {
-                    Text(
-                        text = "${item.catalogName} - ${item.typeLabel.toDisplayTypeLabel()}",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = if (item.isDisabled) NuvioTheme.colors.TextSecondary else NuvioTheme.colors.TextPrimary
-                    )
-                    Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
-                    val subtitle = if (item.isPinnedToTop) {
-                        "${item.addonName} • ${stringResource(R.string.catalog_order_pinned_to_top)}"
-                    } else {
-                        item.addonName
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NuvioTheme.colors.TextSecondary
-                        )
-                        if (item.isDisabled) {
-                            Text(
-                                text = stringResource(R.string.catalog_order_disabled_on_home),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = NuvioTheme.colors.Error
-                            )
-                        }
-                    }
-                }
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val toggleLabel = stringResource(
-                    if (item.isDisabled) R.string.catalog_order_enable else R.string.catalog_order_disable
-                )
-                Surface(
-                    onClick = {
-                        if (actionsEnabled && !isMoving) onToggleEnabled()
-                    },
-                    modifier = Modifier.semantics {
-                        role = Role.Switch
-                        contentDescription = toggleLabel
-                        toggleableState = if (item.isDisabled) ToggleableState.Off else ToggleableState.On
-                    },
-                    colors = ClickableSurfaceDefaults.colors(
-                        containerColor = Color.Transparent,
-                        focusedContainerColor = NuvioTheme.colors.FocusBackground
-                    ),
-                    border = ClickableSurfaceDefaults.border(
-                        focusedBorder = Border(
-                            border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
-                        )
-                    ),
-                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f)
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Switch(
-                            checked = !item.isDisabled,
-                            onCheckedChange = null,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = NuvioTheme.colors.Secondary,
-                                checkedTrackColor = NuvioTheme.colors.Secondary.copy(alpha = 0.3f)
-                            )
-                        )
-                    }
-                }
-                if (item.isPinnedToTop) {
-                    Button(
-                        onClick = onPinnedMoveAttempt,
-                        enabled = actionsEnabled,
-                        colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextSecondary,
-                            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                            focusedContentColor = NuvioTheme.colors.Primary
-                        ),
-                        border = ButtonDefaults.border(
-                            focusedBorder = Border(
-                                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                                shape = RoundedCornerShape(NuvioTheme.radii.md)
-                            ),
-                            focusedDisabledBorder = tvReorderDisabledFocusBorder(RoundedCornerShape(NuvioTheme.radii.md))
-                        ),
-                        shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = stringResource(R.string.catalog_order_pinned),
-                        )
-                    }
-                } else {
-                    Button(
-                        onClick = if (isMoving) onConfirmMove else onStartMove,
-                        enabled = isMoving || (item.canMove && actionsEnabled),
-                        colors = if (isMoving) {
-                            ButtonDefaults.colors(
-                                containerColor = NuvioTheme.colors.Secondary,
-                                contentColor = NuvioTheme.colors.OnSecondary,
-                                focusedContainerColor = NuvioTheme.colors.SecondaryVariant,
-                                focusedContentColor = NuvioTheme.colors.OnSecondary,
-                            )
-                        } else {
-                            ButtonDefaults.colors(
-                                containerColor = NuvioTheme.colors.BackgroundCard,
-                                contentColor = NuvioTheme.colors.TextSecondary,
-                                focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                                focusedContentColor = NuvioTheme.colors.Primary
-                            )
-                        },
-                        border = ButtonDefaults.border(
-                            focusedBorder = Border(
-                                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                                shape = RoundedCornerShape(NuvioTheme.radii.md)
-                            ),
-                            focusedDisabledBorder = tvReorderDisabledFocusBorder(RoundedCornerShape(NuvioTheme.radii.md))
-                        ),
-                        shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Reorder,
-                            contentDescription = stringResource(R.string.cd_reorder)
-                        )
-                    }
-                }
-
-            }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = item.catalogName,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                color = ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = listOfNotNull(
+                    item.typeLabel.inSpanish(),
+                    item.addonName.takeIf { it.isNotBlank() },
+                    "fija arriba".takeIf { item.isPinnedToTop },
+                    "no se ve en el inicio".takeIf { item.isDisabled }
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                color = ink.copy(alpha = ink.alpha * 0.76f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
+        KaiPressable(
+            onClick = { if (actionsEnabled && !isMoving) onToggleEnabled() },
+            shape = PillShape,
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.semantics {
+                role = Role.Switch
+                contentDescription = if (item.isDisabled) "Mostrar en el inicio" else "Quitar del inicio"
+                toggleableState = if (item.isDisabled) ToggleableState.Off else ToggleableState.On
+            }
+        ) {
+            Box(Modifier.padding(horizontal = 9.dp, vertical = 8.dp)) { KaiSwitch(!item.isDisabled) }
+        }
+        KaiRound(
+            icon = when {
+                item.isPinnedToTop -> Icons.Rounded.Lock
+                isMoving -> Icons.Rounded.Check
+                else -> Icons.Rounded.SwapVert
+            },
+            name = when {
+                item.isPinnedToTop -> "Fija arriba"
+                isMoving -> "Dejar aquí"
+                else -> "Mover"
+            },
+            selected = isMoving,
+            enabled = if (item.isPinnedToTop) actionsEnabled else isMoving || (item.canMove && actionsEnabled),
+            onClick = when {
+                item.isPinnedToTop -> onPinnedMoveAttempt
+                isMoving -> onConfirmMove
+                else -> onStartMove
+            }
+        )
     }
 }
 
-private fun String.toDisplayTypeLabel(): String {
-    return replaceFirstChar { ch ->
-        if (ch.isLowerCase()) ch.titlecase() else ch.toString()
-    }
+private fun String.inSpanish(): String = when (lowercase()) {
+    "movie", "movies" -> "Películas"
+    "series" -> "Series"
+    "anime" -> "Anime"
+    "tv", "channel" -> "Canales"
+    "collection" -> "Colección"
+    else -> replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
 }

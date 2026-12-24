@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.player
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.view.KeyEvent
@@ -89,8 +90,13 @@ fun StreamInfoOverlay(
             runCatching { hudFocusRequester.requestFocus() }.isSuccess
         },
         dismissOnCenter = !hudButtonShown,
-        contentPadding = PaddingValues(start = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl, top = 36.dp, bottom = 36.dp)
+        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 16.dp)
     ) {
+        if (data != null) {
+            KaiPlayerPanel(title = "Información del archivo", width = 800.dp) {
+                Column(Modifier.fillMaxWidth()) { StreamInfoContent(data = data) }
+            }
+        }
         // Someone who never turned the overlay on has no use for a control they cannot interpret.
         if (hudButtonShown) {
             StreamInfoHudButton(
@@ -99,16 +105,8 @@ fun StreamInfoOverlay(
                 focusRequester = hudFocusRequester,
                 onFocusChanged = { hudFocused = it },
                 onLaidOut = { hudPlaced = true },
-                modifier = Modifier.align(Alignment.BottomEnd)
+                modifier = Modifier.align(Alignment.BottomCenter)
             )
-        }
-        if (data != null) {
-            Column(
-                modifier = Modifier.align(Alignment.BottomStart),
-                verticalArrangement = Arrangement.Bottom
-            ) {
-                StreamInfoContent(data = data)
-            }
         }
     }
 }
@@ -139,7 +137,7 @@ private fun StreamInfoContent(data: StreamInfoData) {
                 if (data.addonName != null) {
                     Text(
                         text = data.addonName,
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         color = Color.White,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,

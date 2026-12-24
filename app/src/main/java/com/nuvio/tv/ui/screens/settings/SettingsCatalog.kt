@@ -1,44 +1,33 @@
 package com.nuvio.tv.ui.screens.settings
 
-internal enum class SettingsRailGroup {
-    YOU,
-    LOOK,
-    WATCH,
-    SERVICES,
-    SYSTEM
+/** Sections of the settings, in the order they are listed. */
+internal enum class SettingsCategory {
+    PROFILE,
+    APPEARANCE,
+    HOME,
+    DETAILS,
+    PLAYBACK,
+    SUBTITLES,
+    CLOUD,
+    PHONE,
+    TRACKING,
+    ADDONS,
+    NETWORK,
+    ABOUT,
+    DEBUG
 }
 
-internal enum class SettingsCategory(val group: SettingsRailGroup) {
-    ACCOUNT(SettingsRailGroup.YOU),
-    PROFILES(SettingsRailGroup.YOU),
-    WATCH_PARTY(SettingsRailGroup.YOU),
-    APPEARANCE(SettingsRailGroup.LOOK),
-    LAYOUT(SettingsRailGroup.LOOK),
-    CONTENT_DISCOVERY(SettingsRailGroup.WATCH),
-    PLAYBACK(SettingsRailGroup.WATCH),
-    INTEGRATION(SettingsRailGroup.SERVICES),
-    TRACKING(SettingsRailGroup.SERVICES),
-    ADVANCED(SettingsRailGroup.SYSTEM),
-    ABOUT(SettingsRailGroup.SYSTEM),
-    DEBUG(SettingsRailGroup.SYSTEM),
-    EXPERIENCE(SettingsRailGroup.SYSTEM)
-}
-
+/**
+ * The simple mode keeps what a home needs and leaves out the sections that are only fine tuning;
+ * the basics of the subtitles are then inside [SettingsCategory.PLAYBACK].
+ */
 internal fun visibleSettingsCategories(
-    isPrimaryProfile: Boolean,
     isEssentialMode: Boolean,
-    isDebugBuild: Boolean,
-    isWatchPartyAvailable: Boolean = false
+    isDebugBuild: Boolean
 ): List<SettingsCategory> = SettingsCategory.entries.filter { category ->
     when (category) {
-        SettingsCategory.ACCOUNT,
-        SettingsCategory.PROFILES -> isPrimaryProfile
-        SettingsCategory.WATCH_PARTY -> isWatchPartyAvailable
+        SettingsCategory.DETAILS, SettingsCategory.SUBTITLES -> !isEssentialMode
         SettingsCategory.DEBUG -> isDebugBuild && !isEssentialMode
-        SettingsCategory.EXPERIENCE -> false
         else -> true
     }
 }
-
-internal fun List<SettingsCategory>.startsNewGroup(index: Int): Boolean =
-    index > 0 && this[index - 1].group != this[index].group

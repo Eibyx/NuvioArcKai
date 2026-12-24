@@ -4,10 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,13 +17,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.nuvio.tv.R
 import com.nuvio.tv.core.torrent.TorrentCacheClearResult
 import com.nuvio.tv.core.torrent.TorrentSettingsData
 import com.nuvio.tv.core.torrent.TorrentState
@@ -30,6 +30,7 @@ import com.nuvio.tv.data.local.PlayerSettings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Opened from outside the settings: the same pages of "Reproducción", alone on the screen. */
 @Composable
 fun PlaybackSettingsScreen(
     viewModel: PlaybackSettingsViewModel = hiltViewModel(),
@@ -37,18 +38,46 @@ fun PlaybackSettingsScreen(
 ) {
     BackHandler { onBackPress() }
 
-    SettingsStandaloneScaffold(
-        title = stringResource(R.string.playback_title),
-        subtitle = stringResource(R.string.playback_subtitle)
-    ) {
-        PlaybackSettingsContent(viewModel = viewModel)
+    SettingsStandaloneScaffold(title = "Reproducción", subtitle = "") {
+        PlaybackSettingsContent(part = PlaybackPart.PLAYBACK, viewModel = viewModel)
     }
 }
 
 @Composable
-fun PlaybackSettingsContent(
+internal fun PlaybackSettingsContent(
+    part: PlaybackPart,
     viewModel: PlaybackSettingsViewModel = hiltViewModel(),
     initialFocusRequester: FocusRequester? = null
+) {
+    PlaybackPagesHost(viewModel = viewModel) { state ->
+        when (part) {
+            PlaybackPart.SUBTITLES -> SettingsPages(
+                title = "Subtítulos y letras",
+                explanation = "En qué idioma salen, cómo se ven, y de qué carpetas toma los tuyos.",
+                pages = state.subtitlePages(),
+                initialFocusRequester = initialFocusRequester
+            )
+            else -> SettingsPages(
+                title = "Reproducción",
+                explanation = "Con qué se reproduce, qué fuente se elige sola, qué se salta y cómo salen el audio y el video.",
+                pages = state.pages(part) + SettingsPage(
+                    id = "anime_skip",
+                    name = "Saltar openings de anime",
+                    explanation = "Usa la comunidad Anime-Skip para saber en qué segundo empieza y termina el opening, el ending y el resumen de cada episodio.",
+                    icon = Icons.Default.Bolt,
+                    whole = true
+                ) { requester -> AnimeSkipSettingsContent(initialFocusRequester = requester) },
+                initialFocusRequester = initialFocusRequester
+            )
+        }
+    }
+}
+
+/** Reads what the playback pages show and holds their dialogs, wherever those pages are listed. */
+@Composable
+internal fun PlaybackPagesHost(
+    viewModel: PlaybackSettingsViewModel = hiltViewModel(),
+    content: @Composable (PlaybackPagesState) -> Unit
 ) {
     val playerSettings by viewModel.playerSettings.collectAsStateWithLifecycle(initialValue = PlayerSettings())
     val transparentLetterbox by viewModel.transparentLetterbox.collectAsStateWithLifecycle(initialValue = false)
@@ -92,42 +121,28 @@ fun PlaybackSettingsContent(
         showMemoryUsage = false
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        SettingsDetailHeader(
-            title = stringResource(R.string.playback_title),
-            subtitle = stringResource(R.string.playback_subtitle)
-        )
-
-        SettingsGroupCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) {
-            PlaybackSettingsSections(
-                playerSettings = playerSettings,
-                p2p = p2p,
-                transparentLetterbox = transparentLetterbox,
-                zeroDoviLevel5 = zeroDoviLevel5,
-                releaseDecoderOnBackground = releaseDecoderOnBackground,
-                onUpdate = onUpdate,
-                onOpenDialog = { openDialog = it },
-                onMemorySettingChanged = { memoryUsageTrigger++ },
-                onClearTorrentCache = {
-                    torrentCacheClearResult = null
-                    torrentCacheClearFailed = false
-                    coroutineScope.launch {
-                        runCatching { viewModel.clearTorrentCache() }
-                            .onSuccess { torrentCacheClearResult = it }
-                            .onFailure { torrentCacheClearFailed = true }
-                    }
-                },
-                initialFocusRequester = initialFocusRequester
-            )
+    val state = PlaybackPagesState(
+        playerSettings = playerSettings,
+        p2p = p2p,
+        transparentLetterbox = transparentLetterbox,
+        zeroDoviLevel5 = zeroDoviLevel5,
+        releaseDecoderOnBackground = releaseDecoderOnBackground,
+        onUpdate = onUpdate,
+        onOpenDialog = { openDialog = it },
+        onMemorySettingChanged = { memoryUsageTrigger++ },
+        onClearTorrentCache = {
+            torrentCacheClearResult = null
+            torrentCacheClearFailed = false
+            coroutineScope.launch {
+                runCatching { viewModel.clearTorrentCache() }
+                    .onSuccess { torrentCacheClearResult = it }
+                    .onFailure { torrentCacheClearFailed = true }
+            }
         }
+    )
 
+    Box(modifier = Modifier.fillMaxSize()) {
+        content(state)
         AnimatedVisibility(
             visible = showMemoryUsage && (
                 playerSettings.bufferEngineEnabled ||
@@ -135,7 +150,8 @@ fun PlaybackSettingsContent(
                     playerSettings.nuvioPerformanceModeEnabled
                 ),
             enter = fadeIn(),
-            exit = fadeOut()
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
         ) {
             PlaybackMemoryUsageCard(settings = playerSettings)
         }

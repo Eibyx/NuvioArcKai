@@ -53,6 +53,13 @@ class VersionUtilsTest {
     }
 
     @Test
+    fun `litekai releases compare by version, not by the edition suffix`() {
+        assertFalse(VersionUtils.isPrerelease("1.0.6-litekai"))
+        assertFalse(VersionUtils.isRemoteNewer("1.0.6", "1.0.6-litekai"))
+        assertTrue(VersionUtils.isRemoteNewer("1.0.7", "1.0.6-litekai"))
+    }
+
+    @Test
     fun `lite beta is a prerelease that sits between the stable releases around it`() {
         assertTrue(VersionUtils.isPrerelease("1.5.0-beta.1-lite"))
         assertTrue(VersionUtils.isRemoteNewer("v1.5.0-beta.1-lite", "1.4.10-lite"))

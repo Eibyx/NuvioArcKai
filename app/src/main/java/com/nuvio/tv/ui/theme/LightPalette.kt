@@ -37,3 +37,31 @@ fun ThemeColorPalette.toLight(): ThemeColorPalette {
 }
 
 private const val LIGHT_ACCENT_LUMINANCE = 0.62f
+
+/** The surfaces of the theme as sheets of glass over the page. Menus stay solid: text goes on them. */
+fun ThemeColorPalette.toGlass(light: Boolean): ThemeColorPalette {
+    val sheet = Color.White
+    return if (light) {
+        copy(
+            background = Color.Transparent,
+            backgroundElevated = sheet.copy(alpha = 0.46f),
+            backgroundCard = sheet.copy(alpha = 0.54f),
+            surface = sheet.copy(alpha = 0.50f),
+            surfaceVariant = sheet.copy(alpha = 0.66f),
+            panel = sheet.copy(alpha = 0.42f),
+            field = sheet.copy(alpha = 0.62f),
+            focusBackground = sheet.copy(alpha = 0.88f)
+        )
+    } else {
+        copy(
+            background = Color.Transparent,
+            backgroundElevated = sheet.copy(alpha = 0.07f),
+            backgroundCard = sheet.copy(alpha = 0.09f),
+            surface = sheet.copy(alpha = 0.08f),
+            surfaceVariant = sheet.copy(alpha = 0.13f),
+            panel = sheet.copy(alpha = 0.06f),
+            field = sheet.copy(alpha = 0.10f),
+            focusBackground = sheet.copy(alpha = 0.20f)
+        )
+    }
+}

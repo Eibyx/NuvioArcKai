@@ -29,6 +29,9 @@ data class LibraryEntry(
     val mediaCategory: String? = null,
     val rawPosterUrl: String? = null,
     val landscapePoster: String? = null,
+    /** Episodes watched and how many there are, when the list knows it. */
+    val episodesWatched: Int? = null,
+    val episodesTotal: Int? = null,
     override val trackingProviderId: String? = null,
     override val trackingProviderItemId: String? = null,
     override val trackingSourceUrl: String? = null

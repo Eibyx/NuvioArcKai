@@ -970,178 +970,223 @@ private fun PlaybackNavHost(
                 }
             }
 
-            PlayerScreen(
-                onBackPress = { currentVideoId, currentSeason, currentEpisode, autoPlayEnabled, playbackCompleted ->
-                    val args = backStackEntry.arguments
-                    val initialSeason = args?.getString("season")?.toIntOrNull()
-                    val initialEpisode = args?.getString("episode")?.toIntOrNull()
-                    val episodeChangedInPlace = (currentSeason != null || currentEpisode != null) &&
-                        (currentSeason != initialSeason || currentEpisode != initialEpisode)
-                    val returnToDetailOnBack = args?.getString("returnToDetailOnBack")
-                        ?.toBooleanStrictOrNull() == true
-                    val returnToHomeOnBack = args?.getString("returnToHomeOnBack")
-                        ?.toBooleanStrictOrNull() == true
-                    val contentType = args?.getString("contentType").orEmpty()
-                    val contentId = args?.getString("contentId").orEmpty()
-                    val focusSeason = currentSeason ?: initialSeason
-                    val focusEpisode = currentEpisode ?: initialEpisode
-                    fun returnToDetail() {
-                        val detailEntry = navController.currentBackStack.value
-                            .lastOrNull {
-                                val itemId = it.arguments?.getString("itemId").orEmpty()
-                                val itemType = it.arguments?.getString("itemType").orEmpty()
-                                it.destination.route?.startsWith("detail/") == true &&
-                                    itemId == contentId &&
-                                    (itemType.isBlank() || contentType.isBlank() || itemType.equals(contentType, ignoreCase = true))
-                            }
-                        if (detailEntry != null) {
-                            detailEntry.savedStateHandle["returnFocusSeason"] = focusSeason
-                            detailEntry.savedStateHandle["returnFocusEpisode"] = focusEpisode
-                            navController.popBackStack(Screen.Detail.route, inclusive = false)
-                        } else {
-                            navController.navigate(
-                                Screen.Detail.createRoute(
-                                    itemId = contentId,
-                                    itemType = contentType,
-                                    addonBaseUrl = null,
-                                    returnFocusSeason = focusSeason,
-                                    returnFocusEpisode = focusEpisode,
-                                    returnToHomeOnBack = returnToHomeOnBack,
-                                    heroBackdropUrl = args?.getString("backdrop")
-                                )
-                            ) {
-                                popUpTo(Screen.Player.route) { inclusive = true }
-                                launchSingleTop = true
-                            }
-                        }
-                    }
-
-                    when {
-                        playbackCompleted && contentId.isNotBlank() -> {
-                            returnToDetail()
-                        }
-                        episodeChangedInPlace && autoPlayEnabled -> {
-                            // autoplay moved to next episode — skip Stream, go to detail
-                            if (returnToDetailOnBack && contentType.equals("series", ignoreCase = true) && contentId.isNotBlank()) {
-                                returnToDetail()
-                            } else if (
-                                navController.previousBackStackEntry?.destination?.route
-                                    ?.startsWith("stream/") == true
-                            ) {
-                                // Binge group reuse keeps the first episode's manual Stream screen
-                                // below the player; drop it like the autoplay path does
-                                navController.popBackStack(Screen.Stream.route, inclusive = true)
-                                navController.currentBackStackEntry
-                                    ?.takeIf { it.destination.route?.startsWith("detail/") == true }
-                                    ?.savedStateHandle
-                                    ?.let { state ->
-                                        state["returnFocusSeason"] = focusSeason
-                                        state["returnFocusEpisode"] = focusEpisode
-                                    }
+            // Everything over the video is dark, whatever the theme of the app is.
+            com.nuvio.tv.ui.theme.NuvioDarkTheme {
+                PlayerScreen(
+                    onBackPress = { currentVideoId, currentSeason, currentEpisode, autoPlayEnabled, playbackCompleted ->
+                        val args = backStackEntry.arguments
+                        val initialSeason = args?.getString("season")?.toIntOrNull()
+                        val initialEpisode = args?.getString("episode")?.toIntOrNull()
+                        val episodeChangedInPlace = (currentSeason != null || currentEpisode != null) &&
+                            (currentSeason != initialSeason || currentEpisode != initialEpisode)
+                        val returnToDetailOnBack = args?.getString("returnToDetailOnBack")
+                            ?.toBooleanStrictOrNull() == true
+                        val returnToHomeOnBack = args?.getString("returnToHomeOnBack")
+                            ?.toBooleanStrictOrNull() == true
+                        val contentType = args?.getString("contentType").orEmpty()
+                        val contentId = args?.getString("contentId").orEmpty()
+                        val focusSeason = currentSeason ?: initialSeason
+                        val focusEpisode = currentEpisode ?: initialEpisode
+                        fun returnToDetail() {
+                            val detailEntry = navController.currentBackStack.value
+                                .lastOrNull {
+                                    val itemId = it.arguments?.getString("itemId").orEmpty()
+                                    val itemType = it.arguments?.getString("itemType").orEmpty()
+                                    it.destination.route?.startsWith("detail/") == true &&
+                                        itemId == contentId &&
+                                        (itemType.isBlank() || contentType.isBlank() || itemType.equals(contentType, ignoreCase = true))
+                                }
+                            if (detailEntry != null) {
+                                detailEntry.savedStateHandle["returnFocusSeason"] = focusSeason
+                                detailEntry.savedStateHandle["returnFocusEpisode"] = focusEpisode
+                                navController.popBackStack(Screen.Detail.route, inclusive = false)
                             } else {
-                                navController.popBackStack()
-                            }
-                        }
-                        playerBackOpensCurrentEpisodeStreams(episodeChangedInPlace, autoPlayEnabled) -> {
-                            // manual stream switch to next episode — go to Stream of current episode
-                            val videoId = currentVideoId ?: args?.getString("videoId").orEmpty()
-                            if (videoId.isNotBlank() && contentType.isNotBlank()) {
                                 navController.navigate(
-                                    Screen.Stream.createRoute(
-                                        videoId = videoId,
-                                        contentType = contentType,
-                                        title = args?.getString("title").orEmpty(),
-                                        poster = args?.getString("poster"),
-                                        backdrop = args?.getString("backdrop"),
-                                        logo = args?.getString("logo"),
-                                        season = focusSeason,
-                                        episode = focusEpisode,
-                                        year = args?.getString("year"),
-                                        contentId = contentId.takeIf { it.isNotBlank() },
-                                        contentName = args?.getString("contentName"),
-                                        manualSelection = true,
-                                        returnToDetailOnBack = returnToDetailOnBack,
+                                    Screen.Detail.createRoute(
+                                        itemId = contentId,
+                                        itemType = contentType,
+                                        addonBaseUrl = null,
+                                        returnFocusSeason = focusSeason,
+                                        returnFocusEpisode = focusEpisode,
                                         returnToHomeOnBack = returnToHomeOnBack,
-                                        profileId = args?.getString("profileId")?.toIntOrNull()
+                                        heroBackdropUrl = args?.getString("backdrop")
                                     )
                                 ) {
-                                    popUpTo(Screen.Stream.route) { inclusive = true }
+                                    popUpTo(Screen.Player.route) { inclusive = true }
                                     launchSingleTop = true
                                 }
-                            } else {
-                                navController.popBackStack()
                             }
                         }
-                        else -> {
-                            val returnedToStream = popBackToStream()
-                            if (!returnedToStream) {
+
+                        when {
+                            playbackCompleted && contentId.isNotBlank() -> {
+                                returnToDetail()
+                            }
+                            episodeChangedInPlace && autoPlayEnabled -> {
+                                // autoplay moved to next episode — skip Stream, go to detail
                                 if (returnToDetailOnBack && contentType.equals("series", ignoreCase = true) && contentId.isNotBlank()) {
                                     returnToDetail()
+                                } else if (
+                                    navController.previousBackStackEntry?.destination?.route
+                                        ?.startsWith("stream/") == true
+                                ) {
+                                    // Binge group reuse keeps the first episode's manual Stream screen
+                                    // below the player; drop it like the autoplay path does
+                                    navController.popBackStack(Screen.Stream.route, inclusive = true)
+                                    navController.currentBackStackEntry
+                                        ?.takeIf { it.destination.route?.startsWith("detail/") == true }
+                                        ?.savedStateHandle
+                                        ?.let { state ->
+                                            state["returnFocusSeason"] = focusSeason
+                                            state["returnFocusEpisode"] = focusEpisode
+                                        }
                                 } else {
                                     navController.popBackStack()
                                 }
                             }
+                            playerBackOpensCurrentEpisodeStreams(episodeChangedInPlace, autoPlayEnabled) -> {
+                                // manual stream switch to next episode — go to Stream of current episode
+                                val videoId = currentVideoId ?: args?.getString("videoId").orEmpty()
+                                if (videoId.isNotBlank() && contentType.isNotBlank()) {
+                                    navController.navigate(
+                                        Screen.Stream.createRoute(
+                                            videoId = videoId,
+                                            contentType = contentType,
+                                            title = args?.getString("title").orEmpty(),
+                                            poster = args?.getString("poster"),
+                                            backdrop = args?.getString("backdrop"),
+                                            logo = args?.getString("logo"),
+                                            season = focusSeason,
+                                            episode = focusEpisode,
+                                            year = args?.getString("year"),
+                                            contentId = contentId.takeIf { it.isNotBlank() },
+                                            contentName = args?.getString("contentName"),
+                                            manualSelection = true,
+                                            returnToDetailOnBack = returnToDetailOnBack,
+                                            returnToHomeOnBack = returnToHomeOnBack,
+                                            profileId = args?.getString("profileId")?.toIntOrNull()
+                                        )
+                                    ) {
+                                        popUpTo(Screen.Stream.route) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                } else {
+                                    navController.popBackStack()
+                                }
+                            }
+                            else -> {
+                                val returnedToStream = popBackToStream()
+                                if (!returnedToStream) {
+                                    if (returnToDetailOnBack && contentType.equals("series", ignoreCase = true) && contentId.isNotBlank()) {
+                                        returnToDetail()
+                                    } else {
+                                        navController.popBackStack()
+                                    }
+                                }
+                            }
                         }
-                    }
-                },
-                onPlaybackEnded = { nextVideoId, nextSeason, nextEpisode, exitReason ->
-                    val args = backStackEntry.arguments
-                    val contentType = args?.getString("contentType").orEmpty()
-                    val contentId = args?.getString("contentId").orEmpty()
-                    val returnToDetailOnBack = args?.getString("returnToDetailOnBack")
-                        ?.toBooleanStrictOrNull() == true
-                    val returnToHomeOnBack = args?.getString("returnToHomeOnBack")
-                        ?.toBooleanStrictOrNull() == true
-                    if (nextVideoId != null && nextSeason != null && nextEpisode != null) {
-                        val route = Screen.Stream.createRoute(
-                            videoId = nextVideoId,
-                            contentType = contentType,
-                            title = args?.getString("title").orEmpty(),
-                            poster = args?.getString("poster"),
-                            backdrop = args?.getString("backdrop"),
-                            logo = args?.getString("logo"),
-                            season = nextSeason,
-                            episode = nextEpisode,
-                            episodeName = null,
-                            genres = null,
-                            year = args?.getString("year"),
-                            contentId = contentId.takeIf { it.isNotBlank() },
-                            contentName = args?.getString("contentName"),
-                            runtime = null,
-                            returnToDetailOnBack = returnToDetailOnBack,
-                            returnToHomeOnBack = returnToHomeOnBack,
-                            profileId = args?.getString("profileId")?.toIntOrNull()
-                        )
-                        navController.navigate(route) {
-                            popUpTo(Screen.Player.route) { inclusive = true }
-                        }
-                    } else {
-                        if (exitReason == PlayerExitReason.StillWatchingPrompt) {
-                            val detailEntry = navController.currentBackStack.value
-                                .lastOrNull { it.destination.route?.startsWith("detail/") == true }
-                            if (detailEntry != null) {
-                                detailEntry.savedStateHandle["returnFocusSeason"] = null
-                                detailEntry.savedStateHandle["returnFocusEpisode"] = null
-                                val token = (detailEntry.savedStateHandle.get<Int>("heroRestoreToken") ?: 0) + 1
-                                detailEntry.savedStateHandle["heroRestoreToken"] = token
-                                navController.popBackStack(Screen.Detail.route, inclusive = false)
+                    },
+                    onPlaybackEnded = { nextVideoId, nextSeason, nextEpisode, exitReason ->
+                        val args = backStackEntry.arguments
+                        val contentType = args?.getString("contentType").orEmpty()
+                        val contentId = args?.getString("contentId").orEmpty()
+                        val returnToDetailOnBack = args?.getString("returnToDetailOnBack")
+                            ?.toBooleanStrictOrNull() == true
+                        val returnToHomeOnBack = args?.getString("returnToHomeOnBack")
+                            ?.toBooleanStrictOrNull() == true
+                        if (nextVideoId != null && nextSeason != null && nextEpisode != null) {
+                            val route = Screen.Stream.createRoute(
+                                videoId = nextVideoId,
+                                contentType = contentType,
+                                title = args?.getString("title").orEmpty(),
+                                poster = args?.getString("poster"),
+                                backdrop = args?.getString("backdrop"),
+                                logo = args?.getString("logo"),
+                                season = nextSeason,
+                                episode = nextEpisode,
+                                episodeName = null,
+                                genres = null,
+                                year = args?.getString("year"),
+                                contentId = contentId.takeIf { it.isNotBlank() },
+                                contentName = args?.getString("contentName"),
+                                runtime = null,
+                                returnToDetailOnBack = returnToDetailOnBack,
+                                returnToHomeOnBack = returnToHomeOnBack,
+                                profileId = args?.getString("profileId")?.toIntOrNull()
+                            )
+                            navController.navigate(route) {
+                                popUpTo(Screen.Player.route) { inclusive = true }
+                            }
+                        } else {
+                            if (exitReason == PlayerExitReason.StillWatchingPrompt) {
+                                val detailEntry = navController.currentBackStack.value
+                                    .lastOrNull { it.destination.route?.startsWith("detail/") == true }
+                                if (detailEntry != null) {
+                                    detailEntry.savedStateHandle["returnFocusSeason"] = null
+                                    detailEntry.savedStateHandle["returnFocusEpisode"] = null
+                                    val token = (detailEntry.savedStateHandle.get<Int>("heroRestoreToken") ?: 0) + 1
+                                    detailEntry.savedStateHandle["heroRestoreToken"] = token
+                                    navController.popBackStack(Screen.Detail.route, inclusive = false)
+                                } else {
+                                    val contentId = args?.getString("contentId").orEmpty()
+                                    val contentType = args?.getString("contentType").orEmpty()
+                                    val returnToHomeOnBack = args?.getString("returnToHomeOnBack")
+                                        ?.toBooleanStrictOrNull() == true
+                                    if (contentId.isNotBlank()) {
+                                        navController.navigate(
+                                            Screen.Detail.createRoute(
+                                                itemId = contentId,
+                                                itemType = contentType,
+                                                addonBaseUrl = null,
+                                                returnToHomeOnBack = returnToHomeOnBack,
+                                                heroBackdropUrl = args?.getString("backdrop")
+                                            )
+                                        ) {
+                                            popUpTo(Screen.Player.route) { inclusive = true }
+                                            launchSingleTop = true
+                                        }
+                                    } else {
+                                        val poppedToStream = navController.popBackStack(Screen.Stream.route, inclusive = true)
+                                        if (!poppedToStream) {
+                                            navController.popBackStack()
+                                        }
+                                    }
+                                }
                             } else {
                                 val contentId = args?.getString("contentId").orEmpty()
                                 val contentType = args?.getString("contentType").orEmpty()
                                 val returnToHomeOnBack = args?.getString("returnToHomeOnBack")
                                     ?.toBooleanStrictOrNull() == true
+                                val focusSeason = args?.getString("season")?.toIntOrNull()
+                                val focusEpisode = args?.getString("episode")?.toIntOrNull()
                                 if (contentId.isNotBlank()) {
-                                    navController.navigate(
-                                        Screen.Detail.createRoute(
-                                            itemId = contentId,
-                                            itemType = contentType,
-                                            addonBaseUrl = null,
-                                            returnToHomeOnBack = returnToHomeOnBack,
-                                            heroBackdropUrl = args?.getString("backdrop")
-                                        )
-                                    ) {
-                                        popUpTo(Screen.Player.route) { inclusive = true }
-                                        launchSingleTop = true
+                                    val detailEntry = navController.currentBackStack.value
+                                        .lastOrNull {
+                                            val itemId = it.arguments?.getString("itemId").orEmpty()
+                                            val itemType = it.arguments?.getString("itemType").orEmpty()
+                                            it.destination.route?.startsWith("detail/") == true &&
+                                                itemId == contentId &&
+                                                (itemType.isBlank() || contentType.isBlank() || itemType.equals(contentType, ignoreCase = true))
+                                        }
+                                    if (detailEntry != null) {
+                                        detailEntry.savedStateHandle["returnFocusSeason"] = focusSeason
+                                        detailEntry.savedStateHandle["returnFocusEpisode"] = focusEpisode
+                                        navController.popBackStack(Screen.Detail.route, inclusive = false)
+                                    } else {
+                                        navController.navigate(
+                                            Screen.Detail.createRoute(
+                                                itemId = contentId,
+                                                itemType = contentType,
+                                                addonBaseUrl = null,
+                                                returnFocusSeason = focusSeason,
+                                                returnFocusEpisode = focusEpisode,
+                                                returnToHomeOnBack = returnToHomeOnBack,
+                                                heroBackdropUrl = args?.getString("backdrop")
+                                            )
+                                        ) {
+                                            popUpTo(Screen.Player.route) { inclusive = true }
+                                            launchSingleTop = true
+                                        }
                                     }
                                 } else {
                                     val poppedToStream = navController.popBackStack(Screen.Stream.route, inclusive = true)
@@ -1150,107 +1195,65 @@ private fun PlaybackNavHost(
                                     }
                                 }
                             }
-                        } else {
-                            val contentId = args?.getString("contentId").orEmpty()
+                        }
+                    },
+                    onPlayRecommendation = { recommendation, manualSelection ->
+                        navigateFromPostPlay(
+                            recommendation = recommendation,
+                            playOnLoad = true,
+                            manualSelection = manualSelection
+                        )
+                    },
+                    onOpenRecommendationDetails = { recommendation ->
+                        navigateFromPostPlay(
+                            recommendation = recommendation,
+                            playOnLoad = false
+                        )
+                    },
+                    onOpenPartyMedia = ::openPartyMedia,
+                    onPlaybackErrorBack = {
+                        val returnedToStream = popBackToStream()
+                        if (!returnedToStream) {
+                            val args = backStackEntry.arguments
+                            val videoId = args?.getString("videoId").orEmpty()
                             val contentType = args?.getString("contentType").orEmpty()
-                            val returnToHomeOnBack = args?.getString("returnToHomeOnBack")
-                                ?.toBooleanStrictOrNull() == true
-                            val focusSeason = args?.getString("season")?.toIntOrNull()
-                            val focusEpisode = args?.getString("episode")?.toIntOrNull()
-                            if (contentId.isNotBlank()) {
-                                val detailEntry = navController.currentBackStack.value
-                                    .lastOrNull {
-                                        val itemId = it.arguments?.getString("itemId").orEmpty()
-                                        val itemType = it.arguments?.getString("itemType").orEmpty()
-                                        it.destination.route?.startsWith("detail/") == true &&
-                                            itemId == contentId &&
-                                            (itemType.isBlank() || contentType.isBlank() || itemType.equals(contentType, ignoreCase = true))
-                                    }
-                                if (detailEntry != null) {
-                                    detailEntry.savedStateHandle["returnFocusSeason"] = focusSeason
-                                    detailEntry.savedStateHandle["returnFocusEpisode"] = focusEpisode
-                                    navController.popBackStack(Screen.Detail.route, inclusive = false)
-                                } else {
-                                    navController.navigate(
-                                        Screen.Detail.createRoute(
-                                            itemId = contentId,
-                                            itemType = contentType,
-                                            addonBaseUrl = null,
-                                            returnFocusSeason = focusSeason,
-                                            returnFocusEpisode = focusEpisode,
-                                            returnToHomeOnBack = returnToHomeOnBack,
-                                            heroBackdropUrl = args?.getString("backdrop")
-                                        )
-                                    ) {
-                                        popUpTo(Screen.Player.route) { inclusive = true }
-                                        launchSingleTop = true
-                                    }
-                                }
+                            val title = args?.getString("title").orEmpty()
+
+                            if (videoId.isBlank() || contentType.isBlank() || title.isBlank()) {
+                                navController.popBackStack()
                             } else {
-                                val poppedToStream = navController.popBackStack(Screen.Stream.route, inclusive = true)
-                                if (!poppedToStream) {
-                                    navController.popBackStack()
+                                val route = Screen.Stream.createRoute(
+                                    videoId = videoId,
+                                    contentType = contentType,
+                                    title = title,
+                                    poster = args?.getString("poster"),
+                                    backdrop = args?.getString("backdrop"),
+                                    logo = args?.getString("logo"),
+                                    season = args?.getString("season")?.toIntOrNull(),
+                                    episode = args?.getString("episode")?.toIntOrNull(),
+                                    episodeName = args?.getString("episodeTitle"),
+                                    genres = null,
+                                    year = args?.getString("year"),
+                                    contentId = args?.getString("contentId"),
+                                    contentName = args?.getString("contentName"),
+                                    runtime = null,
+                                    manualSelection = true,
+                                    returnToDetailOnBack = args?.getString("returnToDetailOnBack")
+                                        ?.toBooleanStrictOrNull() == true,
+                                    returnToHomeOnBack = args?.getString("returnToHomeOnBack")
+                                        ?.toBooleanStrictOrNull() == true,
+                                    profileId = args?.getString("profileId")?.toIntOrNull()
+                                )
+
+                                navController.navigate(route) {
+                                    popUpTo(Screen.Player.route) { inclusive = true }
+                                    launchSingleTop = true
                                 }
                             }
                         }
                     }
-                },
-                onPlayRecommendation = { recommendation, manualSelection ->
-                    navigateFromPostPlay(
-                        recommendation = recommendation,
-                        playOnLoad = true,
-                        manualSelection = manualSelection
-                    )
-                },
-                onOpenRecommendationDetails = { recommendation ->
-                    navigateFromPostPlay(
-                        recommendation = recommendation,
-                        playOnLoad = false
-                    )
-                },
-                onOpenPartyMedia = ::openPartyMedia,
-                onPlaybackErrorBack = {
-                    val returnedToStream = popBackToStream()
-                    if (!returnedToStream) {
-                        val args = backStackEntry.arguments
-                        val videoId = args?.getString("videoId").orEmpty()
-                        val contentType = args?.getString("contentType").orEmpty()
-                        val title = args?.getString("title").orEmpty()
-
-                        if (videoId.isBlank() || contentType.isBlank() || title.isBlank()) {
-                            navController.popBackStack()
-                        } else {
-                            val route = Screen.Stream.createRoute(
-                                videoId = videoId,
-                                contentType = contentType,
-                                title = title,
-                                poster = args?.getString("poster"),
-                                backdrop = args?.getString("backdrop"),
-                                logo = args?.getString("logo"),
-                                season = args?.getString("season")?.toIntOrNull(),
-                                episode = args?.getString("episode")?.toIntOrNull(),
-                                episodeName = args?.getString("episodeTitle"),
-                                genres = null,
-                                year = args?.getString("year"),
-                                contentId = args?.getString("contentId"),
-                                contentName = args?.getString("contentName"),
-                                runtime = null,
-                                manualSelection = true,
-                                returnToDetailOnBack = args?.getString("returnToDetailOnBack")
-                                    ?.toBooleanStrictOrNull() == true,
-                                returnToHomeOnBack = args?.getString("returnToHomeOnBack")
-                                    ?.toBooleanStrictOrNull() == true,
-                                profileId = args?.getString("profileId")?.toIntOrNull()
-                            )
-
-                            navController.navigate(route) {
-                                popUpTo(Screen.Player.route) { inclusive = true }
-                                launchSingleTop = true
-                            }
-                        }
-                    }
-                }
-            )
+                )
+            }
         }
 
         rootComposable(Screen.Search.route) { backStackEntry ->
@@ -1274,7 +1277,9 @@ private fun PlaybackNavHost(
                         Screen.CatalogSeeAll.createRoute(catalogId, addonId, type, fromSearch = true)
                     )
                 },
-                onOpenDiscover = { navController.navigate(Screen.Discover.route) }
+                onOpenDiscover = { navController.navigate(Screen.Discover.route) },
+                onOpenPerson = { id, name, directs -> navController.navigate(Screen.CastDetail.createRoute(id, name, directs)) },
+                onOpenCloudFile = { info -> navController.navigate(cloudPlayerRoute(info)) }
             )
         }
 
@@ -1320,27 +1325,7 @@ private fun PlaybackNavHost(
                 onNavigateToCatalogSeeAll = { catalogId, addonId, type ->
                     navController.navigate(Screen.CatalogSeeAll.createRoute(catalogId, addonId, type))
                 },
-                onCloudPlaybackResolved = { info ->
-                    val filename = info.filename ?: info.file.name
-                    navController.navigate(
-                        Screen.Player.createRoute(
-                            streamUrl = info.url,
-                            title = filename,
-                            streamName = filename,
-                            contentType = "cloud",
-                            contentName = info.item.name,
-                            videoId = "${info.item.stableKey}:${info.file.stableKey}",
-                            season = 1,
-                            episode = info.sequenceIndex + 1,
-                            episodeTitle = filename,
-                            filename = filename,
-                            videoSize = info.videoSizeBytes,
-                            addonName = info.item.providerName,
-                            streamDescription = info.item.name,
-                            cloudSessionToken = info.sessionToken
-                        )
-                    )
-                }
+                onCloudPlaybackResolved = { info -> navController.navigate(cloudPlayerRoute(info)) }
             )
         }
 
@@ -1616,4 +1601,25 @@ private fun PlaybackNavHost(
             )
         }
     }
+}
+
+/** The player for a file kept in TorBox or another cloud. */
+private fun cloudPlayerRoute(info: com.nuvio.tv.core.cloud.CloudLibraryPlaybackInfo): String {
+    val filename = info.filename ?: info.file.name
+    return Screen.Player.createRoute(
+        streamUrl = info.url,
+        title = filename,
+        streamName = filename,
+        contentType = "cloud",
+        contentName = info.item.name,
+        videoId = "${info.item.stableKey}:${info.file.stableKey}",
+        season = 1,
+        episode = info.sequenceIndex + 1,
+        episodeTitle = filename,
+        filename = filename,
+        videoSize = info.videoSizeBytes,
+        addonName = info.item.providerName,
+        streamDescription = info.item.name,
+        cloudSessionToken = info.sessionToken
+    )
 }
