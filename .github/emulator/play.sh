@@ -16,24 +16,28 @@ get_app() { curl -sSfL --retry 3 -o app.apk "$APK_URL" && ls -la app.apk; }
 get_film() {
   sudo timeout 300 apt-get install -y -qq ffmpeg nginx-light > apt.log 2>&1
   # Prepared by an earlier run (see the cache of the workflow): nothing to download.
-  if [ ! -s www/hi10.mkv ]; then
+  if [ ! -s www/ass.mkv ]; then
   curl -sSfL --retry 6 --retry-delay 20 --retry-all-errors --speed-limit 50000 --speed-time 60 -o s.zip https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv.zip && unzip -qoj s.zip -d film && rm s.zip
   f=$(find film -name '*.mkv' -size +50M | head -1); ls -la film
   # As it comes: 1080p H.264, surround sound and subtitles in several languages.
   ffmpeg -y -loglevel error -ss 100 -i "$f" -t 200 -map 0 -c copy www/pelicula.mkv
   # Like an anime release: HEVC of 10 bits with styled subtitles (ASS).
-  ffmpeg -y -loglevel error -i "$f" -map 0:s:m:language:spa -ss 100 -t 90 es.ass || ffmpeg -y -loglevel error -ss 100 -t 90 -i "$f" -map 0:s:0 es.ass
+  # Cut before reading, so that the lines count from the start of the piece (as the video does).
+  ffmpeg -y -loglevel error -ss 100 -t 90 -i "$f" -map 0:s:m:language:spa -t 90 es.ass || ffmpeg -y -loglevel error -ss 100 -t 90 -i "$f" -map 0:s:0 -t 90 es.ass
+  sed -i '/^Dialogue: [0-9]*,[^,]*-/d' es.ass; grep ^Dialogue es.ass | sed -n '1,3p;$p'
   sed -i 's/^Style: Default,.*/Style: Default,DejaVu Serif,24,\&H0000E5FF,\&H000000FF,\&H00401060,\&H80000000,-1,0,0,0,100,100,0,0,1,2,1,2,10,10,18,1/' es.ass
   ffmpeg -y -loglevel error -ss 100 -t 90 -i "$f" -i es.ass -map 0:v:0 -map 0:a:0 -map 1:0 -c:v libx265 -preset ultrafast -crf 24 -pix_fmt yuv420p10le -x265-params log-level=error -c:a aac -ac 2 -c:s ass -metadata:s:s:0 language=spa www/anime.mkv
   # H.264 of 10 bits (Hi10P), as many anime of before.
   ffmpeg -y -loglevel error -ss 100 -t 70 -i "$f" -i es.ass -map 0:v:0 -map 0:a:0 -map 1:0 -c:v libx264 -preset superfast -crf 20 -pix_fmt yuv420p10le -c:a aac -ac 2 -c:s ass -metadata:s:s:0 language=spa www/hi10.mkv
+  # The usual H.264 with styled subtitles, that ExoPlayer plays by itself.
+  ffmpeg -y -loglevel error -ss 100 -t 70 -i "$f" -i es.ass -map 0:v:0 -map 0:a:0 -map 1:0 -c:v libx264 -preset superfast -crf 21 -pix_fmt yuv420p -c:a aac -ac 2 -c:s ass -metadata:s:s:0 language=spa www/ass.mkv
   fi
-  [ -s www/pelicula.mkv ] && [ -s www/anime.mkv ] && [ -s www/hi10.mkv ] || { echo "THE FILM COULD NOT BE PREPARED"; touch no-film; return; }
-  # The same three videos under three titles, so that none resumes where another one was left.
+  [ -s www/pelicula.mkv ] && [ -s www/anime.mkv ] && [ -s www/hi10.mkv ] && [ -s www/ass.mkv ] || { echo "THE FILM COULD NOT BE PREPARED"; touch no-film; return; }
+  # The same videos under one title each, so that none resumes where another one was left.
   mkdir -p www/stream/movie && cp "$HERE/addon/manifest.json" www/
-  for id in tt1727587 tt1254207 tt0807840; do cp "$HERE/addon/tt1727587.json" www/stream/movie/$id.json; done
+  for id in tt1727587 tt1254207 tt0807840 tt2285752; do cp "$HERE/addon/tt1727587.json" www/stream/movie/$id.json; done
   sudo cp -r www/* /var/www/html/ && sudo service nginx start
-  for v in pelicula anime hi10; do ffprobe -v error -show_entries stream=codec_name,profile,width,height,pix_fmt -of csv=p=0 www/$v.mkv | sed "s/^/$v: /"; done
+  for v in pelicula anime hi10 ass; do ffprobe -v error -show_entries stream=codec_name,profile,width,height,pix_fmt -of csv=p=0 www/$v.mkv | sed "s/^/$v: /"; done
 }
 get_android & get_app & get_film & wait
 [ ! -e no-film ] || exit 1

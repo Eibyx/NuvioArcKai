@@ -46,8 +46,16 @@ sleep 6; key $RIGHT $RIGHT $RIGHT; sleep 5; shot exo-adelante; here exo-adelante
 wait $rec; adb pull /sdcard/exo.mp4 "$OUT/exo.mp4" > /dev/null
 key $BACK $BACK; sleep 3
 
+# Styled subtitles in ExoPlayer.
+film ass "Prueba ASS" 14 tt2285752
+for i in 1 2 3 4; do shot "ass-$i"; sleep 2; done
+key $RIGHT $RIGHT; sleep 5; shot ass-adelante; here ass-adelante
+wait $rec; adb pull /sdcard/ass.mp4 "$OUT/ass.mp4" > /dev/null
+key $BACK $BACK; sleep 3
+
 # Like an anime release: this Android cannot decode it, so the player goes to mpv on its own.
 film mpv "Prueba anime" 25 tt1254207
+for i in 1 2 3 4; do shot "mpv-$i"; sleep 2; done
 key $OK; sleep 1.2; shot mpv-pausa; key $OK; sleep 6; shot mpv-despues
 key $RIGHT $RIGHT $RIGHT; sleep 6; shot mpv-adelante; here mpv-adelante
 key $DOWN; sleep 1; ui tap "Info" 6; sleep 1.5; shot mpv-info; key $BACK
@@ -55,7 +63,8 @@ wait $rec; adb pull /sdcard/mpv.mp4 "$OUT/mpv.mp4" > /dev/null
 key $BACK $BACK; sleep 3
 
 # The older anime format, H.264 of 10 bits: no TV decodes it, and mpv does without its chip.
-film hi10 "Prueba Hi10P" 25 tt0807840
+film hi10 "Prueba Hi10P" 20 tt0807840
+for i in 1 2 3 4; do shot "hi10-$i"; sleep 2; done
 key $RIGHT $RIGHT; sleep 6; shot hi10-adelante; here hi10-adelante
 wait $rec; adb pull /sdcard/hi10.mp4 "$OUT/hi10.mp4" > /dev/null
 adb logcat -d -v time | grep -aE "KaiDiagnostics|PlayerStartup|using font provider|Using font provider|fontconfig|SystemFontCache|PlayerWarmUp|FORMAT_FALLBACK" | cut -c1-190
