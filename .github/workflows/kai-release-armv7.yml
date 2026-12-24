@@ -110,8 +110,8 @@ jobs:
         run: |
           set -euo pipefail
           out=app/build/outputs/apk/lite/release
-          package=com.eibyx.nuviolitekai; label=NuvioLiteKai
-          if [[ "${EDITION}" == 2 ]]; then package=com.eibyx.nuviomodern; label='Nuvio Modern'; fi
+          package=com.eibyx.nuviolitekai; label=NuvioLiteKai; suffix=litekai
+          if [[ "${EDITION}" == 2 ]]; then package=com.eibyx.nuviomodern; label='Nuvio Modern'; suffix=modern; fi
           mapfile -t apks < <(find "${out}" -maxdepth 1 -name '*.apk' | sort)
           [[ "${#apks[@]}" == 1 && "${apks[0]}" == "${out}/app-lite-armeabi-v7a-release.apk" ]] || { echo "Expected only the armeabi-v7a APK, found: ${apks[*]}" >&2; exit 1; }
           apk="${apks[0]}"
@@ -123,7 +123,7 @@ jobs:
           [[ "${cert}" =~ ^[0-9a-f]{64}$ ]] || { echo "No signer certificate SHA-256 in apksigner output" >&2; exit 1; }
           grep -qi 'CN=Android Debug' apksigner.txt && { echo "Signed with a debug certificate" >&2; exit 1; } || true
           "${bt}/aapt2" dump badging "${apk}" > badging.txt
-          grep -q "package: name='${package}' versionCode='${{ inputs.version_code }}' versionName='${{ inputs.version_name }}-litekai'" badging.txt
+          grep -q "package: name='${package}' versionCode='${{ inputs.version_code }}' versionName='${{ inputs.version_name }}-${suffix}'" badging.txt
           grep -q "^application-label:'${label}'$" badging.txt
           [[ "$(grep '^native-code:' badging.txt)" == "native-code: 'armeabi-v7a'" ]]
           for lib in libmpv.so libasskt.so; do
