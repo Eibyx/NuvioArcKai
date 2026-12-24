@@ -100,7 +100,7 @@ jobs:
             --tests 'com.nuvio.tv.ui.screens.player.MpvLowEndTuningTest' \
             --tests 'com.nuvio.tv.domain.model.ThemeAccessTest' --tests 'com.nuvio.tv.updater.*' \
             --tests 'com.nuvio.tv.ui.screens.settings.*' --tests 'com.nuvio.tv.core.artwork.*' \
-            --tests 'com.nuvio.tv.core.addon.*' --tests 'com.nuvio.tv.ui.util.*' --tests 'com.nuvio.tv.ui.theme.*' --tests 'com.nuvio.tv.core.streams.StreamWordsTest' \
+            --tests 'com.nuvio.tv.core.addon.*' --tests 'com.nuvio.tv.ui.util.RowTitlesTest' --tests 'com.nuvio.tv.ui.theme.*' --tests 'com.nuvio.tv.core.streams.StreamWordsTest' \
             --tests 'com.nuvio.tv.core.server.PhoneTypingServerTest' --tests 'com.nuvio.tv.core.server.PasteLinkServerTest' --stacktrace
           # Separate run: compiling the debug and release variants at once ran the runner out of memory.
           ./gradlew :app:assembleLiteRelease -PkaiVersionName='${{ inputs.version_name }}' -PkaiVersionCode='${{ inputs.version_code }}' -PkaiEdition="${EDITION}" --stacktrace

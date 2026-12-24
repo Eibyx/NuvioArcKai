@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.kai
 
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -17,13 +18,14 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,12 +35,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
@@ -49,6 +55,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -383,28 +392,92 @@ fun KaiRound(
                 modifier = Modifier.size(size * 0.46f)
             )
         }
-        if (focused && showName) KaiCaption(name, size)
+        if (showName) KaiBubble(name, size, focused)
     }
 }
 
-/** Drawn under a button without taking any room in the layout. */
+/**
+ * Balloon with the name of a round button, in the colours of the theme. It pops out of the button
+ * with a small bounce, above it or below it where there is room, and never leaves the screen.
+ */
 @Composable
-private fun BoxScope.KaiCaption(name: String, buttonSize: Dp) {
+private fun BoxScope.KaiBubble(name: String, buttonSize: Dp, focused: Boolean) {
+    val shown = animateFloatAsState(
+        targetValue = if (focused) 1f else 0f,
+        animationSpec = if (focused) spring(dampingRatio = 0.52f, stiffness = 420f) else tween(110),
+        label = "bubble"
+    )
+    val visible by remember(focused) { derivedStateOf { focused || shown.value > 0.01f } }
+    if (!visible) return
+    val colors = NuvioTheme.colors
+    val gradient = NuvioTheme.palette.accentGradient
+    val ink = NuvioTheme.palette.onSecondary
+    val screen = LocalWindowInfo.current.containerSize
+    var centre by remember { mutableStateOf(Offset(-1f, -1f)) }
+    val fits = { width: Float, margin: Float ->
+        if (centre.x < 0f || width + margin * 2 >= screen.width) 0f
+        else centre.x.coerceIn(width / 2 + margin, screen.width - width / 2 - margin) - centre.x
+    }
     Box(
         modifier = Modifier
             .matchParentSize()
-            .graphicsLayer { translationY = (buttonSize * 0.5f + 12.dp).toPx() },
+            .onGloballyPositioned { centre = it.boundsInWindow(clipBounds = false).center },
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = name,
-            color = kaiInk(),
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Visible,
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
-            modifier = Modifier.wrapContentWidth(unbounded = true)
-        )
+        Box(
+            modifier = Modifier
+                .wrapContentSize(unbounded = true)
+                .graphicsLayer {
+                    val away = (buttonSize * 0.5f + 9.dp).toPx() + size.height / 2
+                    val above = centre.y - away - size.height / 2 > 0f
+                    val shift = fits(size.width, 10.dp.toPx())
+                    val grown = shown.value
+                    // It comes out of the button: it grows from its tail and moves away from it.
+                    transformOrigin = TransformOrigin(0.5f - shift / size.width.coerceAtLeast(1f), if (above) 1f else 0f)
+                    scaleX = grown.coerceAtLeast(0f)
+                    scaleY = grown.coerceAtLeast(0f)
+                    alpha = (grown * 1.8f).coerceIn(0f, 1f)
+                    translationX = shift
+                    translationY = away * if (above) -1f else 1f
+                }
+                .drawWithCache {
+                    val brush = if (gradient.size > 1) {
+                        Brush.linearGradient(gradient, Offset.Zero, Offset(size.width, size.height))
+                    } else {
+                        SolidColor(gradient.firstOrNull() ?: colors.Primary)
+                    }
+                    val shine = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.3f), Color.Transparent), endY = size.height * 0.6f)
+                    val radius = CornerRadius(size.height / 2)
+                    val half = 5.5.dp.toPx()
+                    val tall = 5.dp.toPx()
+                    val tail = Path()
+                    onDrawBehind {
+                        val above = centre.y - (buttonSize * 0.5f + 9.dp).toPx() - size.height > 0f
+                        val x = (size.width / 2 - fits(size.width, 10.dp.toPx()))
+                            .coerceIn(size.height / 2, (size.width - size.height / 2).coerceAtLeast(size.height / 2))
+                        val edge = if (above) size.height - 1f else 1f
+                        val tip = if (above) edge + tall else edge - tall
+                        tail.rewind()
+                        tail.moveTo(x - half, edge)
+                        tail.quadraticTo(x - half * 0.3f, edge, x, tip)
+                        tail.quadraticTo(x + half * 0.3f, edge, x + half, edge)
+                        tail.close()
+                        drawPath(tail, brush)
+                        drawRoundRect(brush, cornerRadius = radius)
+                        drawRoundRect(shine, cornerRadius = radius)
+                    }
+                }
+                .padding(horizontal = 13.dp, vertical = 5.5.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = name,
+                color = ink,
+                maxLines = 1,
+                softWrap = false,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            )
+        }
     }
 }
 

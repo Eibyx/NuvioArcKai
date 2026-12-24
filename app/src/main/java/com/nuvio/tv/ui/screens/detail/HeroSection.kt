@@ -142,7 +142,7 @@ fun HeroContentSection(
         modifier = Modifier
             .fillMaxWidth()
             .height(DetailHeroHeight)
-            .padding(start = KaiMargin, end = KaiMargin, bottom = 27.dp),
+            .padding(start = KaiMargin, end = KaiMargin, bottom = 18.dp),
         verticalArrangement = Arrangement.Bottom
     ) {
         KaiLogo(
