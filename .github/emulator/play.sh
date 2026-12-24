@@ -4,7 +4,7 @@
 set -u
 export ANDROID_USER_HOME=$HOME/.android ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p "$ANDROID_AVD_HOME"
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$PWD; OUT=$ROOT/out; mkdir -p "$OUT" work/www; cd work
-APK_URL=${APK_URL:-https://github.com/Eibyx/NuvioArcKai/releases/download/modern-3.0.0/NuvioModern-armeabi-v7a.apk}
+APK_URL=${APK_URL:-https://github.com/Eibyx/NuvioArcKai/releases/download/modern-3.0.1/NuvioModern-armeabi-v7a.apk}
 APP=com.eibyx.nuviomodern
 SDK=${ANDROID_HOME:-/usr/local/lib/android/sdk}; export PATH=$SDK/platform-tools:$SDK/emulator:$SDK/cmdline-tools/latest/bin:$PATH
 IMG="system-images;android-30;google_apis;x86"
@@ -15,7 +15,9 @@ get_android() { (yes 2>/dev/null || true) | sdkmanager --install emulator platfo
 get_app() { curl -sSfL --retry 3 -o app.apk "$APK_URL" && ls -la app.apk; }
 get_film() {
   sudo apt-get install -y -qq ffmpeg nginx-light > apt.log 2>&1
-  curl -sSfL --retry 3 -o s.zip https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv.zip && unzip -qoj s.zip -d film && rm s.zip
+  # Prepared by an earlier run (see the cache of the workflow): nothing to download.
+  if [ ! -s www/hi10.mkv ]; then
+  curl -sSfL --retry 6 --retry-delay 20 --retry-all-errors -o s.zip https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv.zip && unzip -qoj s.zip -d film && rm s.zip
   f=$(find film -name '*.mkv' -size +50M | head -1); ls -la film
   # As it comes: 1080p H.264, surround sound and subtitles in several languages.
   ffmpeg -y -loglevel error -ss 100 -i "$f" -t 200 -map 0 -c copy www/pelicula.mkv
@@ -25,11 +27,16 @@ get_film() {
   ffmpeg -y -loglevel error -ss 100 -t 90 -i "$f" -i es.ass -map 0:v:0 -map 0:a:0 -map 1:0 -c:v libx265 -preset ultrafast -crf 24 -pix_fmt yuv420p10le -x265-params log-level=error -c:a aac -ac 2 -c:s ass -metadata:s:s:0 language=spa www/anime.mkv
   # H.264 of 10 bits (Hi10P), as many anime of before.
   ffmpeg -y -loglevel error -ss 100 -t 70 -i "$f" -i es.ass -map 0:v:0 -map 0:a:0 -map 1:0 -c:v libx264 -preset superfast -crf 20 -pix_fmt yuv420p10le -c:a aac -ac 2 -c:s ass -metadata:s:s:0 language=spa www/hi10.mkv
-  mkdir -p www/stream/movie && cp "$HERE/addon/manifest.json" www/ && cp "$HERE/addon/tt1727587.json" www/stream/movie/
+  fi
+  [ -s www/pelicula.mkv ] && [ -s www/anime.mkv ] && [ -s www/hi10.mkv ] || { echo "THE FILM COULD NOT BE PREPARED"; touch no-film; return; }
+  # The same three videos under three titles, so that none resumes where another one was left.
+  mkdir -p www/stream/movie && cp "$HERE/addon/manifest.json" www/
+  for id in tt1727587 tt1254207 tt0807840; do cp "$HERE/addon/tt1727587.json" www/stream/movie/$id.json; done
   sudo cp -r www/* /var/www/html/ && sudo service nginx start
   for v in pelicula anime hi10; do ffprobe -v error -show_entries stream=codec_name,profile,width,height,pix_fmt -of csv=p=0 www/$v.mkv | sed "s/^/$v: /"; done
 }
 get_android & get_app & get_film & wait
+[ ! -e no-film ] || exit 1
 curl -sI http://127.0.0.1/pelicula.mkv | grep -i ranges
 
 echo no | avdmanager create avd -f -n tv -k "$IMG" | tail -2; [ -f "$ANDROID_AVD_HOME/tv.avd/config.ini" ] || { echo "no virtual device"; exit 1; }
