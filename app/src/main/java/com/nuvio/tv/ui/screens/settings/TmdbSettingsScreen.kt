@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.activity.compose.BackHandler
@@ -53,12 +54,11 @@ fun TmdbSettingsContent(
     initialFocusRequester: FocusRequester? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val hasKey by viewModel.hasKey.collectAsStateWithLifecycle()
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var showKeyDialog by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    Column(modifier = SettingsPageFrame, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SettingsDetailHeader(
             title = stringResource(R.string.tmdb_title),
             subtitle = stringResource(R.string.tmdb_subtitle)
@@ -70,20 +70,24 @@ fun TmdbSettingsContent(
                 .weight(1f)
         ) {
             val tmdbListState = rememberLazyListState()
-            SettingsJumpScroll(tmdbListState, SettingsCategory.INTEGRATION)
             Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 state = tmdbListState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = NuvioTheme.spacing.sm),
+                contentPadding = PaddingValues(top = 7.dp, bottom = 30.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                item(key = "tmdb_enabled") {
-                    SettingsToggleRow(
-                        title = stringResource(R.string.tmdb_enable_title),
-                        subtitle = stringResource(R.string.tmdb_enable_subtitle),
-                        checked = uiState.enabled,
-                        onToggle = { viewModel.onEvent(TmdbSettingsEvent.ToggleEnabled(!uiState.enabled)) },
+                item(key = "tmdb_key") {
+                    SettingsActionRow(
+                        title = tr("Tu clave de TMDB", "Your TMDB key"),
+                        subtitle = tr("Con ella salen las fotos del elenco, la página de cada actor, los tráilers y los títulos ", "It brings the photos of the cast, the page of each actor, the trailers and similar ") +
+                            tr("parecidos. Es gratis y se guarda cifrada. Si la pusiste en tu Nuvio del celular, llega sola con tu cuenta.", "titles. It is free and stored encrypted. If you entered it in Nuvio on your phone, it arrives with your account."),
+                        value = when (hasKey) {
+                            true -> tr("Lista", "Ready")
+                            false -> tr("Falta", "Missing")
+                            null -> null
+                        },
+                        onClick = { showKeyDialog = true },
                         modifier = Modifier
                             .padding(top = NuvioTheme.spacing.xxs)
                             .then(
@@ -92,6 +96,15 @@ fun TmdbSettingsContent(
                                 } else {
                                     Modifier
                                 })
+                    )
+                }
+
+                item(key = "tmdb_enabled") {
+                    SettingsToggleRow(
+                        title = stringResource(R.string.tmdb_enable_title),
+                        subtitle = stringResource(R.string.tmdb_enable_subtitle),
+                        checked = uiState.enabled,
+                        onToggle = { viewModel.onEvent(TmdbSettingsEvent.ToggleEnabled(!uiState.enabled)) }
                     )
                 }
 
@@ -207,7 +220,17 @@ fun TmdbSettingsContent(
                     )
                 }
 
-                if (AppFeaturePolicy.inAppTrailerPlaybackEnabled) {
+                item(key = "tmdb_season_posters") {
+                    SettingsToggleRow(
+                        title = stringResource(R.string.tmdb_season_posters_title),
+                        subtitle = stringResource(R.string.tmdb_season_posters_subtitle),
+                        checked = uiState.useSeasonPosters,
+                        enabled = uiState.enabled,
+                        onToggle = { viewModel.onEvent(TmdbSettingsEvent.ToggleSeasonPosters(!uiState.useSeasonPosters)) }
+                    )
+                }
+
+                if (AppFeaturePolicy.trailerPlaybackEnabled) {
                     item(key = "tmdb_trailers") {
                         SettingsToggleRow(
                             title = stringResource(R.string.tmdb_trailers_title),
@@ -255,6 +278,14 @@ fun TmdbSettingsContent(
             SettingsVerticalScrollIndicators(state = tmdbListState)
             }
         }
+    }
+
+    if (showKeyDialog) {
+        TmdbKeyDialog(
+            onSave = viewModel::saveKey,
+            onSaved = { showKeyDialog = false },
+            onDismiss = { showKeyDialog = false }
+        )
     }
 
     if (showLanguageDialog) {

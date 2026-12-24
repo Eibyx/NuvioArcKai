@@ -1,10 +1,11 @@
 package com.nuvio.tv.data.repository
 
+import com.nuvio.tv.core.logging.redactedUrlForLog
 import android.content.Context
 import android.util.Log
+import com.nuvio.tv.core.device.DeviceMemoryTier
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.network.safeApiCall
-import com.nuvio.tv.core.logging.redactLinksForLog
 import com.nuvio.tv.data.local.AddonPreferences
 import com.nuvio.tv.data.mediaserver.ServerItemRef
 import com.nuvio.tv.data.remote.api.AddonApi
@@ -12,20 +13,16 @@ import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.Subtitle
 import com.nuvio.tv.domain.model.enabledAddons
 import com.nuvio.tv.domain.repository.SubtitleRepository
-import com.nuvio.tv.core.health.AddonHealthStore
-import com.nuvio.tv.core.health.HealthOutcome
-import com.nuvio.tv.core.util.canonicalizeAddonUrl
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
@@ -33,10 +30,8 @@ import javax.inject.Inject
 class SubtitleRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: AddonApi,
-    private val addonRepository: AddonRepositoryImpl,
-    private val healthStore: AddonHealthStore
+    private val addonRepository: AddonRepositoryImpl
 ) : SubtitleRepository {
-    private val healthScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     companion object {
         private const val TAG = "SubtitleRepository"
@@ -86,13 +81,16 @@ class SubtitleRepositoryImpl @Inject constructor(
         val accumulatedSubtitles = java.util.Collections.synchronizedList(mutableListOf<Subtitle>())
 
         // Fetch subtitles from all addons in parallel and stream results immediately
+        val addonFetchSemaphore = Semaphore(DeviceMemoryTier.streamFetchConcurrency)
         val result = supervisorScope {
             subtitleAddons.map { addon ->
                 async {
                     val addonStartMs = System.currentTimeMillis()
                     val subtitles = try {
-                        withTimeoutOrNull(PER_ADDON_TIMEOUT_MS) {
-                            fetchSubtitlesFromAddon(addon, type, id, videoId, videoHash, videoSize, filename)
+                        addonFetchSemaphore.withPermit {
+                            withTimeoutOrNull(PER_ADDON_TIMEOUT_MS) {
+                                fetchSubtitlesFromAddon(addon, type, id, videoId, videoHash, videoSize, filename)
+                            }
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -195,13 +193,11 @@ class SubtitleRepositoryImpl @Inject constructor(
             "$basePath/subtitles/$encodedType/$encodedActualId.json$baseQuery"
         }
         
-        Log.d(TAG, "Fetching subtitles from ${addon.name}: ${subtitleUrl.redactLinksForLog()}")
+        Log.d(TAG, "Fetching subtitles from ${addon.name}: ${subtitleUrl.redactedUrlForLog()}")
         
-        val healthT0 = android.os.SystemClock.elapsedRealtime()
         return try {
             when (val result = safeApiCall(context) { api.getSubtitles(subtitleUrl) }) {
                 is NetworkResult.Success -> {
-                    recordAddonHealth(addon.baseUrl, HealthOutcome.SUCCESS, android.os.SystemClock.elapsedRealtime() - healthT0)
                     val subtitles = result.data.subtitles?.mapNotNull { dto ->
                         val url = dto.url?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                         val lang = dto.lang?.takeIf { it.isNotBlank() } ?: dto.language?.takeIf { it.isNotBlank() } ?: "und"
@@ -212,7 +208,8 @@ class SubtitleRepositoryImpl @Inject constructor(
                             lang = lang,
                             addonName = addon.displayName,
                             addonLogo = addon.logo,
-                            headers = dto.headers
+                            headers = dto.headers,
+                            label = dto.label?.trim()?.takeIf { it.isNotBlank() }
                         )
                     } ?: emptyList()
                     
@@ -220,25 +217,17 @@ class SubtitleRepositoryImpl @Inject constructor(
                     subtitles
                 }
                 is NetworkResult.Error -> {
-                    recordAddonHealth(addon.baseUrl, HealthOutcome.FAILURE, android.os.SystemClock.elapsedRealtime() - healthT0)
                     Log.e(TAG, "Failed to fetch subtitles from ${addon.name}: code=${result.code} message=${result.message}")
                     emptyList()
                 }
                 NetworkResult.Loading -> emptyList()
             }
         } catch (e: Exception) {
-            recordAddonHealth(addon.baseUrl, HealthOutcome.FAILURE, android.os.SystemClock.elapsedRealtime() - healthT0)
             Log.e(TAG, "Exception fetching subtitles from ${addon.name}", e)
             emptyList()
         }
     }
     
-    private fun recordAddonHealth(baseUrl: String, outcome: HealthOutcome, latencyMs: Long) {
-        healthScope.launch {
-            healthStore.record(AddonHealthStore.addonKey(canonicalizeAddonUrl(baseUrl)), outcome, latencyMs)
-        }
-    }
-
     private fun buildExtraParams(
         videoHash: String?,
         videoSize: Long?,

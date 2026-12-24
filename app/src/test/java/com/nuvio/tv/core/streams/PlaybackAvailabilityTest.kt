@@ -22,6 +22,14 @@ class PlaybackAvailabilityTest {
     }
 
     @Test
+    fun `it waits only for add-ons that are on and have not answered`() {
+        val silent = addon().copy(version = "", resources = emptyList())
+        assertTrue(PlaybackAvailability(addons = listOf(addon(), silent)).waitsForAddons)
+        assertFalse(PlaybackAvailability(addons = listOf(addon(), silent.copy(enabled = false))).waitsForAddons)
+        assertFalse(PlaybackAvailability().waitsForAddons)
+    }
+
+    @Test
     fun `addon must be enabled and match the type and video prefix`() {
         val available = PlaybackAvailability(addons = listOf(addon()))
         assertTrue(available.canStream("movie", "tt123"))

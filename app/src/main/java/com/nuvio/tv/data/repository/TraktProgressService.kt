@@ -27,7 +27,6 @@ import com.nuvio.tv.data.remote.dto.trakt.TraktUserEpisodeHistoryItemDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktWatchedMovieItemDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktWatchedShowItemDto
 import com.nuvio.tv.domain.model.WatchProgress
-import com.nuvio.tv.domain.model.WatchedItem
 import com.nuvio.tv.domain.repository.MetaRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -39,20 +38,16 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.dropWhile
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -60,6 +55,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -90,14 +86,11 @@ class TraktProgressService @Inject constructor(
     private val layoutPreferenceDataStore: com.nuvio.tv.data.local.LayoutPreferenceDataStore,
     private val traktEpisodeMappingService: TraktEpisodeMappingService,
     private val profileManager: ProfileManager,
-    private val watchedSeriesStateHolder: com.nuvio.tv.data.local.WatchedSeriesStateHolder,
-    private val traktAuthDataStore: com.nuvio.tv.data.local.TraktAuthDataStore,
-    private val savedWatchedMovies: TraktSavedWatchedMovies
+    private val watchedSeriesStateHolder: com.nuvio.tv.data.local.WatchedSeriesStateHolder
 ) {
     companion object {
         private const val TAG = "TraktProgressSvc"
         private const val WATCHED_PAGE_LIMIT = 250
-        private const val PROFILE_READY_WAIT_MS = 5_000L
         private const val WATCHED_MAX_PAGES = 1_000
         private const val WATCHED_SHOWS_EXTENDED = "progress"
         private val MAPPING_CONCURRENCY =
@@ -177,8 +170,6 @@ class TraktProgressService @Inject constructor(
     private val optimisticProgress = MutableStateFlow<Map<String, OptimisticProgressEntry>>(emptyMap())
     private val metadataState = MutableStateFlow<Map<String, ContentMetadata>>(emptyMap())
     private val watchedMoviesState = MutableStateFlow<Set<String>>(emptySet())
-    private val watchedMovieHistory = MutableStateFlow<List<WatchedItem>>(emptyList())
-    private val watchedMoviesRestored = MutableStateFlow(false)
     private val watchedShowSeedsState = MutableStateFlow<List<WatchProgress>>(emptyList())
     /** Content IDs of shows dropped on Trakt (from users/hidden/progress_watched). */
     private val hiddenProgressShowIds = MutableStateFlow<Set<String>>(emptySet())
@@ -198,8 +189,6 @@ class TraktProgressService @Inject constructor(
     private val cacheMutex = Mutex()
     private val metadataMutex = Mutex()
     private val watchedMoviesMutex = Mutex()
-    private val watchedMoviesWriteLock = Any()
-    private val watchedMoviesAccountGeneration = AtomicLong(0L)
     private val watchedShowSeedsMutex = Mutex()
     private val episodeProgressMutex = Mutex()
     private val inFlightMetadataKeys = mutableSetOf<String>()
@@ -285,30 +274,14 @@ class TraktProgressService @Inject constructor(
                     if (isInitialEmission) {
                         // The initial emission is the current profile loaded from storage
                         // on cold start. Don't emit a refresh signal here — the refresh
-                        // loop's onStart already fires the first fetch, and emitting here
+                        // loop already fires the first fetch by itself, and emitting here
                         // would cancel that in-flight fetch via collectLatest.
                         isInitialEmission = false
                         return@collectLatest
                     }
                     resetProfileScopedState()
-                    restoreSavedWatchedMovies()
                     refreshSignals.tryEmit(Unit)
                 }
-        }
-        scope.launch {
-            withTimeoutOrNull(PROFILE_READY_WAIT_MS) { profileManager.activeProfileReady.first { it } }
-            restoreSavedWatchedMovies()
-        }
-        scope.launch {
-            while (true) {
-                try {
-                    dropWatchedMoviesOfSignedOutAccounts()
-                } catch (e: Exception) {
-                    currentCoroutineContext().ensureActive()
-                    Log.w(TAG, "Saved watched movies account check restarted", e)
-                    delay(1_000L)
-                }
-            }
         }
         scope.launch {
             traktSettingsDataStore.continueWatchingDaysCap.collectLatest { days ->
@@ -316,31 +289,20 @@ class TraktProgressService @Inject constructor(
             }
         }
         scope.launch {
-            // Without a Trakt account on this profile there is nothing to poll.
-            traktAuthDataStore.state
-                .map { it.isAuthenticated }
-                .distinctUntilChanged()
-                .flatMapLatest { signedIn ->
-                    if (signedIn) {
-                        refreshEvents()
-                    } else {
-                        consecutiveRefreshFailures = 0
-                        refreshIntervalMs = baseRefreshIntervalMs
-                        emptyFlow()
-                    }
+            refreshEvents().collectLatest {
+                if (!traktAuthService.getCurrentAuthState().isAuthenticated) {
+                    trace("refresh skipped: not signed in to Trakt")
+                    return@collectLatest
                 }
-                .collectLatest {
-                    val success = try {
-                        refreshRemoteSnapshot()
-                        true
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        logRefreshFailure("Failed to refresh remote snapshot", e)
-                        false
-                    }
-                    updateRefreshBackoff(success)
+                val success = try {
+                    refreshRemoteSnapshot()
+                    true
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to refresh remote snapshot", e)
+                    false
                 }
+                updateRefreshBackoff(success)
+            }
         }
     }
 
@@ -353,8 +315,6 @@ class TraktProgressService @Inject constructor(
         optimisticProgress.value = emptyMap()
         metadataState.value = emptyMap()
         watchedMoviesState.value = emptySet()
-        watchedMovieHistory.value = emptyList()
-        watchedMoviesRestored.value = false
         watchedShowSeedsState.value = emptyList()
         hiddenProgressShowIds.value = emptySet()
         episodeProgressState.value = emptyMap()
@@ -590,29 +550,6 @@ class TraktProgressService @Inject constructor(
         return hasLoadedRemoteProgress
     }
 
-    /** Finished films and shows as Trakt lists them, one entry a title, newest first. */
-    fun observeTasteHistory(): Flow<List<WatchedItem>> = flow {
-        getWatchedMoviesSnapshot(forceRefresh = !hasLoadedWatchedMovies)
-        getWatchedShowSeedsSnapshot(forceRefresh = false)
-        emitAll(
-            combine(watchedMovieHistory, observeWatchedShowSeeds()) { movies, shows ->
-                val episodes = getWatchedShowEpisodes()
-                (movies + shows.flatMap { show ->
-                    val seen = episodes[show.contentId].orEmpty().ifEmpty { setOf<Pair<Int?, Int?>>(null to null) }
-                    seen.map { (season, episode) ->
-                        WatchedItem(show.contentId, "series", show.name, season, episode, show.lastWatched, show.poster)
-                    }
-                }).sortedByDescending { it.watchedAt }
-            }
-        )
-    }.distinctUntilChanged()
-
-    private fun watchedMovieToItem(item: TraktWatchedMovieItemDto): WatchedItem? {
-        val movie = item.movie ?: return null
-        val id = movie.ids?.tmdb?.let { "tmdb:$it" } ?: movie.ids?.imdb?.takeIf { it.isNotBlank() } ?: return null
-        return WatchedItem(contentId = id, contentType = "movie", title = movie.title.orEmpty(), watchedAt = parseIsoToMillis(item.lastWatchedAt))
-    }
-
     fun observeWatchedShowSeeds(): Flow<List<WatchProgress>> {
         return combine(
             watchedShowSeedsState,
@@ -643,13 +580,6 @@ class TraktProgressService @Inject constructor(
      * Keys are content IDs, values are sets of (season, episode) pairs.
      */
     fun getWatchedShowEpisodes(): Map<String, Set<Pair<Int, Int>>> = watchedShowEpisodesMap
-
-    /** The watched shows already loaded, without asking Trakt; null before the first load. */
-    fun currentWatchedShowSeeds(): List<WatchProgress>? =
-        if (hasLoadedWatchedShowSeeds) watchedShowSeedsState.value else null
-
-    /** Content ids of the shows dropped on Trakt, as last loaded. */
-    fun currentDroppedShowIds(): Set<String> = hiddenProgressShowIds.value
 
     /**
      * Returns sibling ID mapping from Trakt: each content ID maps to its
@@ -737,14 +667,8 @@ class TraktProgressService @Inject constructor(
     }
 
     fun observeAllWatchedMovieIds(): Flow<Set<String>> {
-        return combine(
-            watchedMoviesState,
-            optimisticProgress,
-            watchedMoviesRestored
-        ) { _, optimistic, restored ->
-            if (!restored) return@combine null
-            // The flag can arrive before the list set just ahead of it, so read the list itself.
-            val result = watchedMoviesState.value.toMutableSet()
+        return combine(watchedMoviesState, optimisticProgress) { watchedMovies, optimistic ->
+            val result = watchedMovies.toMutableSet()
             optimistic.forEach { (key, entry) ->
                 when {
                     entry.progress.isCompleted() -> result.add(key)
@@ -753,81 +677,14 @@ class TraktProgressService @Inject constructor(
             }
             result as Set<String>
         }
-            .filterNotNull()
             .onStart {
                 scope.launch { getWatchedMoviesSnapshot(forceRefresh = false) }
             }
             .distinctUntilChanged()
     }
 
-    private suspend fun restoreSavedWatchedMovies() {
-        val generation = refreshGeneration.get()
-        val profileId = profileManager.activeProfileId.value
-        try {
-            val auth = traktAuthDataStore.getCurrentState(profileId)
-            val saved = savedWatchedMovies.restore(profileId, auth.isAuthenticated, auth.account)
-            if (saved != null) {
-                synchronized(watchedMoviesWriteLock) {
-                    if (
-                        refreshGeneration.get() == generation &&
-                        profileManager.activeProfileId.value == profileId &&
-                        !hasLoadedWatchedMovies &&
-                        watchedMoviesState.value.isEmpty()
-                    ) {
-                        watchedMoviesState.value = saved
-                        trace("watched-movies restored from the box: size=${saved.size}")
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Could not read saved watched movies", e)
-        } finally {
-            if (refreshGeneration.get() == generation) watchedMoviesRestored.value = true
-        }
-    }
-
-    private fun saveWatchedMovies(ids: Set<String>, generation: Long, profileId: Int) {
-        scope.launch {
-            try {
-                if (refreshGeneration.get() != generation) return@launch
-                savedWatchedMovies.saveIfSignedIn(profileId, ids) { traktAuthDataStore.getCurrentState(profileId) }
-            } catch (e: Exception) {
-                currentCoroutineContext().ensureActive()
-                Log.w(TAG, "Could not save watched movies", e)
-            }
-        }
-    }
-
-    private suspend fun dropWatchedMoviesOfSignedOutAccounts() {
-        profileManager.activeProfileId.collectLatest { profileId ->
-            var previousAccount: String? = null
-            traktAuthDataStore.state
-                .map { it.isAuthenticated to it.account }
-                .distinctUntilChanged()
-                .collect { (signedIn, account) ->
-                    if (profileManager.activeProfileId.value != profileId) return@collect
-                    val stale = try {
-                        savedWatchedMovies.onAccountState(profileId, signedIn, previousAccount, account)
-                    } catch (e: Exception) {
-                        currentCoroutineContext().ensureActive()
-                        Log.w(TAG, "Could not check saved watched movies", e)
-                        savedWatchedMovies.leftAccount(signedIn, previousAccount, account)
-                    }
-                    if (account != null) previousAccount = account
-                    if (!stale) return@collect
-                    synchronized(watchedMoviesWriteLock) {
-                        if (profileManager.activeProfileId.value != profileId) return@synchronized
-                        watchedMoviesAccountGeneration.incrementAndGet()
-                        watchedMoviesState.value = emptySet()
-        watchedMovieHistory.value = emptyList()
-                        watchedMoviesUpdatedAtMs = 0L
-                        hasLoadedWatchedMovies = false
-                        watchedMoviesStale = true
-                    }
-                }
-        }
-    }
+    /** Watched movie keys as Trakt returned or accepted them, without optimistic progress. */
+    fun observeReportedWatchedMovieIds(): Flow<Set<String>> = watchedMoviesState.asStateFlow()
 
     suspend fun markAsWatched(
         progress: WatchProgress,
@@ -1171,16 +1028,8 @@ class TraktProgressService @Inject constructor(
     }
 
     private fun refreshEvents(): Flow<Unit> {
-        return merge(refreshTicker(), refreshSignals).onStart { emit(Unit) }
-    }
-
-    // The stack trace once per run of failures; the backoff already spaces the retries out.
-    private fun logRefreshFailure(message: String, error: Exception) {
-        if (consecutiveRefreshFailures == 0) {
-            Log.w(TAG, message, error)
-        } else {
-            Log.w(TAG, "$message (${consecutiveRefreshFailures + 1} in a row): ${error.javaClass.simpleName}: ${error.message}")
-        }
+        // The first refresh starts once this listens to the signals: one sent before that was lost.
+        return merge(refreshTicker(), refreshSignals.onSubscription { emit(Unit) })
     }
 
     private fun updateRefreshBackoff(success: Boolean) {
@@ -1262,9 +1111,10 @@ class TraktProgressService @Inject constructor(
             val snapshot = try {
                 progressDeferred.await()
             } catch (e: CancellationException) {
+                lastKnownActivityFingerprint = null
                 throw e
             } catch (e: Exception) {
-                logRefreshFailure("fetchAllProgressSnapshot failed, keeping existing snapshot", e)
+                Log.w(TAG, "fetchAllProgressSnapshot failed, keeping existing snapshot", e)
                 null
             }
             watchedMoviesDeferred?.let {
@@ -1278,7 +1128,6 @@ class TraktProgressService @Inject constructor(
                 // Keep the current snapshot, and let the next poll retry instead of
                 // treating this activity change as already fetched.
                 lastKnownActivityFingerprint = null
-                currentCoroutineContext().ensureActive()
                 throw IOException("Progress snapshot fetch failed")
             }
 
@@ -1518,9 +1367,6 @@ class TraktProgressService @Inject constructor(
             }
 
             watchedMoviesLastAttemptAtMs = now
-            val generation = refreshGeneration.get()
-            val accountGeneration = watchedMoviesAccountGeneration.get()
-            val profileId = profileManager.activeProfileId.value
             val watchedMovieItems = fetchWatchedMoviePages() ?: run {
                 return@withLock watchedMoviesState.value
             }
@@ -1531,25 +1377,11 @@ class TraktProgressService @Inject constructor(
                 }
                 .toSet()
 
-            val applied = synchronized(watchedMoviesWriteLock) {
-                val current = refreshGeneration.get() == generation &&
-                    watchedMoviesAccountGeneration.get() == accountGeneration &&
-                    profileManager.activeProfileId.value == profileId
-                if (current) {
-                    watchedMoviesState.value = watchedMovies
-                    watchedMovieHistory.value = watchedMovieItems.mapNotNull(::watchedMovieToItem)
-                    watchedMoviesUpdatedAtMs = System.currentTimeMillis()
-                    hasLoadedWatchedMovies = true
-                    watchedMoviesStale = false
-                }
-                current
-            }
-            if (!applied) {
-                trace("watched-movies result dropped: profile or Trakt account changed")
-                return@withLock watchedMoviesState.value
-            }
+            watchedMoviesState.value = watchedMovies
+            watchedMoviesUpdatedAtMs = System.currentTimeMillis()
+            hasLoadedWatchedMovies = true
+            watchedMoviesStale = false
             trace("watched-movies cache refreshed: size=${watchedMovies.size}")
-            saveWatchedMovies(watchedMovies, generation, profileId)
             watchedMovies
         }
     }
@@ -1896,18 +1728,16 @@ class TraktProgressService @Inject constructor(
         val keys = setOf(rawKey, canonicalLookupKey(rawKey)).filter { it.isNotBlank() }
         if (keys.isEmpty()) return
         watchedMoviesMutex.withLock {
-            synchronized(watchedMoviesWriteLock) {
-                val updated = watchedMoviesState.value.toMutableSet()
-                if (watched) {
-                    updated.addAll(keys)
-                } else {
-                    updated.removeAll(keys)
-                }
-                watchedMoviesState.value = updated
-                watchedMoviesUpdatedAtMs = System.currentTimeMillis()
-                hasLoadedWatchedMovies = true
-                watchedMoviesStale = false
+            val updated = watchedMoviesState.value.toMutableSet()
+            if (watched) {
+                updated.addAll(keys)
+            } else {
+                updated.removeAll(keys)
             }
+            watchedMoviesState.value = updated
+            watchedMoviesUpdatedAtMs = System.currentTimeMillis()
+            hasLoadedWatchedMovies = true
+            watchedMoviesStale = false
             trace("watched-movies cache optimistic update: watched=$watched keys=${keys.joinToString()}")
         }
     }

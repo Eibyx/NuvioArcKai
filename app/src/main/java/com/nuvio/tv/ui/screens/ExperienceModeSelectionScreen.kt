@@ -55,9 +55,9 @@ class ExperienceModeSelectionViewModel @Inject constructor(
 ) : ViewModel() {
     suspend fun choose(mode: ExperienceMode) {
         experienceModeDataStore.setMode(mode)
-        // Both modes use the Modern layout; setting it here marks
-        // has_chosen_layout so the layout-picker step is skipped.
-        layoutPreferenceDataStore.setLayout(HomeLayout.MODERN)
+        if (mode == ExperienceMode.ESSENTIAL) {
+            layoutPreferenceDataStore.setLayout(HomeLayout.MODERN)
+        }
     }
 }
 
@@ -155,13 +155,13 @@ private fun ExperienceModeCard(
             )
         ),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f)
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
         Card(
             onClick = onClick,
             colors = CardDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
             shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-            scale = CardDefaults.scale(focusedScale = 1f)
+            scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
         ) {
             Column(
                 modifier = Modifier

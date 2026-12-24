@@ -1,7 +1,6 @@
 package com.nuvio.tv.data.local
 
 import android.content.Context
-import com.nuvio.tv.R
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.domain.model.AddonCatalogCollectionSource
 import com.nuvio.tv.domain.model.TmdbCollectionFilters
@@ -18,6 +17,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CollectionsDataStoreSourceMigrationTest {
+    // Relaxed mock returns "" for getString, so the one test that asserts on an error
+    // message stubs the resource it expects.
     private val appContext = mockk<Context>(relaxed = true)
     private val store = CollectionsDataStore(
         appContext = appContext,
@@ -159,14 +160,13 @@ class CollectionsDataStoreSourceMigrationTest {
               }
             ]
         """.trimIndent()
+
         every {
             appContext.getString(
-                R.string.collections_import_error_missing_trakt_list_id,
-                "Trakt",
-                "Public Lists",
-                1
+                com.nuvio.tv.R.string.collections_import_error_missing_trakt_list_id,
+                *anyVararg()
             )
-        } returns "Collection \"Trakt\", folder \"Public Lists\", source 1: missing Trakt list ID"
+        } returns "missing Trakt list ID"
 
         val result = store.validateCollectionsJson(json)
 

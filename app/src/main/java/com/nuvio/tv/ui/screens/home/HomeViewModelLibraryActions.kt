@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.home
 import android.util.Log
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.core.tracking.TrackingMembershipRemovalConfirmation
+import com.nuvio.tv.core.util.ANY_FOUR_DIGIT_REGEX
 import com.nuvio.tv.core.tracking.mergeTrackingMembershipWithTabs
 import com.nuvio.tv.core.tracking.toggleTrackingMembershipSelection
 import com.nuvio.tv.data.repository.parseContentIds
@@ -11,6 +12,7 @@ import com.nuvio.tv.domain.model.LibrarySourceMode
 import com.nuvio.tv.domain.model.ListMembershipChanges
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.WatchProgress
+import com.nuvio.tv.domain.model.isSeriesLikeType
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -317,7 +319,7 @@ private fun HomeViewModel.closePosterListPickerAfterSave(changes: ListMembership
 }
 
 fun HomeViewModel.togglePosterMovieWatched(item: MetaPreview) {
-    if (!item.apiType.equals("movie", ignoreCase = true)) return
+    if (isSeriesLikeType(item.apiType)) return
     val statusKey = homeItemStatusKey(item.id, item.apiType)
     if (statusKey in _uiState.value.movieWatchedPending) return
 
@@ -434,7 +436,7 @@ private suspend fun HomeViewModel.markSeriesWatched(item: MetaPreview) {
 private suspend fun HomeViewModel.unmarkSeriesWatched(item: MetaPreview) {
     val episodes = fetchSeriesEpisodes(item)
     if (episodes.isEmpty()) {
-        watchProgressRepository.removeFromHistory(item.id, videoId = item.imdbId, wholeSeries = true)
+        watchProgressRepository.removeFromHistory(item.id, videoId = item.imdbId)
         return
     }
 
@@ -462,7 +464,7 @@ private suspend fun HomeViewModel.fetchSeriesEpisodes(item: MetaPreview): List<c
 }
 
 private fun MetaPreview.toLibraryEntryInput(addonBaseUrl: String?): LibraryEntryInput {
-    val year = Regex("(\\d{4})").find(releaseInfo ?: "")
+    val year = ANY_FOUR_DIGIT_REGEX.find(releaseInfo ?: "")
         ?.groupValues
         ?.getOrNull(1)
         ?.toIntOrNull()

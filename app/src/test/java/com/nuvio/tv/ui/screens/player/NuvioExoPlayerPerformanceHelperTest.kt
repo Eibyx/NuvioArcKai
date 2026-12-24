@@ -1,330 +1,85 @@
 package com.nuvio.tv.ui.screens.player
 
-import android.content.Context
-import io.mockk.every
-import io.mockk.mockk
-import io.mockk.spyk
+import com.nuvio.tv.ui.screens.player.NuvioExoPlayerPerformanceHelper.getFriendlyRamLabel
+import com.nuvio.tv.ui.screens.player.NuvioExoPlayerPerformanceHelper.getSafeNativeMemoryLimitMb
+import com.nuvio.tv.ui.screens.player.NuvioExoPlayerPerformanceHelper.getWarningNativeMemoryLimitMb
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Test
 
 class NuvioExoPlayerPerformanceHelperTest {
 
     private val gb = 1024L * 1024L * 1024L
 
-    @Before
-    fun setUp() {
-        NuvioExoPlayerPerformanceHelper.clearCache()
+    // Reported totalMem runs up to 20% under the marketed size, hence 0.9 for a 1GB box.
+    private fun reported(gigabytes: Double): Long = (gigabytes * gb).toLong()
+
+    @Test
+    fun `friendly ram label follows reported totalMem`() {
+        assertEquals("Unknown", getFriendlyRamLabel(0L))
+        assertEquals("1 GB", getFriendlyRamLabel(reported(0.9)))
+        assertEquals("1.5 GB", getFriendlyRamLabel(reported(1.3)))
+        assertEquals("2 GB", getFriendlyRamLabel(reported(1.7)))
+        assertEquals("3 GB", getFriendlyRamLabel(reported(2.6)))
+        assertEquals("4 GB", getFriendlyRamLabel(reported(3.6)))
+        assertEquals("6 GB", getFriendlyRamLabel(reported(5.4)))
+        assertEquals("8 GB", getFriendlyRamLabel(reported(7.4)))
+        assertEquals("12 GB", getFriendlyRamLabel(reported(11.0)))
+        assertEquals("16 GB", getFriendlyRamLabel(reported(14.8)))
     }
 
     @Test
-    fun `test default fallback values when RAM is zero or unknown`() {
-        val helperSpy = spyk(NuvioExoPlayerPerformanceHelper)
-        val context = mockk<Context>()
-
-        every { helperSpy.getDevicePhysicalRamBytes(any()) } returns 0L
-
-        assertEquals("Unknown", helperSpy.getFriendlyRamLabel(context))
-        assertEquals(250, helperSpy.getSafeNativeMemoryLimitMb(context))
-        assertEquals(325, helperSpy.getWarningNativeMemoryLimitMb(context))
+    fun `safe native memory limit follows reported totalMem`() {
+        assertEquals(200, getSafeNativeMemoryLimitMb(0L))
+        assertEquals(100, getSafeNativeMemoryLimitMb(reported(0.9)))
+        assertEquals(200, getSafeNativeMemoryLimitMb(reported(1.3)))
+        assertEquals(200, getSafeNativeMemoryLimitMb(reported(1.7)))
+        assertEquals(500, getSafeNativeMemoryLimitMb(reported(2.6)))
+        assertEquals(1000, getSafeNativeMemoryLimitMb(reported(3.6)))
+        assertEquals(1600, getSafeNativeMemoryLimitMb(reported(5.4)))
+        assertEquals(2000, getSafeNativeMemoryLimitMb(reported(14.8)))
     }
 
     @Test
-    fun `test 1 GB RAM tier classification`() {
-        val helperSpy = spyk(NuvioExoPlayerPerformanceHelper)
-        val context = mockk<Context>()
-
-        // 1GB physical RAM (reports ~900MB)
-        every { helperSpy.getDevicePhysicalRamBytes(any()) } returns (0.9 * gb).toLong()
-
-        assertEquals("1 GB", helperSpy.getFriendlyRamLabel(context))
-        assertEquals(150, helperSpy.getSafeNativeMemoryLimitMb(context))
-        assertEquals(180, helperSpy.getWarningNativeMemoryLimitMb(context))
+    fun `warning native memory limit follows reported totalMem`() {
+        assertEquals(260, getWarningNativeMemoryLimitMb(0L))
+        assertEquals(130, getWarningNativeMemoryLimitMb(reported(0.9)))
+        assertEquals(260, getWarningNativeMemoryLimitMb(reported(1.3)))
+        assertEquals(260, getWarningNativeMemoryLimitMb(reported(1.7)))
+        assertEquals(650, getWarningNativeMemoryLimitMb(reported(2.6)))
+        assertEquals(1200, getWarningNativeMemoryLimitMb(reported(3.6)))
+        assertEquals(2000, getWarningNativeMemoryLimitMb(reported(5.4)))
+        assertEquals(2500, getWarningNativeMemoryLimitMb(reported(14.8)))
     }
 
     @Test
-    fun `test 1_5 GB RAM tier classification`() {
-        val helperSpy = spyk(NuvioExoPlayerPerformanceHelper)
-        val context = mockk<Context>()
-
-        // 1.5GB physical RAM (reports ~1.3GB)
-        every { helperSpy.getDevicePhysicalRamBytes(any()) } returns (1.3 * gb).toLong()
-
-        assertEquals("1.5 GB", helperSpy.getFriendlyRamLabel(context))
-        assertEquals(200, helperSpy.getSafeNativeMemoryLimitMb(context))
-        assertEquals(250, helperSpy.getWarningNativeMemoryLimitMb(context))
-    }
-
-    @Test
-    fun `test 2 GB RAM tier classification`() {
-        val helperSpy = spyk(NuvioExoPlayerPerformanceHelper)
-        val context = mockk<Context>()
-
-        // 2GB physical RAM (reports ~1.7GB)
-        every { helperSpy.getDevicePhysicalRamBytes(any()) } returns (1.7 * gb).toLong()
-
-        assertEquals("2 GB", helperSpy.getFriendlyRamLabel(context))
-        assertEquals(250, helperSpy.getSafeNativeMemoryLimitMb(context))
-        assertEquals(325, helperSpy.getWarningNativeMemoryLimitMb(context))
-    }
-
-    @Test
-    fun `test 3 GB RAM tier classification`() {
-        val helperSpy = spyk(NuvioExoPlayerPerformanceHelper)
-        val context = mockk<Context>()
-
-        // 3GB physical RAM (reports ~2.6GB)
-        every { helperSpy.getDevicePhysicalRamBytes(any()) } returns (2.6 * gb).toLong()
-
-        assertEquals("3 GB", helperSpy.getFriendlyRamLabel(context))
-        assertEquals(500, helperSpy.getSafeNativeMemoryLimitMb(context))
-        assertEquals(650, helperSpy.getWarningNativeMemoryLimitMb(context))
-    }
-
-    @Test
-    fun `test 4 GB RAM tier classification`() {
-        val helperSpy = spyk(NuvioExoPlayerPerformanceHelper)
-        val context = mockk<Context>()
-
-        // 4GB physical RAM (reports ~3.6GB)
-        every { helperSpy.getDevicePhysicalRamBytes(any()) } returns (3.6 * gb).toLong()
-
-        assertEquals("4 GB", helperSpy.getFriendlyRamLabel(context))
-        assertEquals(1000, helperSpy.getSafeNativeMemoryLimitMb(context))
-        assertEquals(1200, helperSpy.getWarningNativeMemoryLimitMb(context))
-    }
-
-    @Test
-    fun `test 6 GB RAM tier classification`() {
-        val helperSpy = spyk(NuvioExoPlayerPerformanceHelper)
-        val context = mockk<Context>()
-
-        // 6GB physical RAM (reports ~5.4GB)
-        every { helperSpy.getDevicePhysicalRamBytes(any()) } returns (5.4 * gb).toLong()
-
-        assertEquals("6 GB", helperSpy.getFriendlyRamLabel(context))
-        assertEquals(1600, helperSpy.getSafeNativeMemoryLimitMb(context))
-        assertEquals(2000, helperSpy.getWarningNativeMemoryLimitMb(context))
-    }
-
-    @Test
-    fun `test 8 GB RAM tier classification`() {
-        val helperSpy = spyk(NuvioExoPlayerPerformanceHelper)
-        val context = mockk<Context>()
-
-        // 8GB physical RAM (reports ~7.4GB)
-        every { helperSpy.getDevicePhysicalRamBytes(any()) } returns (7.4 * gb).toLong()
-
-        assertEquals("8 GB", helperSpy.getFriendlyRamLabel(context))
-        assertEquals(2000, helperSpy.getSafeNativeMemoryLimitMb(context))
-        assertEquals(2500, helperSpy.getWarningNativeMemoryLimitMb(context))
-    }
-
-    @Test
-    fun `test 12 GB RAM tier classification`() {
-        val helperSpy = spyk(NuvioExoPlayerPerformanceHelper)
-        val context = mockk<Context>()
-
-        // 12GB physical RAM (reports ~11.0GB)
-        every { helperSpy.getDevicePhysicalRamBytes(any()) } returns (11.0 * gb).toLong()
-
-        assertEquals("12 GB", helperSpy.getFriendlyRamLabel(context))
-        assertEquals(2000, helperSpy.getSafeNativeMemoryLimitMb(context))
-        assertEquals(2500, helperSpy.getWarningNativeMemoryLimitMb(context))
-    }
-
-    @Test
-    fun `test 16 GB RAM tier classification`() {
-        val helperSpy = spyk(NuvioExoPlayerPerformanceHelper)
-        val context = mockk<Context>()
-
-        // 16GB physical RAM (reports ~14.8GB)
-        every { helperSpy.getDevicePhysicalRamBytes(any()) } returns (14.8 * gb).toLong()
-
-        assertEquals("16 GB", helperSpy.getFriendlyRamLabel(context))
-        assertEquals(2000, helperSpy.getSafeNativeMemoryLimitMb(context))
-        assertEquals(2500, helperSpy.getWarningNativeMemoryLimitMb(context))
-    }
-
-    @Test
-    fun `benchmark getDevicePhysicalRamBytes caching speedup`() {
-        val context = mockk<Context>()
-        val activityManager = mockk<android.app.ActivityManager>()
-        
-        every { context.getSystemService(Context.ACTIVITY_SERVICE) } returns activityManager
-        every { activityManager.getMemoryInfo(any()) } answers {
-            val memInfo = firstArg<android.app.ActivityManager.MemoryInfo>()
-            memInfo.totalMem = 4 * gb
-        }
-
-        val field = NuvioExoPlayerPerformanceHelper::class.java.getDeclaredField("cachedDevicePhysicalRamBytes")
-        field.isAccessible = true
-        
-        val iterations = 50_000
-        
-        // 1. Uncached Benchmark (force bypass cache)
-        val startTimeUncached = System.nanoTime()
-        for (i in 0 until iterations) {
-            field.set(NuvioExoPlayerPerformanceHelper, 0L) // Reset cache
-            NuvioExoPlayerPerformanceHelper.getDevicePhysicalRamBytes(context)
-        }
-        val durationUncached = System.nanoTime() - startTimeUncached
-
-        // 2. Cached Benchmark (cache active)
-        field.set(NuvioExoPlayerPerformanceHelper, 0L)
-        NuvioExoPlayerPerformanceHelper.getDevicePhysicalRamBytes(context) // Populate cache
-        
-        val startTimeCached = System.nanoTime()
-        for (i in 0 until iterations) {
-            NuvioExoPlayerPerformanceHelper.getDevicePhysicalRamBytes(context)
-        }
-        val durationCached = System.nanoTime() - startTimeCached
-
-        val speedup = durationUncached.toDouble() / durationCached.toDouble()
-        
-        println("=== BENCHMARK RESULTS ===")
-        println("Iterations: $iterations")
-        println("Uncached Total Time: ${durationUncached / 1_000_000.0} ms")
-        println("Cached Total Time: ${durationCached / 1_000_000.0} ms")
-        println("Speedup Factor: ${"%.2f".format(speedup)}x faster")
-        println("=========================")
-    }
-
-    @Test
-    fun `native load control retains the full configured sample buffer target`() {
+    fun `test buildLoadControl deducts chunkOverheadMb from targetBufferSizeMb`() {
         val enabledField = NuvioExoPlayerPerformanceHelper::class.java.getDeclaredField("enabled")
         enabledField.isAccessible = true
-        val oldEnabled = enabledField.getBoolean(NuvioExoPlayerPerformanceHelper)
-        val oldTarget = NuvioExoPlayerPerformanceHelper.targetBufferSizeMb
-        try {
-            enabledField.setBoolean(NuvioExoPlayerPerformanceHelper, true)
-            NuvioExoPlayerPerformanceHelper.targetBufferSizeMb = 250
-            val loadControl = NuvioExoPlayerPerformanceHelper.buildLoadControl()
-            val targetField = androidx.media3.exoplayer.DefaultLoadControl::class.java
-                .getDeclaredField("targetBufferBytesOverwrite")
-            targetField.isAccessible = true
-            assertEquals(250 * 1024 * 1024, targetField.getInt(loadControl))
-        } finally {
-            NuvioExoPlayerPerformanceHelper.targetBufferSizeMb = oldTarget
-            enabledField.setBoolean(NuvioExoPlayerPerformanceHelper, oldEnabled)
-        }
+        enabledField.setBoolean(NuvioExoPlayerPerformanceHelper, true)
+        NuvioExoPlayerPerformanceHelper.targetBufferSizeMb = 250
+
+        // Overhead = 96 MB -> target should be 250 - 96 = 154 MB
+        val loadControl = NuvioExoPlayerPerformanceHelper.buildLoadControl(chunkOverheadMb = 96)
+        val targetBufferBytesField = androidx.media3.exoplayer.DefaultLoadControl::class.java.getDeclaredField("targetBufferBytesOverwrite")
+        targetBufferBytesField.isAccessible = true
+        val targetBytes = targetBufferBytesField.getInt(loadControl)
+
+        assertEquals(154 * 1024 * 1024, targetBytes)
     }
 
     @Test
-    fun `automatic size per box, with the settings limits unchanged`() {
-        val helperSpy = spyk(NuvioExoPlayerPerformanceHelper)
-        val context = mockk<Context>()
-        every { helperSpy.getDevicePhysicalRamBytes(any()) } returns (1.9 * gb).toLong()
-        assertEquals(200, helperSpy.getAutoBufferMb(context))
-        assertEquals(250, helperSpy.getSafeNativeMemoryLimitMb(context))
-        assertEquals(325, helperSpy.getWarningNativeMemoryLimitMb(context))
-        every { helperSpy.getDevicePhysicalRamBytes(any()) } returns (3.8 * gb).toLong()
-        assertEquals(1000, helperSpy.getAutoBufferMb(context))
-    }
+    fun `test buildLoadControl respects MIN_BUFFER_MB floor`() {
+        val enabledField = NuvioExoPlayerPerformanceHelper::class.java.getDeclaredField("enabled")
+        enabledField.isAccessible = true
+        enabledField.setBoolean(NuvioExoPlayerPerformanceHelper, true)
+        NuvioExoPlayerPerformanceHelper.targetBufferSizeMb = 50
 
-    @Test
-    fun `free memory lowers only an automatic target`() {
-        val mb = 1024L * 1024L
-        val tight = com.nuvio.tv.core.player.BufferSizing.FreeMemory(425 * mb, 130 * mb, false)
-        NuvioExoPlayerPerformanceHelper.targetIsAutomatic = true
-        NuvioExoPlayerPerformanceHelper.targetBufferSizeMb = 150
-        NuvioExoPlayerPerformanceHelper.sizeTargetFromFreeMemory(tight, 96, 0)
-        assertEquals(50, NuvioExoPlayerPerformanceHelper.targetBufferSizeMb)
+        // Overhead = 100 MB -> 50 - 100 = -50 -> coerceAtLeast MIN_BUFFER_MB (25 MB)
+        val loadControl = NuvioExoPlayerPerformanceHelper.buildLoadControl(chunkOverheadMb = 100)
+        val targetBufferBytesField = androidx.media3.exoplayer.DefaultLoadControl::class.java.getDeclaredField("targetBufferBytesOverwrite")
+        targetBufferBytesField.isAccessible = true
+        val targetBytes = targetBufferBytesField.getInt(loadControl)
 
-        NuvioExoPlayerPerformanceHelper.targetIsAutomatic = false
-        NuvioExoPlayerPerformanceHelper.targetBufferSizeMb = 300
-        NuvioExoPlayerPerformanceHelper.sizeTargetFromFreeMemory(tight, 96, 0)
-        assertEquals(300, NuvioExoPlayerPerformanceHelper.targetBufferSizeMb)
-        NuvioExoPlayerPerformanceHelper.targetIsAutomatic = true
-    }
-
-    @Test
-    fun `custom playback buffers on a small sized target get a back buffer that leaves 5 s ahead`() {
-        val helper = NuvioExoPlayerPerformanceHelper
-        val mb = 1024L * 1024L
-        val playerId = androidx.media3.exoplayer.analytics.PlayerId("test")
-        val enabledField = helper::class.java.getDeclaredField("enabled").apply { isAccessible = true }
-        val oldEnabled = enabledField.getBoolean(helper)
-        val old = listOf(helper.targetBufferSizeMb, helper.minBufferMs, helper.maxBufferMs, helper.backBufferMs)
-        val oldAutomatic = helper.targetIsAutomatic
-        val oldReference = helper.backBufferReferenceMs
-        try {
-            enabledField.setBoolean(helper, true)
-            // Custom playback buffers on, Managed memory budget on, 2 GB box: 280 s ahead, 12 s back buffer.
-            helper.minBufferMs = 15_000
-            helper.maxBufferMs = 280_000
-            helper.backBufferReferenceMs = 280_000
-            helper.backBufferMs = 12_000
-            helper.targetIsAutomatic = true
-            helper.targetBufferSizeMb = 150
-            helper.sizeTargetFromFreeMemory(com.nuvio.tv.core.player.BufferSizing.FreeMemory(456 * mb, 130 * mb, false), 96, 0)
-            assertEquals(62, helper.targetBufferSizeMb)
-            assertEquals(0L, helper.buildLoadControl().getBackBufferDurationUs(playerId))
-            assertEquals(0, helper.builtBackBufferMs)
-
-            helper.targetBufferSizeMb = 150
-            helper.sizeTargetFromFreeMemory(com.nuvio.tv.core.player.BufferSizing.FreeMemory(425 * mb, 130 * mb, false), 96, 0)
-            assertEquals(50, helper.targetBufferSizeMb)
-            assertEquals(0L, helper.buildLoadControl().getBackBufferDurationUs(playerId))
-
-            helper.targetBufferSizeMb = 1000
-            assertEquals(12_000_000L, helper.buildLoadControl().getBackBufferDurationUs(playerId))
-
-            // With room a back buffer longer than half the minimum is kept as set.
-            helper.minBufferMs = 15_000
-            helper.maxBufferMs = 15_000
-            helper.backBufferReferenceMs = 15_000
-            helper.backBufferMs = 25_000
-            assertEquals(25_000_000L, helper.buildLoadControl().getBackBufferDurationUs(playerId))
-        } finally {
-            helper.targetBufferSizeMb = old[0]
-            helper.minBufferMs = old[1]
-            helper.maxBufferMs = old[2]
-            helper.backBufferMs = old[3]
-            helper.backBufferReferenceMs = oldReference
-            helper.targetIsAutomatic = oldAutomatic
-            enabledField.setBoolean(helper, oldEnabled)
-        }
-    }
-
-    @Test
-    fun `2 GB box keeps the official seconds ahead and the back buffer takes what is left`() {
-        val helper = NuvioExoPlayerPerformanceHelper
-        val mb = 1024L * 1024L
-        val playerId = androidx.media3.exoplayer.analytics.PlayerId("test")
-        val enabledField = helper::class.java.getDeclaredField("enabled").apply { isAccessible = true }
-        val oldEnabled = enabledField.getBoolean(helper)
-        val old = listOf(helper.targetBufferSizeMb, helper.minBufferMs, helper.maxBufferMs, helper.backBufferMs,
-            helper.unsizedTargetBufferSizeMb)
-        val oldAutomatic = helper.targetIsAutomatic
-        try {
-            enabledField.setBoolean(helper, true)
-            helper.minBufferMs = 15_000
-            helper.maxBufferMs = 45_000
-            helper.backBufferMs = 30_000
-            helper.targetIsAutomatic = true
-            helper.targetBufferSizeMb = com.nuvio.tv.core.player.BufferSizing.BUFFER_2GB_BOX_MB
-            helper.sizeTargetFromFreeMemory(com.nuvio.tv.core.player.BufferSizing.FreeMemory(800 * mb, 130 * mb, false), 96, 0)
-            assertEquals(200, helper.targetBufferSizeMb)
-            val full = helper.buildLoadControl(fileBitrateBps = 60_000_000L)
-            // The 7.5 s that would fit behind is under one 10 s skip back, so all of it stays ahead.
-            assertEquals(0L, full.getBackBufferDurationUs(playerId))
-            assertEquals(0L, (full as com.nuvio.tv.core.player.BufferBudgetControl).backBufferBytes)
-
-            // Lowered to 150 MB by the free memory: the official 20.5 s stay ahead, the back buffer gets the rest.
-            helper.targetBufferSizeMb = 200
-            helper.sizeTargetFromFreeMemory(com.nuvio.tv.core.player.BufferSizing.FreeMemory(544 * mb, 130 * mb, false), 96, 0)
-            assertEquals(150, helper.targetBufferSizeMb)
-            assertEquals(200, helper.unsizedTargetBufferSizeMb)
-            assertEquals(0L, helper.buildLoadControl(fileBitrateBps = 60_000_000L).getBackBufferDurationUs(playerId))
-        } finally {
-            helper.targetBufferSizeMb = old[0]
-            helper.minBufferMs = old[1]
-            helper.maxBufferMs = old[2]
-            helper.backBufferMs = old[3]
-            helper.unsizedTargetBufferSizeMb = old[4]
-            helper.targetIsAutomatic = oldAutomatic
-            enabledField.setBoolean(helper, oldEnabled)
-        }
+        assertEquals(com.nuvio.tv.ui.screens.settings.MemoryBudget.MIN_BUFFER_MB * 1024 * 1024, targetBytes)
     }
 }

@@ -1,6 +1,7 @@
 package com.nuvio.tv.data.mdblist
 
 import android.util.Log
+import com.nuvio.tv.core.util.lruCacheMap
 import com.nuvio.tv.domain.model.MDBListRatings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -26,7 +27,8 @@ internal class MdbListRatingsLoader(
     private data class CacheEntry(val ratings: MDBListRatings, val expiresAtMs: Long)
 
     private val lock = Any()
-    private val cache = mutableMapOf<RequestKey, CacheEntry>()
+    // Bounded: every rated card on every row lands here and a TTL alone never drops the old ones.
+    private val cache = lruCacheMap<RequestKey, CacheEntry>(MAX_CACHE_ENTRIES)
     private val inFlight = mutableMapOf<RequestKey, CompletableDeferred<MDBListRatings?>>()
     private val pending = mutableMapOf<RequestKey, CompletableDeferred<MDBListRatings?>>()
     private var batchScheduled = false
@@ -71,6 +73,22 @@ internal class MdbListRatingsLoader(
         val ratings = deferred.await()
         client.checkCredential(credential)
         return ratings
+    }
+
+    /** Ratings already held in memory, without waiting or starting a request; null when they still have to load. */
+    fun cachedRatings(
+        mediaProvider: String,
+        mediaType: String,
+        mediaId: String,
+        credential: MdbListRatingsCredential
+    ): MDBListRatings? {
+        try {
+            client.checkCredential(credential)
+        } catch (_: CancellationException) {
+            return null
+        }
+        val key = RequestKey(mediaProvider, mediaType, mediaId, credential)
+        return synchronized(lock) { cache[key]?.takeIf { it.expiresAtMs > now() }?.ratings }
     }
 
     suspend fun getRatings(
@@ -141,6 +159,7 @@ internal class MdbListRatingsLoader(
 
     private companion object {
         const val MAX_BATCH_SIZE = 200
+        const val MAX_CACHE_ENTRIES = 512
         const val BATCH_WINDOW_MS = 50L
         const val CACHE_TTL_MS = 30L * 60L * 1000L
     }

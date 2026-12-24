@@ -1,16 +1,33 @@
 package com.nuvio.tv.ui.components.posteroptions
 
+import com.nuvio.tv.core.util.tr
+import com.nuvio.tv.ui.theme.NuvioTheme
+
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.BookmarkRemove
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Divider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -18,8 +35,15 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nuvio.tv.ui.components.Button
+import com.nuvio.tv.ui.components.MENU_GAP
+import com.nuvio.tv.ui.components.MenuOption
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
@@ -28,12 +52,12 @@ import com.nuvio.tv.core.tracking.TrackingMembershipRemovalConfirmation
 import com.nuvio.tv.core.tracking.LOCAL_LIBRARY_LIST_KEY
 import com.nuvio.tv.core.tracking.supportsMembershipFor
 import com.nuvio.tv.domain.model.LibraryListTab
+import com.nuvio.tv.domain.model.isSeriesLikeType
 import com.nuvio.tv.domain.model.localizedMembershipTitle
 import com.nuvio.tv.domain.model.LibrarySourceMode
 import com.nuvio.tv.ui.components.NuvioDialog
-import com.nuvio.tv.ui.components.PanelActionRow
-import com.nuvio.tv.ui.components.PlayerPanelRow
-import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.kai.ArtworkPicker
+import com.nuvio.tv.ui.kai.artworkTarget
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -42,18 +66,13 @@ fun PosterOptionsDialog(
     isInLibrary: Boolean,
     isLibraryPending: Boolean,
     showManageLists: Boolean,
-    isMovie: Boolean,
-    isSeries: Boolean = false,
     isWatched: Boolean,
     isWatchedPending: Boolean,
     onDismiss: () -> Unit,
     onDetails: () -> Unit,
     onToggleLibrary: () -> Unit,
-    onManageLists: () -> Unit,
     onToggleWatched: () -> Unit,
-    scoutTitle: com.nuvio.tv.domain.model.ScoutTitle? = null,
-    onMoreLike: (() -> Unit)? = null,
-    mixItem: com.nuvio.tv.domain.model.MetaPreview? = null
+    onChooseArtwork: () -> Unit
 ) {
     val primaryFocusRequester = remember { FocusRequester() }
 
@@ -64,51 +83,45 @@ fun PosterOptionsDialog(
     NuvioDialog(
         onDismiss = onDismiss,
         title = title,
-        subtitle = stringResource(R.string.home_poster_dialog_subtitle)
+        subtitle = stringResource(R.string.home_poster_dialog_subtitle),
+        contentSpacing = MENU_GAP
     ) {
-        PanelActionRow(
-            label = stringResource(R.string.cw_action_go_to_details),
+        MenuOption(
+            name = stringResource(R.string.cw_action_go_to_details),
+            icon = Icons.Outlined.Info,
             onClick = onDetails,
-            focusRequester = primaryFocusRequester
+            modifier = Modifier.focusRequester(primaryFocusRequester)
         )
 
-        PanelActionRow(
-            label = if (isInLibrary) {
-                stringResource(R.string.hero_remove_from_library)
-            } else {
-                stringResource(R.string.hero_add_to_library)
+        ChooseArtworkButton(onChooseArtwork)
+
+        MenuOption(
+            name = when {
+                showManageLists -> stringResource(R.string.library_manage_lists)
+                isInLibrary -> stringResource(R.string.hero_remove_from_library)
+                else -> stringResource(R.string.hero_add_to_library)
+            },
+            icon = when {
+                showManageLists -> Icons.AutoMirrored.Outlined.List
+                isInLibrary -> Icons.Outlined.BookmarkRemove
+                else -> Icons.Outlined.BookmarkAdd
             },
             onClick = onToggleLibrary,
             enabled = !isLibraryPending
         )
 
-        if (showManageLists) {
-            PanelActionRow(
-                label = stringResource(R.string.library_manage_lists),
-                onClick = onManageLists,
-                enabled = !isLibraryPending
-            )
-        }
-
-        if (isMovie || isSeries) {
-            PanelActionRow(
-                label = if (isWatched) {
-                    stringResource(R.string.hero_mark_unwatched)
-                } else {
-                    stringResource(R.string.hero_mark_watched)
-                },
-                onClick = onToggleWatched,
-                enabled = !isWatchedPending
-            )
-        }
-
-        if (onMoreLike != null) {
-            PanelActionRow(label = stringResource(R.string.scout_pick_more_like), onClick = onMoreLike)
-        }
-
-        scoutTitle?.let { com.nuvio.tv.ui.scout.ScoutPosterRateLine(it, onDone = onDismiss) }
-        mixItem?.let { com.nuvio.tv.ui.screens.scout.ScoutAddToMixLine(it, onDone = onDismiss) }
+        MenuOption(
+            name = stringResource(if (isWatched) R.string.hero_mark_unwatched else R.string.hero_mark_watched),
+            icon = if (isWatched) Icons.Outlined.VisibilityOff else Icons.Outlined.Check,
+            onClick = onToggleWatched,
+            enabled = !isWatchedPending
+        )
     }
+}
+
+@Composable
+internal fun ChooseArtworkButton(onClick: () -> Unit) {
+    MenuOption(tr("Cambiar logo, fondo o póster", "Change logo, background or poster"), Icons.Outlined.Image, onClick)
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -144,32 +157,67 @@ fun PosterListPickerDialog(
         }
 
         LazyColumn(
-            contentPadding = PaddingValues(vertical = NuvioTheme.spacing.sm),
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 300.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .heightIn(max = 300.dp)
+                // Shrink the list before the Save button when the dialog hits the screen height
+                .weight(1f, fill = false),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(tabs, key = { it.key }) { tab ->
                 val selected = membership[tab.key] == true
-                PlayerPanelRow(
-                    title = if (selected) "\u2713 ${tab.localizedMembershipTitle()}" else tab.localizedMembershipTitle(),
-                    selected = selected,
-                    onClick = { if (!isPending) onToggle(tab.key) },
-                    modifier = Modifier.semantics {
+                Button(
+                    onClick = { onToggle(tab.key) },
+                    enabled = !isPending,
+                    modifier = (if (tab.key == tabs.firstOrNull()?.key) {
+                        Modifier
+                            .fillMaxWidth()
+                            .focusRequester(primaryFocusRequester)
+                    } else {
+                        Modifier.fillMaxWidth()
+                    }).semantics {
                         role = Role.Checkbox
                         toggleableState = if (selected) ToggleableState.On else ToggleableState.Off
                     },
-                    focusRequester = if (tab.key == tabs.firstOrNull()?.key) primaryFocusRequester else null
-                )
+                    colors = ButtonDefaults.colors(
+                        containerColor = NuvioTheme.colors.BackgroundCard,
+                        contentColor = NuvioTheme.colors.TextPrimary
+                    )
+                ) {
+                    Text(
+                        text = tab.localizedMembershipTitle(),
+                        modifier = Modifier.weight(1f),
+                        fontWeight = if (selected) FontWeight.SemiBold else null,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .padding(start = 12.dp)
+                                .size(20.dp)
+                        )
+                    }
+                }
             }
         }
 
-        PanelActionRow(
-            label = if (isPending) stringResource(R.string.action_saving) else stringResource(R.string.action_save),
-            onClick = onSave,
-            enabled = !isPending
-        )
+        Divider(color = NuvioTheme.colors.Border, thickness = NuvioTheme.spacing.hairline)
+
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            Button(
+                onClick = onSave,
+                enabled = !isPending,
+                colors = ButtonDefaults.colors(
+                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    contentColor = NuvioTheme.colors.TextPrimary
+                )
+            ) {
+                Text(if (isPending) stringResource(R.string.action_saving) else stringResource(R.string.action_save))
+            }
+        }
     }
 }
 
@@ -177,44 +225,40 @@ fun PosterListPickerDialog(
 fun PosterOptionsHost(
     state: PosterOptionsState,
     controller: PosterOptionsController,
-    onNavigateToDetail: (id: String, type: String, addonBaseUrl: String) -> Unit,
-    onMoreLike: ((com.nuvio.tv.domain.model.MetaPreview) -> Unit)? = null
+    onNavigateToDetail: (id: String, type: String, addonBaseUrl: String) -> Unit
 ) {
     val target = state.target
     if (target != null) {
-        val isMovie = target.apiType.equals("movie", ignoreCase = true)
-        val isSeries = target.apiType.equals("series", ignoreCase = true) ||
-            target.apiType.equals("tv", ignoreCase = true) ||
-            target.apiType.equals("anime", ignoreCase = true)
+        val isSeries = isSeriesLikeType(target.apiType)
         PosterOptionsDialog(
             title = target.name,
             isInLibrary = state.isInLibrary,
             isLibraryPending = state.isLibraryPending,
             showManageLists = state.librarySourceMode != LibrarySourceMode.LOCAL,
-            isMovie = isMovie,
-            isSeries = isSeries,
             isWatched = state.isWatched,
             isWatchedPending = state.isWatchedPending,
-            scoutTitle = com.nuvio.tv.domain.model.ScoutTitle(target.id, target.apiType, target.name, target.poster),
-            mixItem = target,
-            onMoreLike = onMoreLike?.let { more -> { more(target); controller.dismiss() } },
             onDismiss = { controller.dismiss() },
             onDetails = {
                 onNavigateToDetail(target.id, target.apiType, state.addonBaseUrl)
                 controller.dismiss()
             },
-            onToggleLibrary = {
-                controller.toggleLibrary()
+            onChooseArtwork = {
                 controller.dismiss()
+                ArtworkPicker.open(target.artworkTarget())
             },
-            onManageLists = {
-                controller.openListPicker()
+            onToggleLibrary = {
+                if (state.librarySourceMode != LibrarySourceMode.LOCAL) {
+                    controller.openListPicker()
+                } else {
+                    controller.toggleLibrary()
+                    controller.dismiss()
+                }
             },
             onToggleWatched = {
-                if (isMovie) {
-                    controller.toggleMovieWatched()
-                } else {
+                if (isSeries) {
                     controller.toggleSeriesWatched()
+                } else {
+                    controller.toggleMovieWatched()
                 }
                 controller.dismiss()
             }
@@ -281,14 +325,22 @@ fun TrackingRemovalConfirmationDialog(
         width = 560.dp,
         suppressFirstKeyUp = false
     ) {
-        PanelActionRow(
-            label = stringResource(R.string.action_remove_anyway),
+        Button(
             onClick = onConfirm,
-            enabled = !isPending
-        )
-        PanelActionRow(
-            label = stringResource(R.string.action_cancel),
-            onClick = onDismiss
-        )
+            enabled = !isPending,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(stringResource(R.string.action_remove_anyway))
+        }
+        Button(
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.colors(
+                containerColor = NuvioTheme.colors.BackgroundCard,
+                contentColor = NuvioTheme.colors.TextPrimary
+            )
+        ) {
+            Text(stringResource(R.string.action_cancel))
+        }
     }
 }

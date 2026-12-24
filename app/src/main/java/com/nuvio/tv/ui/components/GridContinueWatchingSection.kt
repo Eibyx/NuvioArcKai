@@ -1,6 +1,6 @@
 package com.nuvio.tv.ui.components
 
-import com.nuvio.tv.ui.screens.home.shuffleFocusKey
+import com.nuvio.tv.ui.screens.home.continueWatchingItemKey
 
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -67,9 +67,7 @@ fun GridContinueWatchingSection(
     cardStyle: ContinueWatchingCardStyle = ContinueWatchingCardStyle.CARD,
     cornerRadius: Dp = NuvioTheme.radii.md,
     posterCardWidth: Dp? = null,
-    posterCardHeight: Dp? = null,
-    /** Replaces the options dialog on a long press when set. */
-    onLongPress: ((ContinueWatchingItem) -> Unit)? = null
+    posterCardHeight: Dp? = null
 ) {
     if (items.isEmpty()) return
 
@@ -140,21 +138,12 @@ fun GridContinueWatchingSection(
         ) {
             itemsIndexed(
                 items = items,
-                key = { _, item ->
-                    item.shuffleFocusKey ?: when (item) {
-                        is ContinueWatchingItem.InProgress ->
-                            "cw_${item.progress.contentId}_${item.progress.videoId}_${item.progress.season ?: -1}_${item.progress.episode ?: -1}"
-                        is ContinueWatchingItem.NextUp ->
-                            "nextup_${item.info.contentId}_${item.info.videoId}_${item.info.season}_${item.info.episode}"
-                    }
-                }
+                key = { _, item -> continueWatchingItemKey(item) }
             ) { index, progress ->
                 val requester = focusRequesters.getOrPut(index) { FocusRequester() }
                 val focusModifier = Modifier.focusRequester(requester)
                 val stableOnClick = remember(progress) { { onItemClick(progress) } }
-                val stableOnLongPress = remember(progress, onLongPress) {
-                    { if (onLongPress != null) onLongPress(progress) else { optionsItem = progress } }
-                }
+                val stableOnLongPress = remember(progress) { { optionsItem = progress } }
                 var isCardFocused by remember { mutableStateOf(false) }
 
                 ContinueWatchingCard(

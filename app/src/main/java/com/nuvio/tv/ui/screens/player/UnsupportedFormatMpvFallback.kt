@@ -4,7 +4,6 @@ import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
-import com.nuvio.tv.core.player.DecodeOrderTimestamps
 import com.nuvio.tv.data.local.InternalPlayerEngine
 
 /**
@@ -35,7 +34,8 @@ internal object UnsupportedFormatMpvFallbackPolicy {
         videoMimeType: String?,
         fileName: String?,
         streamMimeType: String?,
-        videoCodecs: String? = null
+        videoCodecs: String? = null,
+        videoFormatSupport: Int = C.FORMAT_HANDLED
     ): Boolean {
         if (!exoPlayerActive || alreadySwitched) return false
         return when (errorCode) {
@@ -47,7 +47,9 @@ internal object UnsupportedFormatMpvFallbackPolicy {
             PlaybackException.ERROR_CODE_DECODING_FAILED,
             PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
             PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ->
-                isLegacyVideoMime(videoMimeType) || isHighBitDepthH264(videoMimeType, videoCodecs)
+                isLegacyVideoMime(videoMimeType) || isHighBitDepthH264(videoMimeType, videoCodecs) ||
+                    // The TV had declared it cannot decode this one: it fails the same way at every retry.
+                    (!hasRenderedFirstFrame && isVideo(videoMimeType) && videoFormatSupport != C.FORMAT_HANDLED)
             else -> false
         }
     }
@@ -98,6 +100,9 @@ internal object UnsupportedFormatMpvFallbackPolicy {
         return MPV_ONLY_CONTAINER_EXTENSIONS.any { name.endsWith(it) }
     }
 
+    private val LEGACY_VIDEO_MIMES = setOf(
+        MimeTypes.VIDEO_MP4V, MimeTypes.VIDEO_DIVX, MimeTypes.VIDEO_MP42, MimeTypes.VIDEO_MP43, MimeTypes.VIDEO_H263
+    )
     private val TRANSPORT_STREAM_EXTENSIONS = listOf(".ts", ".m2ts", ".mts", ".m2t")
     private val MPV_ONLY_CONTAINER_EXTENSIONS = listOf(".wmv", ".asf", ".rm", ".rmvb", ".ogm")
     private val MPV_ONLY_CONTAINER_MIMES = listOf(
@@ -105,9 +110,10 @@ internal object UnsupportedFormatMpvFallbackPolicy {
         "video/vnd.rn-realvideo"
     )
 
+    private fun isVideo(mimeType: String?): Boolean = mimeType?.lowercase()?.startsWith("video/") == true
+
     fun isLegacyVideoMime(mimeType: String?): Boolean =
-        DecodeOrderTimestamps.maxReorderFramesFor(mimeType, null) != null ||
-            Vc1VideoFormatHeuristics.isLikelyVc1(sampleMimeType = mimeType)
+        mimeType?.lowercase() in LEGACY_VIDEO_MIMES || Vc1VideoFormatHeuristics.isLikelyVc1(sampleMimeType = mimeType)
 }
 
 /** Switches the current stream to MPV. Returns false when the stream already took this route once. */
@@ -121,7 +127,6 @@ internal fun PlayerRuntimeController.switchToMpvForUnsupportedFormat(reason: Str
         PlayerRuntimeController.TAG,
         "FORMAT_FALLBACK: ExoPlayer cannot play this stream ($reason), mime=$currentVideoTrackMimeType; switching to MPV"
     )
-    com.nuvio.tv.core.formatcheck.FormatCheckSession.onMovedToMpv()
     switchToInternalPlayerEngine(InternalPlayerEngine.MVP_PLAYER, reason = "unsupported-format:$reason")
     return true
 }

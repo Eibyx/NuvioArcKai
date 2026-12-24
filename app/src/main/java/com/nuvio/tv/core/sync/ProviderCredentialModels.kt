@@ -1,17 +1,13 @@
 package com.nuvio.tv.core.sync
 
-import com.nuvio.tv.core.debrid.DebridProviders
 import com.nuvio.tv.data.remote.supabase.SupabaseProviderCredential
-import com.nuvio.tv.domain.model.DebridSettings
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
-private const val API_KEY_FIELD = "api_key"
-private const val CLIENT_ID_FIELD = "client_id"
-
 internal object ProviderCredentialIds {
+    const val TMDB = "tmdb"
     const val MDBLIST = "mdblist"
     const val ANIMESKIP = "animeskip"
 
@@ -36,6 +32,10 @@ internal data class ProviderCredentialSnapshot(
         require(values.map(ProviderCredentialValue::provider).distinct().size == values.size)
     }
 
+    /** An empty TMDB key is not sent: it would take away the one the phone may have. */
+    val toSend: List<ProviderCredentialValue>
+        get() = values.filterNot { it.provider == ProviderCredentialIds.TMDB && it.value.isBlank() }
+
     fun mergeRemote(rows: List<SupabaseProviderCredential>): ProviderCredentialSnapshot {
         val remoteByProvider = rows.associateBy { it.provider.lowercase() }
         return copy(
@@ -45,6 +45,7 @@ internal data class ProviderCredentialSnapshot(
                     ?: error("Invalid credential payload for ${local.provider}")
                 val value = element.contentOrNull
                     ?: error("Invalid credential value for ${local.provider}")
+                if (local.provider == ProviderCredentialIds.TMDB && value.isBlank()) return@map local
                 local.copy(value = value.trim())
             }
         )
@@ -56,28 +57,5 @@ internal fun shouldSeedProviderCredentials(
     rows: List<SupabaseProviderCredential>
 ): Boolean {
     val remoteProviders = rows.mapTo(mutableSetOf()) { row -> row.provider.lowercase() }
-    return snapshot.values.any { credential -> credential.provider.lowercase() !in remoteProviders }
+    return snapshot.toSend.any { credential -> credential.provider.lowercase() !in remoteProviders }
 }
-
-/** The keys account sync carries. Real-Debrid and AllDebrid are left out: the server does not take them. */
-internal fun localProviderCredentials(
-    profileId: Int,
-    debrid: DebridSettings,
-    mdbListApiKey: String,
-    animeSkipClientId: String
-) = ProviderCredentialSnapshot(
-    profileId = profileId,
-    values = buildList {
-        DebridProviders.syncedWithAccount().forEach { provider ->
-            add(
-                ProviderCredentialValue(
-                    provider = ProviderCredentialIds.debrid(provider.id),
-                    field = API_KEY_FIELD,
-                    value = debrid.apiKeyFor(provider.id)
-                )
-            )
-        }
-        add(ProviderCredentialValue(ProviderCredentialIds.MDBLIST, API_KEY_FIELD, mdbListApiKey))
-        add(ProviderCredentialValue(ProviderCredentialIds.ANIMESKIP, CLIENT_ID_FIELD, animeSkipClientId))
-    }
-)

@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -61,7 +61,7 @@ fun AnimeSkipSettingsContent(
     val enabled by viewModel.enabled.collectAsStateWithLifecycle()
     var showDialog by remember { mutableStateOf(false) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(modifier = SettingsPageFrame, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SettingsDetailHeader(
             title = stringResource(R.string.animeskip_title),
             subtitle = stringResource(R.string.animeskip_subtitle)
@@ -71,12 +71,11 @@ fun AnimeSkipSettingsContent(
             modifier = Modifier.fillMaxWidth().weight(1f)
         ) {
             val animeSkipListState = rememberLazyListState()
-            SettingsJumpScroll(animeSkipListState, SettingsCategory.INTEGRATION)
             Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 state = animeSkipListState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = NuvioTheme.spacing.sm),
+                contentPadding = PaddingValues(top = 7.dp, bottom = 30.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 item(key = "animeskip_enabled") {
@@ -168,7 +167,7 @@ private fun AnimeSkipClientIdDialog(
                 )
             ),
             shape = CardDefaults.shape(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
-            scale = CardDefaults.scale(focusedScale = 1f)
+            scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
         ) {
             Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = NuvioTheme.spacing.md)) {
                 BasicTextField(

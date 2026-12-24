@@ -1,13 +1,12 @@
 package com.nuvio.tv.data.repository
 
 import android.util.Log
-import kotlinx.coroutines.CancellationException
+import com.nuvio.tv.core.util.lruCacheMap
 import com.nuvio.tv.data.simkl.SimklApiConfiguration
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
@@ -38,9 +37,7 @@ class SimklIdResolver @Inject constructor(
         val anilist: String? = null,
         val kitsu: String? = null,
         val imdb: String? = null,
-        val tvdbSeason: Int? = null,
-        val tmdb: String? = null,
-        val tvdb: String? = null
+        val tvdbSeason: Int? = null
     )
 
     data class EpisodeMapping(
@@ -49,9 +46,18 @@ class SimklIdResolver @Inject constructor(
         val tvdbEpisode: Int
     )
 
-    private val idsCache = ConcurrentHashMap<String, ResolvedIds?>()
-    private val episodeCache = ConcurrentHashMap<Long, List<EpisodeMapping>>()
-    private val animeSeasonCache = ConcurrentHashMap<String, List<AnimeSeasonEntry>>()
+    private val idsCache = lruCacheMap<String, ResolvedIds>(48)
+    private val episodeCache = lruCacheMap<Long, List<EpisodeMapping>>(48)
+    private val animeSeasonCache = lruCacheMap<String, List<AnimeSeasonEntry>>(48)
+
+    // followRedirects is the only thing the redirect probe changes, and a derived client shares the
+    // pool and dispatcher, so build it once instead of per lookup.
+    private val noRedirectClient by lazy {
+        okHttpClient.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+    }
 
     suspend fun resolveIds(source: String, id: String, contentTypeHint: String? = null): ResolvedIds? {
         val cacheKey = if (contentTypeHint != null) "$source:$id:$contentTypeHint" else "$source:$id"
@@ -72,12 +78,8 @@ class SimklIdResolver @Inject constructor(
                 anilist = ids?.optString("anilist")?.takeIf { it.isNotBlank() },
                 kitsu = ids?.optString("kitsu")?.takeIf { it.isNotBlank() },
                 imdb = ids?.optString("imdb")?.takeIf { it.isNotBlank() },
-                tvdbSeason = details.optInt("season", -1).takeIf { it > 0 },
-                tmdb = ids?.optString("tmdb")?.takeIf { it.isNotBlank() },
-                tvdb = ids?.optString("tvdb")?.takeIf { it.isNotBlank() }
+                tvdbSeason = details.optInt("season", -1).takeIf { it > 0 }
             ).also { idsCache[cacheKey] = it }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             Log.d(TAG, "resolveIds $source:$id failed: ${e.message}")
             null
@@ -103,8 +105,6 @@ class SimklIdResolver @Inject constructor(
                 }
             }
             mapping.also { episodeCache[simklId] = it }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             Log.d(TAG, "getEpisodeMapping $type:$simklId failed: ${e.message}")
             emptyList()
@@ -165,8 +165,6 @@ class SimklIdResolver @Inject constructor(
             }
             animeSeasonCache[cacheKey] = seasons
             seasons.firstOrNull { it.tvdbSeason == tvdbSeason }?.simklId
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             Log.d(TAG, "resolveSeasonSimklId anime:$parentSimklId season:$tvdbSeason failed: ${e.message}")
             null
@@ -189,12 +187,8 @@ class SimklIdResolver @Inject constructor(
                 anilist = ids?.optString("anilist")?.takeIf { it.isNotBlank() },
                 kitsu = ids?.optString("kitsu")?.takeIf { it.isNotBlank() },
                 imdb = ids?.optString("imdb")?.takeIf { it.isNotBlank() },
-                tvdbSeason = details.optInt("season", -1).takeIf { it > 0 },
-                tmdb = ids?.optString("tmdb")?.takeIf { it.isNotBlank() },
-                tvdb = ids?.optString("tvdb")?.takeIf { it.isNotBlank() }
+                tvdbSeason = details.optInt("season", -1).takeIf { it > 0 }
             ).also { idsCache[cacheKey] = it }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             Log.d(TAG, "resolveIdsBySimklId $type:$simklId failed: ${e.message}")
             null
@@ -210,10 +204,6 @@ class SimklIdResolver @Inject constructor(
                 else -> ""
             }
             val url = "$baseUrl/redirect?to=simkl&$source=$id$typeParam&${commonParams()}"
-            val noRedirectClient = okHttpClient.newBuilder()
-                .followRedirects(false)
-                .followSslRedirects(false)
-                .build()
             val request = Request.Builder().url(url).get().build()
             val response = noRedirectClient.newCall(request).execute()
             val location = response.header("Location")

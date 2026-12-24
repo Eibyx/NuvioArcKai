@@ -7,7 +7,7 @@
 package com.nuvio.tv.ui.components
 
 import com.nuvio.tv.ui.theme.NuvioTheme
-import com.nuvio.tv.ui.util.contentTextDirection
+import com.nuvio.tv.ui.util.directedFor
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -67,6 +67,7 @@ import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import coil3.Image
 import coil3.compose.AsyncImage
 import com.nuvio.tv.domain.model.Collection
 import com.nuvio.tv.domain.model.CardDepthSurface
@@ -136,9 +137,7 @@ fun CollectionRowSection(
         ) {
             Text(
                 text = collection.title,
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    textDirection = collection.title.contentTextDirection()
-                ),
+                style = MaterialTheme.typography.headlineMedium.directedFor(collection.title),
                 color = NuvioTheme.colors.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -261,8 +260,12 @@ private fun FolderCard(
 
     val shape = RoundedCornerShape(posterCardStyle.cornerRadius)
     val cardDepthStyle = LocalCardDepthStyle.current
+    val activeImageUrl = collectionFolderCardImageUrl(folder, isFocused)
+    val coverRequest = rememberCollectionFolderCover(activeImageUrl)
+    val loadedCover = remember(activeImageUrl) { mutableStateOf<Image?>(null) }
     val cardGlow = rememberArtworkBackedCardGlow(
-        imageUrl = folder.coverImageUrl,
+        cover = loadedCover.value,
+        isFocused = isFocused,
         fallbackSeed = "${collection.title}:${folder.title}:${folder.coverEmoji.orEmpty()}",
         enabled = collection.focusGlowEnabled
     )
@@ -288,7 +291,7 @@ private fun FolderCard(
                 shape = shape
             )
         ),
-        scale = CardDefaults.scale(focusedScale = posterCardStyle.focusedScale),
+        scale = CardDefaults.scale(focusedScale = posterCardStyle.focusedScale, pressedScale = posterCardStyle.focusedScale),
         glow = cardGlow
     ) {
         Box(
@@ -301,19 +304,15 @@ private fun FolderCard(
                     style = cardDepthStyle
                 )
         ) {
-            val activeImageUrl = collectionFolderCardImageUrl(folder, isFocused)
-            if (!activeImageUrl.isNullOrBlank()) {
-                var cropCover by remember(activeImageUrl, folder.tileShape) { mutableStateOf(false) }
+            if (coverRequest != null) {
                 AsyncImage(
-                    model = activeImageUrl,
+                    model = coverRequest,
                     contentDescription = if (folder.hideTitle) folder.title else null,
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(shape),
-                    contentScale = if (cropCover) ContentScale.Crop else ContentScale.FillBounds,
-                    onSuccess = {
-                        cropCover = wideFolderCoverNeedsCrop(folder.tileShape, it.result.image.width, it.result.image.height)
-                    }
+                    contentScale = ContentScale.FillBounds,
+                    onSuccess = { loadedCover.value = it.result.image }
                 )
             } else if (!folder.coverEmoji.isNullOrBlank()) {
                 Box(
@@ -369,9 +368,7 @@ private fun FolderCard(
                 ) {
                     Text(
                         text = folder.title,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            textDirection = folder.title.contentTextDirection()
-                        ),
+                        style = MaterialTheme.typography.labelMedium.directedFor(folder.title),
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

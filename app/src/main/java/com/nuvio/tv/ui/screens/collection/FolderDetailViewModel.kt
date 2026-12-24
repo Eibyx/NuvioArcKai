@@ -1,6 +1,6 @@
 package com.nuvio.tv.ui.screens.collection
 
-import com.nuvio.tv.data.mediaserver.ServerCatalog
+import com.nuvio.tv.core.network.forPeople
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -9,17 +9,11 @@ import com.nuvio.tv.R
 import com.nuvio.tv.core.build.AppFeaturePolicy
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.tmdb.TmdbCollectionSourceResolver
+import com.nuvio.tv.core.util.YEAR_REGEX
 import com.nuvio.tv.core.util.hasNoReleaseInfo
 import com.nuvio.tv.core.util.isUnreleased
 import com.nuvio.tv.core.trakt.TraktPublicListSourceResolver
-import com.nuvio.tv.data.trailer.TrailerPlaybackFailures
 import com.nuvio.tv.data.trailer.TrailerService
-import com.nuvio.tv.data.trailer.isTrailerPreviewLinkExpired
-import com.nuvio.tv.data.trailer.isTrailerPreviewMissFresh
-import com.nuvio.tv.data.trailer.lookupTrailerPreview
-import com.nuvio.tv.data.trailer.shouldRetryTrailerPreviewAfterFailure
-import com.nuvio.tv.data.trailer.trailerPreviewMissTimestamp
-import com.nuvio.tv.data.trailer.trailerPreviewYtIds
 import com.nuvio.tv.data.local.CollectionsDataStore
 import com.nuvio.tv.data.local.LayoutPreferenceDataStore
 import com.nuvio.tv.domain.model.AddonCatalogCollectionSource
@@ -39,6 +33,7 @@ import com.nuvio.tv.domain.model.mergeCatalogPage
 import com.nuvio.tv.domain.model.nextCatalogSkip
 import com.nuvio.tv.domain.model.skipStep
 import com.nuvio.tv.domain.model.supportsExtra
+import com.nuvio.tv.domain.model.isSeriesLikeType
 import com.nuvio.tv.domain.repository.AddonRepository
 import com.nuvio.tv.domain.repository.WatchProgressRepository
 import com.nuvio.tv.ui.screens.home.GridItem
@@ -53,6 +48,7 @@ import com.nuvio.tv.domain.repository.CatalogRepository
 import com.nuvio.tv.core.poster.withCustomPosterUrls
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -66,8 +62,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import java.time.Instant
 import javax.inject.Inject
 
 data class FolderDetailUiState(
@@ -77,6 +73,7 @@ data class FolderDetailUiState(
     val homeLayout: HomeLayout = HomeLayout.MODERN,
     val homeImdbRatingsVisibility: HomeImdbRatingsVisibility = HomeImdbRatingsVisibility.SHOW_ALL,
     val posterLabelsEnabled: Boolean = true,
+    val modernPosterLabelsEnabled: Boolean = false,
     val catalogAddonNameEnabled: Boolean = true,
     val catalogTypeSuffixEnabled: Boolean = true,
     val hideUnreleasedContent: Boolean = false,
@@ -84,10 +81,11 @@ data class FolderDetailUiState(
     val modernLandscapePostersEnabled: Boolean = false,
     val modernHeroFullScreenBackdropEnabled: Boolean = false,
     val alwaysShowLandscapeClearlogo: Boolean = false,
+    val heroDescriptionAutoScrollEnabled: Boolean = false,
     val focusedPosterBackdropExpandEnabled: Boolean = false,
     val focusedPosterBackdropExpandDelaySeconds: Int = 3,
-    val focusedPosterBackdropTrailerEnabled: Boolean = true,
-    val focusedPosterBackdropTrailerMuted: Boolean = false,
+    val focusedPosterBackdropTrailerEnabled: Boolean = false,
+    val focusedPosterBackdropTrailerMuted: Boolean = true,
     val focusedPosterBackdropTrailerPlaybackTarget: FocusedPosterTrailerPlaybackTarget =
         FocusedPosterTrailerPlaybackTarget.HERO_MEDIA,
     val classicFocusGradientEnabled: Boolean = false,
@@ -140,10 +138,9 @@ class FolderDetailViewModel @Inject constructor(
     private val trailerService: TrailerService,
     private val tmdbCollectionSourceResolver: TmdbCollectionSourceResolver,
     private val traktPublicListSourceResolver: TraktPublicListSourceResolver,
-    private val serverCatalog: ServerCatalog,
-    val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
-    private val builtInCatalogs: com.nuvio.tv.core.catalog.BuiltInCatalogs = com.nuvio.tv.core.catalog.BuiltInCatalogs.None,
-    private val scoutFolders: com.nuvio.tv.core.scout.ScoutFolderSupport? = null
+    private val trailerPlayerPool: com.nuvio.tv.core.player.TrailerPlayerPool,
+    private val backgroundTrailerController: com.nuvio.tv.core.player.BackgroundTrailerController,
+    val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController
 ) : ViewModel() {
 
     private val collectionId: String = savedStateHandle["collectionId"] ?: ""
@@ -165,8 +162,9 @@ class FolderDetailViewModel @Inject constructor(
     private val _trailerPreviewAudioUrls = MutableStateFlow<Map<String, String>>(emptyMap())
     val trailerPreviewAudioUrls: StateFlow<Map<String, String>> = _trailerPreviewAudioUrls.asStateFlow()
     private val trailerPreviewLoadingIds = mutableSetOf<String>()
-    private val trailerPreviewNegativeCache = mutableMapOf<String, Long>()
-    private val trailerPreviewErrorRetryAt = mutableMapOf<String, Long>()
+    private val trailerPreviewNegativeCache = mutableSetOf<String>()
+    private val trailerPreviewYoutubeKeys = mutableMapOf<String, String>()
+    private var continueTrailerInDetails = false
     private val modernCarouselRowBuildCache = ModernCarouselRowBuildCache()
     private var activeTrailerPreviewItemId: String? = null
     private var trailerPreviewRequestVersion: Long = 0L
@@ -180,7 +178,7 @@ class FolderDetailViewModel @Inject constructor(
     val scrollToTopTrigger: StateFlow<Int> = _scrollToTopTrigger.asStateFlow()
 
     private var adjacentItemPrefetchJob: Job? = null
-    private var pendingAdjacentPrefetchItemId: String? = null
+    private val adjacentPrefetchClaim = java.util.concurrent.atomic.AtomicReference<com.nuvio.tv.ui.screens.home.EnrichClaim?>(null)
     private val prefetchedTmdbIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     private val prefetchedExternalMetaIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
@@ -204,9 +202,13 @@ class FolderDetailViewModel @Inject constructor(
         posterOptions.bind(viewModelScope)
         loadFolder()
         observeWatchedStatusCombined()
-        observeTrailerPlaybackFailures()
         viewModelScope.launch {
             mdbListSettingsDataStore.settings.distinctUntilChanged().collect { currentMdbListSettings = it }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.focusedPosterTrailerContinueInDetails.collect { enabled ->
+                continueTrailerInDetails = enabled
+            }
         }
     }
 
@@ -224,9 +226,8 @@ class FolderDetailViewModel @Inject constructor(
                 allItems.forEach { item ->
                     val key = com.nuvio.tv.ui.screens.home.homeItemStatusKey(item.id, item.apiType)
                     val isWatched = when (item.apiType) {
-                        "movie" -> item.id in movieWatchedIds
                         "series", "tv" -> item.id in seriesWatchedIds
-                        else -> false
+                        else -> !isSeriesLikeType(item.apiType) && item.id in movieWatchedIds
                     }
                     newStatus[key] = isWatched
                 }
@@ -237,18 +238,6 @@ class FolderDetailViewModel @Inject constructor(
             }
         }
     }
-
-    val scoutSliceId: String? get() = scoutFolders?.sliceId(collectionId, folderId)
-    val scoutSliceSaved: kotlinx.coroutines.flow.Flow<Boolean>?
-        get() = scoutSliceId?.let { id -> scoutFolders?.isSaved(id) }
-
-    fun toggleScoutSlice() {
-        val id = scoutSliceId ?: return
-        viewModelScope.launch { scoutFolders?.toggleSaved(id) }
-    }
-
-    private suspend fun scoutVisible(items: List<MetaPreview>): List<MetaPreview> =
-        if (scoutSliceId != null) scoutFolders?.withoutSeen(items) ?: items else items
 
     private val hasAllTab: Boolean
         get() {
@@ -261,7 +250,6 @@ class FolderDetailViewModel @Inject constructor(
         viewModelScope.launch {
             val collections = collectionsDataStore.collections.first()
             val collection = collections.find { it.id == collectionId }
-                ?: builtInCatalogs.collectionForFolders(collectionId)
             val folder = collection?.folders?.find { it.id == folderId }
 
             if (folder == null || folder.sources.isEmpty()) {
@@ -276,17 +264,19 @@ class FolderDetailViewModel @Inject constructor(
                 return@launch
             }
 
-            val addons = addonRepository.getInstalledAddons().first().enabledAddons() + serverCatalog.addons.first()
+            val addons = addonRepository.getInstalledAddons().first().enabledAddons()
             val homeLayout = layoutPreferenceDataStore.selectedLayout.first()
             val homeImdbRatingsVisibility = layoutPreferenceDataStore.homeImdbRatingsVisibility.first()
             val posterLabelsEnabled = layoutPreferenceDataStore.posterLabelsEnabled.first()
+            val modernPosterLabelsEnabled = layoutPreferenceDataStore.modernPosterLabelsEnabled.first()
             val catalogAddonNameEnabled = layoutPreferenceDataStore.catalogAddonNameEnabled.first()
             val catalogTypeSuffixEnabled = layoutPreferenceDataStore.catalogTypeSuffixEnabled.first()
             val hideUnreleasedContent = layoutPreferenceDataStore.hideUnreleasedContent.first()
             val showFullReleaseDate = layoutPreferenceDataStore.showFullReleaseDate.first()
-            val modernLandscapePosters = layoutPreferenceDataStore.landscapePosterScope.first().onAllScreens
+            val modernLandscapePosters = layoutPreferenceDataStore.modernLandscapePostersEnabled.first()
             val modernFullScreenBackdrop = layoutPreferenceDataStore.modernHeroFullScreenBackdropEnabled.first()
             val alwaysShowLandscapeClearlogo = layoutPreferenceDataStore.alwaysShowLandscapeClearlogo.first()
+            val heroDescriptionAutoScrollEnabled = layoutPreferenceDataStore.heroDescriptionAutoScrollEnabled.first()
             val focusedPosterBackdropExpandEnabled = layoutPreferenceDataStore.focusedPosterBackdropExpandEnabled.first()
             val focusedPosterBackdropExpandDelaySeconds = layoutPreferenceDataStore.focusedPosterBackdropExpandDelaySeconds.first()
             val focusedPosterBackdropTrailerEnabled = layoutPreferenceDataStore.focusedPosterBackdropTrailerEnabled.first()
@@ -380,6 +370,7 @@ class FolderDetailViewModel @Inject constructor(
                     homeLayout = homeLayout,
                     homeImdbRatingsVisibility = homeImdbRatingsVisibility,
                     posterLabelsEnabled = posterLabelsEnabled,
+                    modernPosterLabelsEnabled = modernPosterLabelsEnabled,
                     catalogAddonNameEnabled = catalogAddonNameEnabled,
                     catalogTypeSuffixEnabled = catalogTypeSuffixEnabled,
                     hideUnreleasedContent = hideUnreleasedContent,
@@ -387,6 +378,7 @@ class FolderDetailViewModel @Inject constructor(
                     modernLandscapePostersEnabled = modernLandscapePosters,
                     modernHeroFullScreenBackdropEnabled = modernFullScreenBackdrop,
                     alwaysShowLandscapeClearlogo = alwaysShowLandscapeClearlogo,
+                    heroDescriptionAutoScrollEnabled = heroDescriptionAutoScrollEnabled,
                     focusedPosterBackdropExpandEnabled = focusedPosterBackdropExpandEnabled,
                     focusedPosterBackdropExpandDelaySeconds = focusedPosterBackdropExpandDelaySeconds,
                     focusedPosterBackdropTrailerEnabled = focusedPosterBackdropTrailerEnabled &&
@@ -596,10 +588,11 @@ class FolderDetailViewModel @Inject constructor(
                         isLoading = anyLoading,
                         homeLayout = s.homeLayout,
                         homeImdbRatingsVisibility = s.homeImdbRatingsVisibility,
-                        posterLabelsEnabled = if (s.homeLayout == HomeLayout.MODERN) false else s.posterLabelsEnabled,
+                        posterLabelsEnabled = if (s.homeLayout == HomeLayout.MODERN) s.modernPosterLabelsEnabled else s.posterLabelsEnabled,
                         modernLandscapePostersEnabled = s.modernLandscapePostersEnabled,
                         modernHeroFullScreenBackdropEnabled = s.modernHeroFullScreenBackdropEnabled,
                         alwaysShowLandscapeClearlogo = s.alwaysShowLandscapeClearlogo,
+                        heroDescriptionAutoScrollEnabled = s.heroDescriptionAutoScrollEnabled,
                         catalogAddonNameEnabled = s.catalogAddonNameEnabled,
                         catalogTypeSuffixEnabled = s.catalogTypeSuffixEnabled,
                         focusedPosterBackdropExpandEnabled = s.focusedPosterBackdropExpandEnabled,
@@ -637,6 +630,7 @@ class FolderDetailViewModel @Inject constructor(
                     modernLandscapePostersEnabled = s.modernLandscapePostersEnabled,
                     modernHeroFullScreenBackdropEnabled = s.modernHeroFullScreenBackdropEnabled,
                     alwaysShowLandscapeClearlogo = s.alwaysShowLandscapeClearlogo,
+                    heroDescriptionAutoScrollEnabled = s.heroDescriptionAutoScrollEnabled,
                     catalogAddonNameEnabled = s.catalogAddonNameEnabled,
                     catalogTypeSuffixEnabled = s.catalogTypeSuffixEnabled,
                     focusedPosterBackdropExpandEnabled = s.focusedPosterBackdropExpandEnabled,
@@ -684,57 +678,63 @@ class FolderDetailViewModel @Inject constructor(
                 targetRowKeys.add(allRows[focusedIdx + 1].key)
             }
 
-            val nearbyItems = targetRowKeys.flatMap { rk ->
-                allRows.firstOrNull { it.key == rk }?.items?.list.orEmpty().mapNotNull { it.metaPreview }
+            val itemsToFetch = mutableListOf<MetaPreview>()
+            for (rk in targetRowKeys) {
+                val carouselRow = allRows.firstOrNull { it.key == rk } ?: continue
+                for (carouselItem in carouselRow.items.list) {
+                    val meta = carouselItem.metaPreview ?: continue
+                    if (meta.mdbListRatings != null) continue
+                    if (meta.id in mdbBatchNegativeIds) continue
+                    if (meta.id.startsWith("__placeholder")) continue
+                    itemsToFetch.add(meta)
+                }
             }
-            val itemsToFetch = mdbRatingsToFetch(nearbyItems, mdbBatchNegativeIds)
 
             if (itemsToFetch.isEmpty()) return@launch
-            val anyRated = java.util.concurrent.atomic.AtomicBoolean(false)
             val ratingOrder = settings.enabledRatingOrder()
-            try {
-                fetchMdbRatings(
-                    items = itemsToFetch,
-                    noRating = mdbBatchNegativeIds,
-                    lookup = { item ->
-                        val meta = com.nuvio.tv.domain.model.Meta(
-                            id = item.id, type = item.type, name = item.name,
-                            poster = item.poster, posterShape = item.posterShape,
-                            background = item.background, logo = item.logo,
-                            description = item.description, releaseInfo = item.releaseInfo,
-                            imdbRating = item.imdbRating, genres = item.genres,
-                            runtime = item.runtime, director = item.director,
-                            cast = emptyList(), videos = emptyList(),
-                            country = item.country, awards = null,
-                            language = item.language, links = item.links
-                        )
-                        mdbListRepository.getRatingsForMeta(
-                            meta = meta, fallbackItemId = item.id, fallbackItemType = item.apiType
-                        )
-                    },
-                    onRated = { item, result ->
-                        anyRated.set(true)
-                        updateItemInTabs(item.id) { current ->
-                            current.copy(
-                                mdbListRatings = result.ratings,
-                                mdbListRatingOrder = ratingOrder,
-                                imdbRating = result.ratings.imdb?.toFloat() ?: current.imdbRating
+            kotlinx.coroutines.coroutineScope {
+                itemsToFetch.map { item ->
+                    async(kotlinx.coroutines.Dispatchers.IO) {
+                        try {
+                            val meta = com.nuvio.tv.domain.model.Meta(
+                                id = item.id, type = item.type, name = item.name,
+                                poster = item.poster, posterShape = item.posterShape,
+                                background = item.background, logo = item.logo,
+                                description = item.description, releaseInfo = item.releaseInfo,
+                                imdbRating = item.imdbRating, genres = item.genres,
+                                runtime = item.runtime, director = item.director,
+                                cast = emptyList(), videos = emptyList(),
+                                country = item.country, awards = null,
+                                language = item.language, links = item.links
                             )
-                        }
-                        val existing = _enrichedPreviews.value[item.id]
-                        if (existing != null) {
-                            val enriched = _uiState.value.tabs
-                                .firstNotNullOfOrNull { tab -> tab.catalogRow?.items?.firstOrNull { it.id == item.id } }
-                            if (enriched != null) {
-                                publishEnrichedPreview(item.id, enriched)
+                            val result = mdbListRepository.getRatingsForMeta(
+                                meta = meta, fallbackItemId = item.id, fallbackItemType = item.apiType
+                            )
+                            if (result != null) {
+                                updateItemInTabs(item.id) { current ->
+                                    current.copy(
+                                        mdbListRatings = result.ratings,
+                                        mdbListRatingOrder = ratingOrder,
+                                        imdbRating = result.ratings.imdb?.toFloat() ?: current.imdbRating
+                                    )
+                                }
+                                val existing = _enrichedPreviews.value[item.id]
+                                if (existing != null) {
+                                    val enriched = _uiState.value.tabs
+                                        .firstNotNullOfOrNull { tab -> tab.catalogRow?.items?.firstOrNull { it.id == item.id } }
+                                    if (enriched != null) {
+                                        publishEnrichedPreview(item.id, enriched)
+                                    }
+                                }
+                            } else {
+                                mdbBatchNegativeIds.add(item.id)
                             }
-                        }
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (_: Exception) { }
                     }
-                )
-            } finally {
-                // Moving on cancels the batch: still show the ratings that already landed.
-                if (anyRated.get()) rebuildFollowLayoutState()
+                }.awaitAll()
             }
+            rebuildFollowLayoutState()
         }
     }
 
@@ -773,7 +773,7 @@ class FolderDetailViewModel @Inject constructor(
 
     private fun loadAddonCatalogForTab(tabIndex: Int, source: AddonCatalogCollectionSource) {
         viewModelScope.launch {
-            val addons = addonRepository.getInstalledAddons().first().enabledAddons() + serverCatalog.addons.first()
+            val addons = addonRepository.getInstalledAddons().first().enabledAddons()
             val addon = addons.find { it.id == source.addonId }
 
             if (addon == null) {
@@ -845,7 +845,7 @@ class FolderDetailViewModel @Inject constructor(
                         _uiState.update { state ->
                             val tabs = state.tabs.toMutableList()
                             if (tabIndex < tabs.size) {
-                                tabs[tabIndex] = tabs[tabIndex].copy(isLoading = false, error = result.message)
+                                tabs[tabIndex] = tabs[tabIndex].copy(isLoading = false, error = result.forPeople())
                             }
                             state.copy(tabs = tabs)
                         }
@@ -1087,7 +1087,7 @@ class FolderDetailViewModel @Inject constructor(
                             } else {
                                 filteredData
                             }
-                            if (tabIndex < tabs.size) tabs[tabIndex] = tabs[tabIndex].copy(catalogRow = row.copy(items = scoutVisible(row.items).withCustomPosterUrls(com.nuvio.tv.core.poster.patternForScreen(posterPattern, com.nuvio.tv.core.poster.CustomPosterScreen.COLLECTIONS, enabledScreens))), isLoading = false)
+                            if (tabIndex < tabs.size) tabs[tabIndex] = tabs[tabIndex].copy(catalogRow = row.copy(items = row.items.withCustomPosterUrls(com.nuvio.tv.core.poster.patternForScreen(posterPattern, com.nuvio.tv.core.poster.CustomPosterScreen.COLLECTIONS, enabledScreens))), isLoading = false)
                             s.copy(tabs = tabs)
                         }
                         rebuildAllTab()
@@ -1312,14 +1312,18 @@ class FolderDetailViewModel @Inject constructor(
                 val tmdbId = runCatching { tmdbService.ensureTmdbId(item.id, item.apiType) }.getOrNull()
                 if (tmdbId != null) {
                     enrichment = runCatching {
-                        tmdbMetadataService.fetchEnrichment(
-                            tmdbId = tmdbId,
-                            contentType = item.type,
-                            language = tmdbSettings.language
-                        )
+                        // The trailers are the only thing here that the light request does not bring.
+                        if (_uiState.value.focusedPosterBackdropTrailerEnabled) {
+                            tmdbMetadataService.fetchEnrichment(tmdbId, item.type, tmdbSettings.language)
+                        } else {
+                            tmdbMetadataService.fetchCard(tmdbId, item.type, tmdbSettings.language)
+                        }
                     }.getOrNull()
                 }
             }
+
+            // Called off on the way: it says nothing about the title, which is asked for again on the next visit.
+            ensureActive()
 
             if (enrichment == null && !externalMetaEnabled) {
                 // Mark as failed so the UI can show addon data immediately.
@@ -1381,7 +1385,10 @@ class FolderDetailViewModel @Inject constructor(
                     trailerPreviewNegativeCache.remove(item.id)
                     trailerPreviewLoadingIds.remove(item.id)
                     if (activeTrailerPreviewItemId == item.id) trailerPreviewRequestVersion++
-                    val refreshedItem = findItemInTabs(item.id)
+                    val refreshedItem = _uiState.value.tabs
+                        .firstNotNullOfOrNull { tab ->
+                            tab.catalogRow?.items?.firstOrNull { it.id == item.id }
+                        }
                     if (refreshedItem != null) {
                         requestTrailerPreview(
                             itemId = refreshedItem.id,
@@ -1401,8 +1408,13 @@ class FolderDetailViewModel @Inject constructor(
                 item.logo.isNullOrBlank()
             val needsExternalAddon = enrichment == null || artworkStillMissing
             if (needsExternalAddon && externalMetaEnabled) {
-                val metaResult = metaRepository.getMetaFromAllAddons(item.apiType, item.id, item.sourceAddonBaseUrl)
-                    .first { it is NetworkResult.Success || it is NetworkResult.Error }
+                val metaResult = try {
+                    metaRepository.getMetaFromAllAddons(item.apiType, item.id, item.sourceAddonBaseUrl)
+                        .first { it is NetworkResult.Success || it is NetworkResult.Error }
+                } catch (e: CancellationException) {
+                    enrichedItemIds.remove(item.id)
+                    throw e
+                }
                 when {
                     metaResult is NetworkResult.Success -> {
                         val meta = metaResult.data
@@ -1464,100 +1476,92 @@ class FolderDetailViewModel @Inject constructor(
     ) {
         if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled) return
         if (activeTrailerPreviewItemId != itemId) {
-            trailerPreviewJob?.cancel()
-            trailerPreviewLoadingIds.clear()
             activeTrailerPreviewItemId = itemId
             trailerPreviewRequestVersion++
         }
-        trailerPreviewNegativeCache[itemId]?.let { missedAt ->
-            if (isTrailerPreviewMissFresh(missedAt, System.currentTimeMillis())) return
-            trailerPreviewNegativeCache.remove(itemId)
-        }
-        _trailerPreviewUrls.value[itemId]?.let { url ->
-            if (!isTrailerPreviewLinkExpired(url, _trailerPreviewAudioUrls.value[itemId], Instant.now())) return
-            _trailerPreviewUrls.update { it - itemId }
-            _trailerPreviewAudioUrls.update { it - itemId }
-        }
+        if (itemId in trailerPreviewNegativeCache) return
+        if (_trailerPreviewUrls.value.containsKey(itemId)) return
         if (!trailerPreviewLoadingIds.add(itemId)) return
 
         val requestVersion = trailerPreviewRequestVersion
+        // Only the focused item's lookup is kept. Scrolling through a row used to start a
+        // full YouTube extraction for every poster it passed, all running at once.
         trailerPreviewJob?.cancel()
         trailerPreviewJob = viewModelScope.launch {
-            val folderItem = findItemInTabs(itemId)
-            val lookup = try {
+            try {
                 // Wait for focus to settle before hitting the network, as the home screen does.
                 delay(TRAILER_PREVIEW_DEBOUNCE_MS)
                 if (trailerPreviewRequestVersion != requestVersion) return@launch
-                lookupTrailerPreview(
-                    trailerService = trailerService,
-                    tmdbService = tmdbService,
-                    itemId = itemId,
-                    apiType = apiType,
+
+                val tmdbId = runCatching { tmdbService.ensureTmdbId(itemId, apiType) }.getOrNull()
+                val trailerSource = trailerService.getTrailerPlaybackSource(
                     title = title,
                     year = extractYear(releaseInfo),
-                    imdbId = folderItem?.imdbId,
-                    ytIds = trailerPreviewYtIds(folderItem?.trailerYtIds.orEmpty() + listOfNotNull(fallbackYtId))
+                    tmdbId = tmdbId,
+                    type = apiType
                 )
-            } finally {
-                if (trailerPreviewRequestVersion == requestVersion) trailerPreviewLoadingIds.remove(itemId)
-            }
 
-            val isLatestFocusedItem =
-                activeTrailerPreviewItemId == itemId && trailerPreviewRequestVersion == requestVersion
-            if (!isLatestFocusedItem) return@launch
+                val isLatestFocusedItem =
+                    activeTrailerPreviewItemId == itemId && trailerPreviewRequestVersion == requestVersion
+                if (!isLatestFocusedItem) return@launch
 
-            val resolvedSource = lookup.source
-            if (resolvedSource == null) {
-                // While YouTube is rate limiting, a miss isn't remembered, so the
-                // trailer comes back on a later focus once the pause is over.
-                if (!trailerService.isRateLimited()) {
-                    trailerPreviewNegativeCache[itemId] =
-                        trailerPreviewMissTimestamp(lookup.rememberMiss, System.currentTimeMillis())
-                }
-                _trailerPreviewUrls.update { it - itemId }
-                _trailerPreviewAudioUrls.update { it - itemId }
-            } else {
-                _trailerPreviewUrls.update { it + (itemId to resolvedSource.videoUrl) }
-                val audioUrl = resolvedSource.audioUrl
-                if (audioUrl.isNullOrBlank()) {
-                    _trailerPreviewAudioUrls.update { it - itemId }
+                // Prefer the localized YT id provided by the caller (typically TMDB
+                // enrichment trailers in the user locale) when the direct TMDB videos
+                // lookup didn't find anything for this language and we'd otherwise
+                // fall through to TMDB's en-US fallback.
+                val resolvedSource = if (trailerSource?.videoUrl.isNullOrBlank() && !fallbackYtId.isNullOrBlank()) {
+                    trailerService.getTrailerPlaybackSourceFromYouTubeUrl(
+                        youtubeUrl = "https://www.youtube.com/watch?v=$fallbackYtId",
+                        title = title,
+                        year = extractYear(releaseInfo)
+                    )
                 } else {
-                    _trailerPreviewAudioUrls.update { it + (itemId to audioUrl) }
+                    trailerSource
                 }
-            }
-        }
-    }
 
-    private fun observeTrailerPlaybackFailures() {
-        viewModelScope.launch {
-            TrailerPlaybackFailures.events.collect { failedUrl ->
-                val itemId = _trailerPreviewUrls.value.entries.firstOrNull { it.value == failedUrl }?.key
-                    ?: return@collect
-                _trailerPreviewUrls.update { it - itemId }
-                _trailerPreviewAudioUrls.update { it - itemId }
-                val now = System.currentTimeMillis()
-                if (!shouldRetryTrailerPreviewAfterFailure(trailerPreviewErrorRetryAt[itemId], now)) {
-                    trailerPreviewNegativeCache[itemId] = now
-                    return@collect
-                }
-                trailerPreviewErrorRetryAt[itemId] = now
-                if (activeTrailerPreviewItemId == itemId) {
-                    findItemInTabs(itemId)?.let { item ->
-                        requestTrailerPreview(item.id, item.name, item.releaseInfo, item.apiType)
+                if (resolvedSource?.videoUrl.isNullOrBlank()) {
+                    // While YouTube is rate limiting, a miss isn't remembered, so the
+                    // trailer comes back on a later focus once the pause is over.
+                    if (!trailerService.isRateLimited()) {
+                        trailerPreviewNegativeCache.add(itemId)
+                    }
+                    _trailerPreviewUrls.update { it - itemId }
+                    _trailerPreviewAudioUrls.update { it - itemId }
+                    trailerPreviewYoutubeKeys.remove(itemId)
+                } else {
+                    _trailerPreviewUrls.update { it + (itemId to resolvedSource.videoUrl) }
+                    resolvedSource.youtubeKey?.let { trailerPreviewYoutubeKeys[itemId] = it }
+                        ?: trailerPreviewYoutubeKeys.remove(itemId)
+                    val audioUrl = resolvedSource.audioUrl
+                    if (audioUrl.isNullOrBlank()) {
+                        _trailerPreviewAudioUrls.update { it - itemId }
+                    } else {
+                        _trailerPreviewAudioUrls.update { it + (itemId to audioUrl) }
                     }
                 }
+            } finally {
+                trailerPreviewLoadingIds.remove(itemId)
             }
         }
     }
 
-    private fun findItemInTabs(itemId: String): MetaPreview? =
-        _uiState.value.tabs.firstNotNullOfOrNull { tab ->
-            tab.catalogRow?.items?.firstOrNull { it.id == itemId }
-        }
+    fun beginTrailerHandoff(itemId: String) {
+        if (!continueTrailerInDetails) return
+        val videoUrl = _trailerPreviewUrls.value[itemId] ?: return
+        val audioUrl = _trailerPreviewAudioUrls.value[itemId]
+        val youtubeKey = trailerPreviewYoutubeKeys[itemId]
+        if (backgroundTrailerController.beginTransfer(itemId, videoUrl, audioUrl, youtubeKey)) return
+        trailerPlayerPool.beginHandoff(
+            itemId = itemId,
+            videoUrl = videoUrl,
+            audioUrl = audioUrl,
+            youtubeKey = youtubeKey
+        )
+    }
 
     private fun extractYear(releaseInfo: String?): String? {
         if (releaseInfo.isNullOrBlank()) return null
-        return Regex("\\b(19|20)\\d{2}\\b").find(releaseInfo)?.value
+        return YEAR_REGEX.find(releaseInfo)?.value
     }
 
     private fun publishEnrichedPreview(itemId: String, item: MetaPreview) {
@@ -1591,8 +1595,13 @@ class FolderDetailViewModel @Inject constructor(
             var changed = false
             val updatedTabs = state.tabs.map { tab ->
                 val row = tab.catalogRow ?: return@map tab
-                val items = replaceEveryCopy(row.items, itemId, transform) ?: return@map tab
+                val idx = row.items.indexOfFirst { it.id == itemId }
+                if (idx < 0) return@map tab
+                val merged = transform(row.items[idx])
+                if (merged == row.items[idx]) return@map tab
                 changed = true
+                val items = row.items.toMutableList()
+                items[idx] = merged
                 tab.copy(catalogRow = row.copy(items = items))
             }
             if (changed) state.copy(tabs = updatedTabs) else state
@@ -1611,13 +1620,14 @@ class FolderDetailViewModel @Inject constructor(
     fun preloadAdjacentItem(item: MetaPreview) {
         if (item.id in enrichedItemIds) return
         if (item.id in prefetchedTmdbIds || item.id in prefetchedExternalMetaIds) return
-        if (pendingAdjacentPrefetchItemId == item.id) return
+        if (adjacentPrefetchClaim.get()?.itemId == item.id) return
 
-        pendingAdjacentPrefetchItemId = item.id
+        val claim = com.nuvio.tv.ui.screens.home.EnrichClaim(item.id)
+        adjacentPrefetchClaim.set(claim)
         adjacentItemPrefetchJob?.cancel()
         adjacentItemPrefetchJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             kotlinx.coroutines.delay(600)
-            if (pendingAdjacentPrefetchItemId != item.id) return@launch
+            if (adjacentPrefetchClaim.get() !== claim) return@launch
             if (item.id in prefetchedTmdbIds || item.id in prefetchedExternalMetaIds) return@launch
 
             val tmdbSettings = tmdbSettingsDataStore.settings.first()
@@ -1634,7 +1644,7 @@ class FolderDetailViewModel @Inject constructor(
                     val tmdbId = runCatching { tmdbService.ensureTmdbId(item.id, item.apiType) }.getOrNull()
                     if (tmdbId != null) {
                         val enrichment = runCatching {
-                            tmdbMetadataService.fetchEnrichment(
+                            tmdbMetadataService.fetchCard(
                                 tmdbId = tmdbId,
                                 contentType = item.type,
                                 language = tmdbSettings.language
@@ -1754,9 +1764,7 @@ class FolderDetailViewModel @Inject constructor(
                     }
                 }
             } finally {
-                if (pendingAdjacentPrefetchItemId == item.id) {
-                    pendingAdjacentPrefetchItemId = null
-                }
+                adjacentPrefetchClaim.compareAndSet(claim, null)
             }
         }
     }

@@ -45,6 +45,7 @@ import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.toBitmap
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -61,22 +62,22 @@ private const val GENRES_FADE_OUT_MS = 250
 private const val TITLE_FADE_OUT_MS = 350
 private const val BACKDROP_FADE_OUT_MS = 700
 private const val BLACK_HOLD_MS = 300L
-private val LOGO_MAX_WIDTH = 460.dp
-private val LOGO_MAX_HEIGHT = 150.dp
 private const val ALL_FAILED_RETRY_MS = 15_000L
 private const val EMPTY_POLL_MS = 500L
+private const val FIRST_SLIDE_TRIES = 6
 private const val MOTION_DURATION_MS = BACKDROP_FADE_IN_MS + TITLE_DELAY_MS.toInt() + TITLE_FADE_IN_MS +
     SLIDE_HOLD_MS.toInt() + GENRES_FADE_OUT_MS + TITLE_FADE_OUT_MS + BACKDROP_FADE_OUT_MS
 
-private class LoadedSlide(
+internal class LoadedSlide(
     val slide: AmbientSlide,
     val backdrop: ImageBitmap,
     val logo: ImageBitmap?
 )
 
 @Composable
-fun AmbientSlideshow(
+internal fun AmbientSlideshow(
     slides: List<AmbientSlide>,
+    first: LoadedSlide?,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -84,7 +85,6 @@ fun AmbientSlideshow(
     val density = LocalDensity.current
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.roundToPx() }
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.roundToPx() }
-    val logoSizePx = with(density) { LOGO_MAX_WIDTH.roundToPx() to LOGO_MAX_HEIGHT.roundToPx() }
     val titleOffsetPx = with(density) { 18.dp.toPx() }
     val genresOffsetPx = with(density) { 12.dp.toPx() }
 
@@ -101,7 +101,8 @@ fun AmbientSlideshow(
         coroutineScope {
             var index = 0
             var misses = 0
-            var pending: Deferred<LoadedSlide?>? = null
+            // Already loaded: the slideshow only opens with a picture to show.
+            var pending: Deferred<LoadedSlide?>? = first?.let { CompletableDeferred(it) }
             while (true) {
                 val available = latestSlides
                 if (available.isEmpty()) {
@@ -111,13 +112,13 @@ fun AmbientSlideshow(
                     continue
                 }
                 val loaded = (pending ?: async {
-                    loadSlide(context, available[index % available.size], screenWidthPx, screenHeightPx, logoSizePx)
+                    loadSlide(context, available[index % available.size], screenWidthPx, screenHeightPx)
                 }).await()
                 index += 1
                 val upcoming = latestSlides
                 pending = upcoming.takeIf { it.isNotEmpty() }?.let { list ->
                     val next = list[index % list.size]
-                    async { loadSlide(context, next, screenWidthPx, screenHeightPx, logoSizePx) }
+                    async { loadSlide(context, next, screenWidthPx, screenHeightPx) }
                 }
                 if (loaded == null) {
                     misses += 1
@@ -199,8 +200,8 @@ fun AmbientSlideshow(
                     contentScale = ContentScale.Fit,
                     alignment = Alignment.BottomCenter,
                     modifier = titleModifier
-                        .heightIn(max = LOGO_MAX_HEIGHT)
-                        .widthIn(max = LOGO_MAX_WIDTH)
+                        .heightIn(max = 150.dp)
+                        .widthIn(max = 460.dp)
                 )
             } else {
                 Text(
@@ -233,14 +234,21 @@ fun AmbientSlideshow(
     }
 }
 
+/** The first slide whose picture can be loaded, or null when none of them can. */
+internal suspend fun firstSlideReady(
+    context: Context,
+    slides: List<AmbientSlide>,
+    widthPx: Int,
+    heightPx: Int
+): LoadedSlide? = slides.take(FIRST_SLIDE_TRIES).firstNotNullOfOrNull { loadSlide(context, it, widthPx, heightPx) }
+
 private suspend fun loadSlide(
     context: Context,
     slide: AmbientSlide,
     widthPx: Int,
-    heightPx: Int,
-    logoSizePx: Pair<Int, Int>
+    heightPx: Int
 ): LoadedSlide? = coroutineScope {
-    val logo = slide.logoUrl?.let { url -> async { loadBitmap(context, url, logoSizePx) } }
+    val logo = slide.logoUrl?.let { url -> async { loadBitmap(context, url, null) } }
     val backdrop = loadBitmap(context, slide.backdropUrl, widthPx to heightPx) ?: run {
         logo?.cancel()
         return@coroutineScope null

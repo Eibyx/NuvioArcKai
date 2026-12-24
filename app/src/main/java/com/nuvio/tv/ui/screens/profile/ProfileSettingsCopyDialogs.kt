@@ -2,11 +2,11 @@
 
 package com.nuvio.tv.ui.screens.profile
 
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -22,16 +22,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.UserProfile
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.kai.KaiPill
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 @Composable
@@ -64,15 +62,13 @@ internal fun ProfileSettingsSourceDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.profile_copy_settings_setup_title),
         subtitle = stringResource(R.string.profile_copy_settings_setup_subtitle),
-        width = 520.dp,
-        solidWithoutBlur = true
+        width = 520.dp
     ) {
         LazyColumn(
-            contentPadding = PaddingValues(vertical = NuvioTheme.spacing.sm),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(
-                    max = NuvioTheme.spacing.lg + NuvioTheme.sizes.buttons.defaultHeight * 2 +
+                    max = NuvioTheme.sizes.buttons.defaultHeight * 2 +
                         NuvioTheme.spacing.sm
                 ),
             state = listState,
@@ -178,8 +174,7 @@ internal fun CopyProfileSettingsDialog(
         onDismiss = { if (!isCopying) onDismiss() },
         title = stringResource(R.string.profile_copy_settings_title, targetProfile.name),
         subtitle = stringResource(R.string.profile_copy_settings_subtitle),
-        width = 560.dp,
-        solidWithoutBlur = true
+        width = 560.dp
     ) {
         Text(
             text = stringResource(R.string.profile_copy_settings_from),
@@ -187,11 +182,10 @@ internal fun CopyProfileSettingsDialog(
             fontWeight = FontWeight.SemiBold
         )
         LazyColumn(
-            contentPadding = PaddingValues(vertical = NuvioTheme.spacing.sm),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(
-                    max = NuvioTheme.spacing.lg + NuvioTheme.sizes.buttons.defaultHeight * 2 +
+                    max = NuvioTheme.sizes.buttons.defaultHeight * 2 +
                         NuvioTheme.spacing.sm
                 ),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
@@ -272,39 +266,15 @@ private fun SourceProfileButton(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    Button(
+    KaiPill(
+        text = text,
         onClick = onClick,
+        modifier = modifier,
+        selected = selected,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth(),
-        colors = ButtonDefaults.colors(
-            containerColor = if (selected) {
-                NuvioTheme.colors.Secondary
-            } else {
-                NuvioTheme.colors.BackgroundCard
-            },
-            contentColor = if (selected) {
-                NuvioTheme.colors.OnSecondary
-            } else {
-                NuvioTheme.colors.TextPrimary
-            },
-            focusedContainerColor = if (selected) {
-                NuvioTheme.colors.SecondaryVariant
-            } else {
-                NuvioTheme.colors.FocusBackground
-            },
-            focusedContentColor = if (selected) {
-                NuvioTheme.colors.OnSecondaryVariant
-            } else {
-                NuvioTheme.colors.FocusContent
-            }
-        )
-    ) {
-        Text(
-            text = text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+        height = 40.dp,
+        fontSize = 14.sp
+    )
 }
 
 @Composable

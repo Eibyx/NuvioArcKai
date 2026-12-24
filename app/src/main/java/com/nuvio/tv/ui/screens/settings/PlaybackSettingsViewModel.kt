@@ -1,7 +1,5 @@
 package com.nuvio.tv.ui.screens.settings
 
-import com.nuvio.tv.domain.model.SubtitleFont
-import com.nuvio.tv.data.local.SubtitleOutlineSize
 import androidx.lifecycle.ViewModel
 import androidx.media3.common.util.UnstableApi
 import com.nuvio.tv.core.plugin.PluginManager
@@ -10,19 +8,13 @@ import com.nuvio.tv.data.local.LibassRenderScale
 import com.nuvio.tv.data.local.LibassRenderType
 import com.nuvio.tv.data.local.LibassRenderMode
 import com.nuvio.tv.data.local.InternalPlayerEngine
+import com.nuvio.tv.data.local.DownmixLfeLevel
+import com.nuvio.tv.data.local.NightMode
 import com.nuvio.tv.data.local.Dv7HandlingMode
-import com.nuvio.tv.data.local.SurroundFormatMode
-import com.nuvio.tv.data.local.SurroundChannelTarget
-import com.nuvio.tv.data.local.DeniedCodecHandling
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.data.local.PlayerSettingsDataStore
-import com.nuvio.tv.data.local.SeekingMode
-import com.nuvio.tv.data.local.RemoteButtonMap
 import com.nuvio.tv.data.local.PlayerPreference
 import com.nuvio.tv.core.player.LastPlaybackDiagnostics
-import com.nuvio.tv.ui.screens.player.AudioRejectionReverifier
-import com.nuvio.tv.ui.screens.player.PlayerTunnelAvSyncPolicy
-import com.nuvio.tv.ui.screens.player.iec.PlatformIecAudioTrackFactory
 import com.nuvio.tv.data.local.FrameRateMatchingMode
 import com.nuvio.tv.data.local.NextEpisodeThresholdMode
 import com.nuvio.tv.data.local.StreamAutoPlayMode
@@ -46,8 +38,6 @@ import com.nuvio.tv.domain.model.enabledAddons
 import com.nuvio.tv.domain.repository.AddonRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -63,17 +53,12 @@ class PlaybackSettingsViewModel @Inject constructor(
     private val pluginManager: PluginManager,
     private val torrentSettings: TorrentSettings,
     private val torrentService: TorrentService,
-    private val serverRepository: com.nuvio.tv.data.mediaserver.ServerRepository
+    private val usenetSourceSettings: com.nuvio.tv.core.usenet.UsenetSourceSettings
 ) : ViewModel() {
 
-    fun serverAuthHeaders(streamUrl: String?): Map<String, String> = serverRepository.authHeadersFor(streamUrl)
-
     val playerSettings: Flow<PlayerSettings> = playerSettingsDataStore.playerSettings
-    val controlLayoutSnapshot = playerSettingsDataStore.controlLayoutSnapshot
-    suspend fun captureControlLayoutSnapshot() = controlLayoutSnapshot.first()
-    suspend fun saveControlLayout(snapshot: com.nuvio.tv.data.local.PlayerControlLayoutSnapshot,
-        layout: com.nuvio.tv.data.local.PlayerControlLayout?) = playerSettingsDataStore.saveControlLayout(snapshot, layout)
     val transparentLetterbox: Flow<Boolean> = deviceLocalPlayerPreferences.transparentLetterbox
+    val zeroDoviLevel5: Flow<Boolean> = deviceLocalPlayerPreferences.zeroDoviLevel5
     val releaseDecoderOnBackground: Flow<Boolean> = deviceLocalPlayerPreferences.releaseDecoderOnBackground
     val trailerSettings: Flow<TrailerSettings> = trailerSettingsDataStore.settings
     val torrentSettingsFlow: Flow<TorrentSettingsData> = torrentSettings.settings
@@ -96,6 +81,9 @@ class PlaybackSettingsViewModel @Inject constructor(
                 }
             }
             .map { it.displayName }
+            // Auto-play counts built-in Usenet among the addons, so it can be allowed like one.
+            .plus(listOfNotNull(com.nuvio.tv.core.usenet.BuiltInUsenetService.GROUP_NAME
+                .takeIf { runCatching { usenetSourceSettings.read().enabled }.getOrDefault(false) }))
             .distinct()
             .sorted()
     }
@@ -156,89 +144,24 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setMaintainOriginalAudioOnDownmix(enabled)
     }
 
-    private val _iecProbeFeedback = MutableSharedFlow<IecProbeFeedback>(extraBufferCapacity = 4)
-    val iecProbeFeedback: SharedFlow<IecProbeFeedback> = _iecProbeFeedback
+    suspend fun setDownmixLfeLevel(level: DownmixLfeLevel) {
+        playerSettingsDataStore.setDownmixLfeLevel(level)
+    }
 
     suspend fun setTunnelingEnabled(enabled: Boolean) {
         playerSettingsDataStore.setTunnelingEnabled(enabled)
-        PlayerTunnelAvSyncPolicy.resetMemo()
     }
 
     suspend fun setForceOpticalPassthrough(enabled: Boolean) {
         playerSettingsDataStore.setForceOpticalPassthrough(enabled)
     }
 
-    suspend fun setUseSystemPassthrough(enabled: Boolean) {
-        playerSettingsDataStore.setUseSystemPassthrough(enabled)
-    }
-
-    suspend fun setDtsHdTvPassthrough(enabled: Boolean) {
-        playerSettingsDataStore.setDtsHdTvPassthrough(enabled)
-    }
-
-    fun resetIecPassthroughProbe() {
-        _iecProbeFeedback.tryEmit(IecProbeFeedback.STARTED)
-        PlatformIecAudioTrackFactory.resetIec61937Probe { usable ->
-            _iecProbeFeedback.tryEmit(
-                if (usable) IecProbeFeedback.AVAILABLE else IecProbeFeedback.UNAVAILABLE
-            )
-        }
-    }
-
-    suspend fun setSurroundFormatMode(mode: SurroundFormatMode) {
-        playerSettingsDataStore.setSurroundFormatMode(mode)
-    }
-
-    suspend fun setAllowAc3Passthrough(enabled: Boolean) {
-        playerSettingsDataStore.setAllowAc3Passthrough(enabled)
-    }
-
-    suspend fun setAllowEac3Passthrough(enabled: Boolean) {
-        playerSettingsDataStore.setAllowEac3Passthrough(enabled)
-    }
-
-    suspend fun setAllowTruehdPassthrough(enabled: Boolean) {
-        playerSettingsDataStore.setAllowTruehdPassthrough(enabled)
-    }
-
-    suspend fun setAllowDtsPassthrough(enabled: Boolean) {
-        playerSettingsDataStore.setAllowDtsPassthrough(enabled)
-    }
-
-    suspend fun setAllowDtshdPassthrough(enabled: Boolean) {
-        playerSettingsDataStore.setAllowDtshdPassthrough(enabled)
-    }
-
-    suspend fun setTranscodeDeniedToAc3(enabled: Boolean) {
-        playerSettingsDataStore.setDeniedCodecHandling(
-            if (enabled) DeniedCodecHandling.TRANSCODE_AC3 else DeniedCodecHandling.DECODE_PCM
-        )
-    }
-
-    suspend fun forgetLearnedAudioRejections() {
-        playerSettingsDataStore.clearLearnedAudioRejections()
-        AudioRejectionReverifier.ledger.invalidate()
-    }
-
-    suspend fun forgetTunnelStalls() {
-        PlayerTunnelAvSyncPolicy.resetMemo()
-        playerSettingsDataStore.clearTunnelDeadAudioClasses()
-    }
-
-    suspend fun setSurroundChannelTarget(target: SurroundChannelTarget) {
-        playerSettingsDataStore.setSurroundChannelTarget(target)
-    }
-
-    suspend fun setSurroundTvArcSoundbar(enabled: Boolean) {
-        playerSettingsDataStore.setSurroundTvArcSoundbar(enabled)
-    }
-
     suspend fun setSkipSilence(enabled: Boolean) {
         playerSettingsDataStore.setSkipSilence(enabled)
     }
 
-    suspend fun setNightMode(level: com.nuvio.tv.data.local.NightModeLevel) {
-        playerSettingsDataStore.setNightMode(level)
+    suspend fun setNightMode(mode: NightMode) {
+        playerSettingsDataStore.setNightMode(mode)
     }
 
     suspend fun setRememberAudioDelayPerDevice(enabled: Boolean) {
@@ -257,16 +180,8 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setLoadingOverlayEnabled(enabled)
     }
 
-    suspend fun setShowPlayerLoadingSource(enabled: Boolean) {
-        playerSettingsDataStore.setShowPlayerLoadingSource(enabled)
-    }
-
     suspend fun setShowPlayerLoadingStatus(enabled: Boolean) {
         playerSettingsDataStore.setShowPlayerLoadingStatus(enabled)
-    }
-
-    suspend fun setDimHdrOverlays(enabled: Boolean) {
-        playerSettingsDataStore.setDimHdrOverlays(enabled)
     }
 
     suspend fun setPauseOverlayEnabled(enabled: Boolean) {
@@ -281,26 +196,12 @@ class PlaybackSettingsViewModel @Inject constructor(
         deviceLocalPlayerPreferences.setTransparentLetterbox(enabled)
     }
 
-    val remoteButtons: Flow<RemoteButtonMap> = deviceLocalPlayerPreferences.remoteButtons
-
-    suspend fun setRemoteButtons(map: RemoteButtonMap) {
-        deviceLocalPlayerPreferences.setRemoteButtons(map)
-    }
-
     suspend fun setReleaseDecoderOnBackground(enabled: Boolean) {
         deviceLocalPlayerPreferences.setReleaseDecoderOnBackground(enabled)
     }
 
     suspend fun setSkipIntroEnabled(enabled: Boolean) {
         playerSettingsDataStore.setSkipIntroEnabled(enabled)
-    }
-
-    suspend fun setChaptersEnabled(enabled: Boolean) {
-        playerSettingsDataStore.setChaptersEnabled(enabled)
-    }
-
-    suspend fun setSeekingMode(mode: SeekingMode) {
-        playerSettingsDataStore.setSeekingMode(mode)
     }
 
     suspend fun setParentalGuideEnabled(enabled: Boolean) {
@@ -328,6 +229,10 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setMpvHardwareDecodeMode(mode)
     }
 
+    suspend fun setMpvSmoothSoftwareVideo(enabled: Boolean) {
+        playerSettingsDataStore.setMpvSmoothSoftwareVideo(enabled)
+    }
+
     suspend fun setMpvHi10pGnextSoftwareFallbackEnabled(enabled: Boolean) {
         playerSettingsDataStore.setMpvHi10pGnextSoftwareFallbackEnabled(enabled)
     }
@@ -335,6 +240,10 @@ class PlaybackSettingsViewModel @Inject constructor(
 
     suspend fun setDv5ToDv81Enabled(enabled: Boolean) {
         playerSettingsDataStore.setDv5ToDv81Enabled(enabled)
+    }
+
+    suspend fun setDv7ToDv81PreserveMappingEnabled(enabled: Boolean) {
+        playerSettingsDataStore.setDv7ToDv81PreserveMappingEnabled(enabled)
     }
 
     suspend fun setDv7HandlingMode(mode: Dv7HandlingMode) {
@@ -355,8 +264,16 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setStripHdr10PlusSei(enabled)
     }
 
-    suspend fun setInjectHdr10MetadataOnStrip(enabled: Boolean) {
-        playerSettingsDataStore.setInjectHdr10MetadataOnStrip(enabled)
+    suspend fun setZeroDoviLevel5(enabled: Boolean) {
+        deviceLocalPlayerPreferences.setZeroDoviLevel5(enabled)
+    }
+
+    suspend fun setExoChaptersEnabled(enabled: Boolean) {
+        playerSettingsDataStore.setExoChaptersEnabled(enabled)
+    }
+
+    suspend fun setChapterTitleEnabled(enabled: Boolean) {
+        playerSettingsDataStore.setChapterTitleEnabled(enabled)
     }
 
     suspend fun setUseLibass(enabled: Boolean) {
@@ -383,16 +300,8 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setSubtitleSecondaryLanguage(language)
     }
 
-    suspend fun setSubtitleTertiaryLanguage(language: String?) {
-        playerSettingsDataStore.setSubtitleTertiaryLanguage(language)
-    }
-
     suspend fun setUseForcedSubtitles(enabled: Boolean) {
         playerSettingsDataStore.setUseForcedSubtitles(enabled)
-    }
-
-    suspend fun setAddonSubtitlesEnabled(enabled: Boolean) {
-        playerSettingsDataStore.setAddonSubtitlesEnabled(enabled)
     }
 
     suspend fun setSubtitleShowOnlyPreferredLanguages(enabled: Boolean) {
@@ -423,12 +332,9 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setSubtitleBackgroundColor(color)
     }
 
-    suspend fun setSubtitleFont(font: SubtitleFont?) { playerSettingsDataStore.setSubtitleFont(font) }
-    suspend fun setSubtitleOutlineSize(size: SubtitleOutlineSize) { playerSettingsDataStore.setSubtitleOutlineSize(size) }
-
-    suspend fun setSubtitleShadowEnabled(enabled: Boolean) { playerSettingsDataStore.setSubtitleShadowEnabled(enabled) }
-
-    suspend fun setSubtitleShadowOpacity(opacity: Int) { playerSettingsDataStore.setSubtitleShadowOpacity(opacity) }
+    suspend fun setSubtitleOutlineEnabled(enabled: Boolean) {
+        playerSettingsDataStore.setSubtitleOutlineEnabled(enabled)
+    }
 
     suspend fun setSubtitleOutlineColor(color: Int) {
         playerSettingsDataStore.setSubtitleOutlineColor(color)
@@ -436,6 +342,30 @@ class PlaybackSettingsViewModel @Inject constructor(
 
     suspend fun setSubtitleOutlineWidth(width: Int) {
         playerSettingsDataStore.setSubtitleOutlineWidth(width)
+    }
+
+    suspend fun setSubtitleFontId(fontId: String) {
+        playerSettingsDataStore.setSubtitleFontId(fontId)
+    }
+
+    suspend fun setSubtitleBackgroundRadius(radius: Int) {
+        playerSettingsDataStore.setSubtitleBackgroundRadius(radius)
+    }
+
+    suspend fun setSubtitleShadowEnabled(enabled: Boolean) {
+        playerSettingsDataStore.setSubtitleShadowEnabled(enabled)
+    }
+
+    suspend fun setSubtitleShadowOpacity(opacity: Int) {
+        playerSettingsDataStore.setSubtitleShadowOpacity(opacity)
+    }
+
+    suspend fun setSubtitleShadowSize(size: Int) {
+        playerSettingsDataStore.setSubtitleShadowSize(size)
+    }
+
+    suspend fun resetSubtitleAppearance() {
+        playerSettingsDataStore.resetSubtitleAppearance()
     }
 
     suspend fun setSubtitleHdrStyleEnabled(enabled: Boolean) {
@@ -459,10 +389,6 @@ class PlaybackSettingsViewModel @Inject constructor(
     }
 
     // Buffer settings functions
-
-    suspend fun setBufferAheadMs(ms: Int) {
-        playerSettingsDataStore.setBufferAheadMs(ms)
-    }
 
     suspend fun setBufferMinBufferMs(ms: Int) {
         playerSettingsDataStore.setBufferMinBufferMs(ms)
@@ -546,11 +472,6 @@ class PlaybackSettingsViewModel @Inject constructor(
 
     suspend fun setParallelNetworkEnabled(enabled: Boolean) {
         playerSettingsDataStore.setParallelNetworkEnabled(enabled)
-    }
-
-    suspend fun setAutoSpeedupEnabled(enabled: Boolean) {
-        com.nuvio.tv.core.network.PlaybackSocketFactory.windowEnabled = enabled
-        playerSettingsDataStore.setAutoSpeedupEnabled(enabled)
     }
 
     suspend fun setAllowLargeTargetBuffer(enabled: Boolean) {
@@ -661,12 +582,20 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setStreamAutoPlayNextEpisodeFallbackEnabled(enabled)
     }
 
-    suspend fun setStreamAutoPlayPreferBingeGroupForNextEpisode(enabled: Boolean) {
-        playerSettingsDataStore.setStreamAutoPlayPreferBingeGroupForNextEpisode(enabled)
+    suspend fun setStreamAutoPlayFallbackOnFailure(enabled: Boolean) {
+        playerSettingsDataStore.setStreamAutoPlayFallbackOnFailure(enabled)
     }
 
-    suspend fun setStreamListSort(sort: com.nuvio.tv.data.local.StreamListSort) {
-        playerSettingsDataStore.setStreamListSort(sort)
+    suspend fun setStreamAutoPlayFallbackMaxSources(count: Int) {
+        playerSettingsDataStore.setStreamAutoPlayFallbackMaxSources(count)
+    }
+
+    suspend fun setStreamAutoPlayFallbackStartupTimeoutSeconds(seconds: Int) {
+        playerSettingsDataStore.setStreamAutoPlayFallbackStartupTimeoutSeconds(seconds)
+    }
+
+    suspend fun setStreamAutoPlayPreferBingeGroupForNextEpisode(enabled: Boolean) {
+        playerSettingsDataStore.setStreamAutoPlayPreferBingeGroupForNextEpisode(enabled)
     }
 
     suspend fun setStreamAutoPlayReuseBingeGroup(enabled: Boolean) {
@@ -675,30 +604,6 @@ class PlaybackSettingsViewModel @Inject constructor(
 
     suspend fun setStreamAutoPlayTimeoutSeconds(seconds: Int) {
         playerSettingsDataStore.setStreamAutoPlayTimeoutSeconds(seconds)
-    }
-
-    suspend fun setPluginSearchTimeoutSeconds(seconds: Int) {
-        playerSettingsDataStore.setPluginSearchTimeoutSeconds(seconds)
-    }
-
-    suspend fun setAddonStreamTimeoutSeconds(seconds: Int) {
-        playerSettingsDataStore.setAddonStreamTimeoutSeconds(seconds)
-    }
-
-    suspend fun setSpeculativeStreamSearchEnabled(enabled: Boolean) {
-        playerSettingsDataStore.setSpeculativeStreamSearchEnabled(enabled)
-    }
-
-    suspend fun setShowSourceLineBadges(enabled: Boolean) {
-        playerSettingsDataStore.setShowSourceLineBadges(enabled)
-    }
-
-    suspend fun setShowSourceLineReleaseGroup(enabled: Boolean) {
-        playerSettingsDataStore.setShowSourceLineReleaseGroup(enabled)
-    }
-
-    suspend fun setStreamAutoPlayEagerReadyEnabled(enabled: Boolean) {
-        playerSettingsDataStore.setStreamAutoPlayEagerReadyEnabled(enabled)
     }
 
     suspend fun setPreloadNextEpisodeSources(enabled: Boolean) {
@@ -745,5 +650,3 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setNuvioPerformanceModeEnabled(enabled)
     }
 }
-
-enum class IecProbeFeedback { STARTED, AVAILABLE, UNAVAILABLE }

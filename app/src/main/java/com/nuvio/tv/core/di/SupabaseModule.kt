@@ -5,7 +5,6 @@ import com.nuvio.tv.core.auth.TransientAuthRefreshException
 import com.nuvio.tv.core.auth.shouldRetryAuthRefreshResponse
 import com.nuvio.tv.core.network.BackendRateLimitCoordinator
 import com.nuvio.tv.core.network.BackendRateLimitPlugin
-import com.nuvio.tv.core.network.IPv4FirstDns
 import com.nuvio.tv.core.network.RealtimeSocketFactory
 import com.nuvio.tv.core.network.backendRetryDelayMillis
 import com.nuvio.tv.core.network.isRetryableBackendResponse
@@ -29,7 +28,6 @@ import io.github.jan.supabase.realtime.realtime
 import io.github.jan.supabase.realtime.websocket.KtorRealtimeWebsocketFactory
 import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.storage.storage
-import io.ktor.client.engine.okhttp.OkHttp
 import io.github.jan.supabase.supabaseJson
 import io.ktor.client.plugins.HttpResponseValidator
 import io.ktor.client.plugins.HttpRequestRetry
@@ -38,8 +36,6 @@ import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.statement.request
 import io.ktor.http.HttpHeaders
 import io.ktor.serialization.kotlinx.KotlinxWebsocketSerializationConverter
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.seconds
 
@@ -58,7 +54,7 @@ object SupabaseModule {
     @OptIn(SupabaseInternal::class)
     fun provideSupabaseClient(
         serverConfiguration: ServerConfiguration
-    ): SupabaseClient = runBlocking(Dispatchers.IO) {
+    ): SupabaseClient {
         val userAgent = "NuvioTV/${BuildConfig.VERSION_NAME.ifBlank { "dev" }}"
         val rateLimitCoordinator = BackendRateLimitCoordinator()
         lateinit var client: SupabaseClient
@@ -66,7 +62,6 @@ object SupabaseModule {
             supabaseUrl = serverConfiguration.backendUrl,
             supabaseKey = serverConfiguration.publishableKey
         ) {
-            httpEngine = OkHttp.create { config { dns(IPv4FirstDns()) } }
             httpConfig {
                 install(BackendRateLimitPlugin) {
                     coordinator = rateLimitCoordinator
@@ -129,9 +124,8 @@ object SupabaseModule {
                 }
             }
         }
-        client
+        return client
     }
-
 
     @Provides
     @Singleton

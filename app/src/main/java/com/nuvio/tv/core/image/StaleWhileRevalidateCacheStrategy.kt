@@ -1,7 +1,7 @@
 package com.nuvio.tv.core.image
 
+import com.nuvio.tv.core.logging.redactedUrlForLog
 import android.util.Log
-import com.nuvio.tv.core.logging.redactLinksForLog
 import coil3.ImageLoader
 import coil3.annotation.ExperimentalCoilApi
 import coil3.network.CacheStrategy
@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import com.nuvio.tv.core.util.lruCacheMap
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -41,7 +42,10 @@ class StaleWhileRevalidateCacheStrategy(
         private const val REVALIDATION_COOLDOWN_MS = 10L * 60 * 1000 // 10 min
         private const val REVALIDATION_MAX_REQUESTS = 8
         private val revalidatingUrls = ConcurrentHashMap.newKeySet<String>()
-        private val revalidatedAt = ConcurrentHashMap<String, Long>()
+        // One entry per revalidated image for the life of the process, and browsing a catalog walks
+        // thousands of posters. Bounded: dropping the oldest cooldown only allows one extra
+        // conditional request for an image that has not been on screen in a long time.
+        private val revalidatedAt = lruCacheMap<String, Long>(512)
     }
 
     private val revalidationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -127,7 +131,7 @@ class StaleWhileRevalidateCacheStrategy(
                         }
                         StaleRevalidationResult.Unchanged -> {
                             if (response.code != 304 && response.code !in 200..299) {
-                                Log.w(TAG, "Revalidation ${response.code}: ${url.redactLinksForLog().take(80)}")
+                                Log.w(TAG, "Revalidation ${response.code}: ${url.redactedUrlForLog().take(80)}")
                             }
                         }
                     }
@@ -136,7 +140,7 @@ class StaleWhileRevalidateCacheStrategy(
                 }
             } catch (e: Exception) {
                 if (e !is kotlinx.coroutines.CancellationException) {
-                    Log.w(TAG, "Revalidation error: ${url.redactLinksForLog().take(80)} - ${e.message}")
+                    Log.w(TAG, "Revalidation error: ${url.redactedUrlForLog().take(80)} - ${e.message}")
                 }
             } finally {
                 revalidatingUrls.remove(url)
@@ -156,8 +160,7 @@ class StaleWhileRevalidateCacheStrategy(
 
     private fun evictFromDiskCache(url: String) {
         try {
-            val diskCache = imageLoaderProvider().diskCache ?: return
-            diskCache.openSnapshot(url)?.use { diskCache.remove(url) }
+            imageLoaderProvider().diskCache?.remove(url)
         } catch (_: Exception) { }
     }
 

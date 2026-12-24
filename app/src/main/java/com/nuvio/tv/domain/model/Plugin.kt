@@ -82,8 +82,7 @@ data class ScraperInfo(
     val contentLanguage: List<String>,
     val repositoryId: String,
     val formats: List<String>?,
-    val type: RepositoryType = RepositoryType.NUVIO_JS,
-    val tags: List<String> = emptyList()
+    val type: RepositoryType = RepositoryType.NUVIO_JS
 ) {
     fun supportsType(type: String): Boolean {
         val normalizedType = normalizePluginType(type)
@@ -115,7 +114,8 @@ data class LocalScraperResult(
     val headers: Map<String, String>? = null,
     val subtitles: List<Subtitle> = emptyList(),
     val audioDelayMs: Int? = null,
-    val audioDelayLanguage: String? = null
+    val audioDelayLanguage: String? = null,
+    val clearKeys: String? = null
 )
 
 /**
@@ -145,11 +145,8 @@ data class ExternalPluginEntry(
     val iconUrl: String? = null,
     val url: String,
     val fileSize: Long? = null,
-    val repositoryUrl: String? = null,
-    val language: String? = null
+    val repositoryUrl: String? = null
 )
-
-enum class NewRepoProviders { NORMAL, OFF_IF_SEVERAL, ALL_OFF }
 
 const val PLUGIN_BINGE_GROUP_PREFIX = "local-plugin-"
 private const val PLUGIN_BINGE_GROUP_SEPARATOR = "|"
@@ -354,10 +351,12 @@ fun LocalScraperResult.toStream(scraper: ScraperInfo): com.nuvio.tv.domain.model
             countryWhitelist = null,
             proxyHeaders = headers?.let { ProxyHeaders(request = it, response = null) },
             audioDelayMs = audioDelayMs,
-            audioDelayLanguage = audioDelayLanguage
+            audioDelayLanguage = audioDelayLanguage,
+            clearKeys = clearKeys
         ),
         addonName = scraper.name,
         addonLogo = scraper.logo,
-        subtitles = subtitles
+        subtitles = subtitles,
+        declaredType = type
     )
 }

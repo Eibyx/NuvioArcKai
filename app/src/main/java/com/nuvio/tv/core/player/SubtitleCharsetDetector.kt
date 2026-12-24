@@ -34,6 +34,7 @@ object SubtitleCharsetDetector {
     private val CHARSET_EUC_KR: Charset = safeCharset("EUC-KR")
 
     private const val MAX_SAMPLE_BYTES = 4096
+    private val WHITESPACE_REGEX = Regex("\\s+")
 
     fun decode(
         bytes: ByteArray,
@@ -78,8 +79,22 @@ object SubtitleCharsetDetector {
         length: Int = bytes.size - offset,
         languageHint: String? = null
     ): ByteArray {
-        val decoded = decode(bytes, offset, length, languageHint)
-        return decoded.toByteArray(StandardCharsets.UTF_8)
+        if (length <= 0) return ByteArray(0)
+        // Called per ASS dialogue line, so keep the common case allocation-free: already-valid
+        // UTF-8 with nothing to repair hands back the input instead of re-encoding it.
+        if (isFastValidUtf8(bytes, offset, length)) {
+            val utf8 = String(bytes, offset, length, StandardCharsets.UTF_8)
+            val repaired = repairDoubleEncodedUtf8IfNeeded(utf8, languageHint)
+            if (repaired === utf8) {
+                return if (offset == 0 && length == bytes.size) {
+                    bytes
+                } else {
+                    bytes.copyOfRange(offset, offset + length)
+                }
+            }
+            return repaired.toByteArray(StandardCharsets.UTF_8)
+        }
+        return decode(bytes, offset, length, languageHint).toByteArray(StandardCharsets.UTF_8)
     }
 
     fun repairDoubleEncodedUtf8IfNeeded(text: String, languageHint: String? = null): String {
@@ -96,7 +111,11 @@ object SubtitleCharsetDetector {
             return text
         }
 
-        val words = text.split("\\s+".toRegex()).filter { it.length >= 2 && it.any { c -> c.isLetter() } }
+        // Hot path: called per ASS dialogue line. A repair needs >=10 chars that decode into
+        // the Hebrew block, and only non-ASCII bytes can, so bail before splitting.
+        if (text.count { it.code >= 0x80 } < 10) return text
+
+        val words = text.split(WHITESPACE_REGEX).filter { it.length >= 2 && it.any { c -> c.isLetter() } }
         if (words.isEmpty()) return text
 
         // In true double-encoded Hebrew text, dialogue words consist almost exclusively of Latin-1 characters in \u00E0..\u00FA
@@ -108,8 +127,7 @@ object SubtitleCharsetDetector {
         if (mojibakeWordsCount >= threshold && (mojibakeWordsCount * 2 >= words.size)) {
             try {
                 // Ensure text can be encoded to Windows-1252 cleanly without unmappable replacement characters
-                val encoder = CHARSET_WIN1252.newEncoder()
-                if (!encoder.canEncode(text)) return text
+                if (!CHARSET_WIN1252.newEncoder().canEncode(text)) return text
 
                 val win1252Bytes = text.toByteArray(CHARSET_WIN1252)
                 val hebrewCandidate = String(win1252Bytes, CHARSET_WIN1255)
@@ -193,7 +211,7 @@ object SubtitleCharsetDetector {
         return koi8Vowels > russianVowels && koi8Vowels >= 3
     }
 
-    private fun isFastValidUtf8(bytes: ByteArray, offset: Int, length: Int): Boolean {
+    internal fun isFastValidUtf8(bytes: ByteArray, offset: Int, length: Int): Boolean {
         var i = offset
         val end = offset + length
         while (i < end) {

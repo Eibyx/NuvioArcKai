@@ -1,20 +1,18 @@
 package com.nuvio.tv.ui.screens.detail
 
-import com.nuvio.tv.ui.theme.NuvioTheme
-
+import com.nuvio.tv.ui.kai.onPicture
+import com.nuvio.tv.core.util.tr
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,47 +22,47 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import com.nuvio.tv.ui.v2.appearance.LocalV2Appearance
-import com.nuvio.tv.ui.v2.components.nuvioGlass
-import com.nuvio.tv.ui.v2.components.GlassRole
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -72,40 +70,53 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.tv.material3.Border
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.core.util.firstGraphemeOrNull
 import com.nuvio.tv.domain.model.TraktCommentReview
 import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.kai.KaiFullPage
+import com.nuvio.tv.ui.kai.KaiMargin
+import com.nuvio.tv.ui.kai.KaiOption
+import com.nuvio.tv.ui.kai.KaiPill
+import com.nuvio.tv.ui.kai.KaiPressable
+import com.nuvio.tv.ui.kai.KaiSectionTitle
+import com.nuvio.tv.ui.kai.kaiBlock
+import com.nuvio.tv.ui.kai.kaiGlass
+import com.nuvio.tv.ui.kai.kaiInk
+import com.nuvio.tv.ui.kai.kaiNameStyle
+import com.nuvio.tv.ui.kai.kaiNoteStyle
+import com.nuvio.tv.ui.kai.rememberKaiRowSpec
+import com.nuvio.tv.ui.screens.ambient.AmbientDialogEffect
+import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.contentTextDirection
+import com.nuvio.tv.ui.util.isRtlLayout
 import com.nuvio.tv.ui.util.localizeEpisodeTitle
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
-import kotlin.math.max
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import com.nuvio.tv.ui.screens.ambient.AmbientDialogEffect
+import kotlin.math.max
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalComposeUiApi::class, ExperimentalTvMaterial3Api::class)
+private val COMMENT_WIDTH = 285.dp
+private val COMMENT_HEIGHT = 145.dp
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class, ExperimentalTvMaterial3Api::class)
 @Composable
 fun CommentsSection(
     comments: List<TraktCommentReview>,
@@ -134,8 +145,8 @@ fun CommentsSection(
     modifier: Modifier = Modifier,
     windowResetKey: String? = null
 ) {
-    val cardShape = RoundedCornerShape(NuvioTheme.radii.xl)
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val cardShape = RoundedCornerShape(18.dp)
+    val isRtl = isRtlLayout()
     val firstItemFocusRequester = remember { FocusRequester() }
     val internalTitleModeFocusRequester = remember { FocusRequester() }
     val internalEpisodeModeFocusRequester = remember { FocusRequester() }
@@ -158,8 +169,13 @@ fun CommentsSection(
         lazyKeyAt = { index -> comments.getOrNull(index)?.id },
         resetKey = "${windowResetKey.orEmpty()}:$commentsScrollResetKey"
     )
-    val visibleFirstCommentId = anchoredCommentId?.toLongOrNull()
-        ?: comments.getOrNull(max(listState.firstVisibleItemIndex, 0))?.id
+    // derivedStateOf: recompose only when the first visible comment changes, not every scroll frame.
+    val visibleFirstCommentId by remember(comments, anchoredCommentId) {
+        derivedStateOf {
+            anchoredCommentId()?.toLongOrNull()
+                ?: comments.getOrNull(max(listState.firstVisibleItemIndex, 0))?.id
+        }
+    }
     val hasFocusableCommentContent = isLoading || !error.isNullOrBlank() || comments.isNotEmpty()
     val commentsFocusTargetId = if (!hasFocusableCommentContent) {
         null
@@ -195,16 +211,6 @@ fun CommentsSection(
     } else {
         Modifier
     }
-    val subtitleText = if (commentsMode == CommentsMode.EPISODE && selectedEpisode != null) {
-        stringResource(
-            R.string.detail_comments_subtitle_episode,
-            selectedEpisode.season ?: 0,
-            selectedEpisode.episode ?: 0
-        )
-    } else {
-        stringResource(R.string.detail_comments_subtitle)
-    }
-
     LaunchedEffect(listState, comments.size, canLoadMore, isLoadingMore, isLoading, error) {
         if (isLoading || !error.isNullOrBlank()) return@LaunchedEffect
         snapshotFlow {
@@ -244,46 +250,20 @@ fun CommentsSection(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 20.dp, bottom = NuvioTheme.spacing.sm)
+            .kaiBlock()
+            .padding(top = 8.dp, bottom = 16.dp)
     ) {
         Row(
-            modifier = Modifier.padding(start = detailStartInset, end = NuvioTheme.spacing.xxxl),
+            modifier = Modifier
+                .padding(horizontal = KaiMargin)
+                .then(if (canToggleEpisodeComments) Modifier.focusRestorer(controlsFocusRequester) else Modifier),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.trakt_logo_wordmark),
-                contentDescription = stringResource(R.string.cd_trakt_logo),
-                modifier = Modifier
-                    .offset(y = (-1).dp)
-                    .width(47.dp)
-                    .height(20.dp),
-                colorFilter = ColorFilter.tint(NuvioTheme.colors.TextPrimary)
-            )
-            Text(
-                text = stringResource(R.string.detail_comments_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = NuvioTheme.colors.TextPrimary
-            )
-        }
-        Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
-        Text(
-            text = subtitleText,
-            style = MaterialTheme.typography.bodyMedium,
-            color = NuvioTheme.colors.TextSecondary,
-            modifier = Modifier.padding(start = detailStartInset, end = NuvioTheme.spacing.xxxl)
-        )
-        if (canToggleEpisodeComments) {
-            Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
-            Row(
-                modifier = Modifier
-                    .padding(start = detailStartInset, end = NuvioTheme.spacing.xxxl)
-                    .focusRestorer(controlsFocusRequester),
-                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            KaiSectionTitle(tr("Comentarios", "Comments"), Modifier.padding(end = 6.dp))
+            if (canToggleEpisodeComments) {
                 CommentModeButton(
-                    text = stringResource(R.string.detail_comments_mode_show),
+                    text = tr("De toda la serie", "About the series"),
                     selected = commentsMode == CommentsMode.TITLE,
                     focusRequester = resolvedTitleModeFocusRequester,
                     upFocusRequester = upFocusRequester,
@@ -294,12 +274,9 @@ fun CommentsSection(
                 )
                 CommentModeButton(
                     text = if (commentsMode == CommentsMode.EPISODE && selectedEpisode != null) {
-                        stringResource(
-                            R.string.detail_comments_mode_episode_change,
-                            selectedEpisodeLabel(selectedEpisode)
-                        )
+                        tr("Del ${selectedEpisodeLabel(selectedEpisode)}, elegir otro", "About ${selectedEpisodeLabel(selectedEpisode)}, choose another")
                     } else {
-                        stringResource(R.string.detail_comments_mode_episode)
+                        tr("De un episodio", "About an episode")
                     },
                     selected = commentsMode == CommentsMode.EPISODE,
                     focusRequester = resolvedEpisodeModeFocusRequester,
@@ -316,9 +293,12 @@ fun CommentsSection(
                     }
                 )
             }
+            Spacer(Modifier.weight(1f))
+            Text(tr("De Trakt", "From Trakt"), style = kaiNoteStyle().onPicture(), color = kaiInk().copy(alpha = 0.62f))
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
+        CompositionLocalProvider(LocalBringIntoViewSpec provides rememberKaiRowSpec()) {
         when {
             isLoading -> {
                 LazyRow(
@@ -327,8 +307,8 @@ fun CommentsSection(
                         .then(
                             commentsTargetFocusRequester?.let { Modifier.focusRestorer(it) } ?: Modifier
                         ),
-                    contentPadding = PaddingValues(start = detailStartInset, end = NuvioTheme.spacing.xxxl, top = 6.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+                    contentPadding = PaddingValues(start = KaiMargin, end = KaiMargin, top = 6.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     items(3) { index ->
                         LoadingCommentCard(
@@ -357,7 +337,7 @@ fun CommentsSection(
 
             !error.isNullOrBlank() -> {
                 Column(
-                    modifier = Modifier.padding(start = detailStartInset, end = NuvioTheme.spacing.xxxl),
+                    modifier = Modifier.padding(horizontal = KaiMargin),
                     verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
                 ) {
                     Text(
@@ -365,9 +345,10 @@ fun CommentsSection(
                         style = MaterialTheme.typography.bodyMedium.copy(
                             textDirection = error.contentTextDirection()
                         ),
-                        color = NuvioTheme.colors.TextSecondary
+                        color = kaiInk().copy(alpha = 0.72f)
                     )
-                    Button(
+                    KaiPill(
+                        text = tr("Volver a intentar", "Try again"),
                         onClick = onRetry,
                         modifier = Modifier
                             .focusRequester(firstItemFocusRequester)
@@ -379,23 +360,17 @@ fun CommentsSection(
                                 } else {
                                     upFocusModifier
                                 }
-                            ),
-                        colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
-                    ) {
-                        Text(stringResource(R.string.action_retry))
-                    }
+                            )
+                    )
                 }
             }
 
             comments.isEmpty() -> {
                 Text(
-                    text = stringResource(R.string.detail_comments_empty),
+                    text = tr("Todavía nadie comentó esto en Trakt.", "Nobody has commented on this on Trakt yet."),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = NuvioTheme.colors.TextSecondary,
-                    modifier = Modifier.padding(start = detailStartInset, end = NuvioTheme.spacing.xxxl)
+                    color = kaiInk().copy(alpha = 0.72f),
+                    modifier = Modifier.padding(horizontal = KaiMargin)
                 )
             }
 
@@ -422,8 +397,8 @@ fun CommentsSection(
                         }
                         .focusGroup(),
                     state = listState,
-                    contentPadding = PaddingValues(start = detailStartInset, end = NuvioTheme.spacing.xxxl, top = 6.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+                    contentPadding = PaddingValues(start = KaiMargin, end = KaiMargin, top = 6.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     items(comments, key = { it.id }) { review ->
                         val commentFocusRequester = commentFocusRequesters.getOrPut(review.id) { FocusRequester() }
@@ -462,6 +437,7 @@ fun CommentsSection(
                 }
             }
         }
+        }
     }
 
     if (showEpisodePicker && pickerEpisodes.isNotEmpty()) {
@@ -492,7 +468,9 @@ private fun CommentModeButton(
     rightFocusRequester: FocusRequester? = null,
     onClick: () -> Unit
 ) {
-    Button(
+    KaiPill(
+        text = text,
+        selected = selected,
         onClick = onClick,
         modifier = Modifier
             .focusRequester(focusRequester)
@@ -513,14 +491,8 @@ private fun CommentModeButton(
             .semantics {
                 role = Role.Tab
                 this.selected = selected
-            },
-        colors = ButtonDefaults.colors(
-            containerColor = if (selected) NuvioTheme.colors.Secondary else NuvioTheme.colors.BackgroundCard,
-            contentColor = if (selected) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary
-        )
-    ) {
-        Text(text)
-    }
+            }
+    )
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -532,101 +504,72 @@ private fun CommentCard(
     modifier: Modifier = Modifier
 ) {
     val bodyText = if (review.hasSpoilerContent) {
-        stringResource(R.string.detail_comments_spoiler_hidden)
+        tr("Cuenta algo de la historia. Presiona OK si quieres leerlo.", "It gives away part of the story. Press OK if you want to read it.")
     } else {
         review.comment
     }
 
-    Card(
+    val ink = kaiInk()
+    KaiPressable(
         onClick = onClick,
+        shape = shape,
+        focusedScale = 1.025f,
+        contentAlignment = Alignment.TopStart,
         modifier = modifier
-            .width(360.dp)
-            .height(230.dp),
-        colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.BackgroundCard
-        ),
-        border = CardDefaults.border(
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = shape
-            )
-        ),
-        shape = CardDefaults.shape(shape),
-        scale = CardDefaults.scale(focusedScale = 1.02f)
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .size(COMMENT_WIDTH, COMMENT_HEIGHT)
+                .kaiGlass(shape)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            Text(
-                text = review.authorDisplayName,
-                style = MaterialTheme.typography.titleMedium,
-                color = NuvioTheme.colors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            if (review.review) {
-                CommentChip(text = stringResource(R.string.detail_comments_badge_review))
-            }
-
-            Text(
-                text = bodyText,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    lineHeight = 20.sp,
-                    textDirection = bodyText.contentTextDirection()
-                ),
-                color = if (review.hasSpoilerContent) {
-                    NuvioTheme.colors.Warning
-                } else {
-                    NuvioTheme.colors.TextSecondary
-                },
-                maxLines = 5,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
-                review.rating?.let { rating ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .background(NuvioTheme.focusRing.brush(), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
                     Text(
-                        text = stringResource(R.string.detail_comments_badge_rating, rating),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = NuvioTheme.colors.TextTertiary,
+                        text = review.authorDisplayName.firstGraphemeOrNull().orEmpty().uppercase(),
+                        style = kaiNameStyle(),
+                        color = NuvioTheme.colors.OnSecondary
+                    )
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                    Text(
+                        text = review.authorDisplayName,
+                        style = kaiNameStyle(),
+                        color = ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = (if (review.likes == 1) tr("1 voto", "1 vote") else tr("${review.likes} votos", "${review.likes} votes")) +
+                            if (review.review) tr(", reseña", ", review") else "",
+                        style = kaiNoteStyle(),
+                        color = ink.copy(alpha = 0.7f),
                         maxLines = 1
                     )
                 }
-                Text(
-                    text = stringResource(R.string.detail_comments_likes, review.likes),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = NuvioTheme.colors.TextTertiary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                review.rating?.let { rating ->
+                    Icon(Icons.Rounded.Star, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
+                    Text(" $rating", style = kaiNameStyle(), color = ink)
+                }
             }
-        }
-    }
-}
-
-@Composable
-private fun CommentChip(text: String) {
-    val shape = RoundedCornerShape(999.dp)
-    Box(
-        modifier = Modifier
-            .background(
-                color = NuvioTheme.colors.BackgroundElevated,
-                shape = shape
+            Text(
+                text = bodyText,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    textDirection = bodyText.contentTextDirection()
+                ),
+                color = ink.copy(alpha = if (review.hasSpoilerContent) 0.62f else 0.92f),
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 9.dp)
             )
-            .padding(horizontal = NuvioTheme.spacing.sm, vertical = NuvioTheme.spacing.xs)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = NuvioTheme.colors.TextPrimary,
-            maxLines = 1
-        )
+        }
     }
 }
 
@@ -673,94 +616,57 @@ private fun EpisodeCommentPickerDialog(
 
     NuvioDialog(
         onDismiss = onDismiss,
-        title = stringResource(R.string.detail_comments_episode_picker_title),
-        subtitle = stringResource(R.string.detail_comments_episode_picker_subtitle),
+        title = tr("Comentarios de un episodio", "Comments on an episode"),
+        subtitle = tr("Elige de cuál quieres leerlos", "Choose which one to read"),
         width = 560.dp,
         suppressFirstKeyUp = false
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (seasons.isNotEmpty()) {
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     state = seasonListState,
-                    contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.xs),
-                    horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     items(sortedSeasons, key = { it }) { seasonNumber ->
-                        val seasonModifier = if (seasonNumber == season) {
-                            Modifier.focusRequester(selectedSeasonFocusRequester)
-                        } else {
-                            Modifier
-                        }
-                        Button(
+                        KaiPill(
+                            text = if (seasonNumber == 0) tr("Especiales", "Specials") else tr("Temporada $seasonNumber", "Season $seasonNumber"),
+                            selected = seasonNumber == season,
                             onClick = { onSeasonSelected(seasonNumber) },
-                            modifier = seasonModifier.semantics {
-                                role = Role.Tab
-                                selected = seasonNumber == season
-                            },
-                            colors = ButtonDefaults.colors(
-                                containerColor = if (seasonNumber == season) {
-                                    NuvioTheme.colors.Secondary
-                                } else {
-                                    NuvioTheme.colors.BackgroundCard
-                                },
-                                contentColor = if (seasonNumber == season) {
-                                    NuvioTheme.colors.OnSecondary
-                                } else {
-                                    NuvioTheme.colors.TextPrimary
-                                }
-                            )
-                        ) {
-                            Text(
-                                text = if (seasonNumber == 0) {
-                                    stringResource(R.string.episodes_specials)
-                                } else {
-                                    stringResource(R.string.episodes_season, seasonNumber)
-                                }
-                            )
-                        }
+                            modifier = if (seasonNumber == season) {
+                                Modifier.focusRequester(selectedSeasonFocusRequester)
+                            } else {
+                                Modifier
+                            }
+                        )
                     }
                 }
             }
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(320.dp),
+                modifier = Modifier.fillMaxWidth().height(320.dp),
                 state = episodeListState,
-                contentPadding = PaddingValues(vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 items(episodes, key = { it.id }) { episode ->
-                    val episodeModifier = when {
-                        episode.id == selectedEpisodeId -> Modifier
-                            .fillMaxWidth()
-                            .focusRequester(selectedEpisodeFocusRequester)
-                        episode.id == episodes.firstOrNull()?.id -> Modifier
-                            .fillMaxWidth()
-                            .focusRequester(primaryFocusRequester)
-                        else -> Modifier.fillMaxWidth()
-                    }
-                    Button(
+                    KaiOption(
+                        name = "${episode.episode ?: 0}. ${episode.title.localizeEpisodeTitle(LocalContext.current)}",
+                        explanation = null,
+                        checked = null,
+                        value = if (episode.id == selectedEpisodeId) tr("Elegido", "Chosen") else null,
                         onClick = { onEpisodeSelected(episode) },
-                        modifier = episodeModifier,
-                        colors = ButtonDefaults.colors(
-                            containerColor = if (episode.id == selectedEpisodeId) {
-                                NuvioTheme.colors.FocusBackground
-                            } else {
-                                NuvioTheme.colors.BackgroundCard
-                            },
-                            contentColor = NuvioTheme.colors.TextPrimary
+                        modifier = Modifier.fillMaxWidth().then(
+                            when (episode.id) {
+                                selectedEpisodeId -> Modifier.focusRequester(selectedEpisodeFocusRequester)
+                                episodes.firstOrNull()?.id -> Modifier.focusRequester(primaryFocusRequester)
+                                else -> Modifier
+                            }
                         )
-                    ) {
-                        Text(
-                            text = "${selectedEpisodeLabel(episode)}  ${episode.title.localizeEpisodeTitle(androidx.compose.ui.platform.LocalContext.current)}",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    )
                 }
             }
         }
@@ -782,26 +688,27 @@ fun CommentOverlay(
 ) {
     val primaryFocusRequester = remember { FocusRequester() }
     val mainContentFocusRequester = remember { FocusRequester() }
+    // In RTL the sequence runs right-to-left like the comment row it was opened from:
+    // Left means next, Right means previous, and the slide animation follows the same side.
+    val isRtl = isRtlLayout()
+    val previousKey = if (isRtl) Key.DirectionRight else Key.DirectionLeft
+    val nextKey = if (isRtl) Key.DirectionLeft else Key.DirectionRight
+    val slideSign = if (isRtl) -1 else 1
+    val ink = kaiInk()
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         AmbientDialogEffect(onDismiss)
-        Box(
+        KaiFullPage(
             modifier = Modifier
-                .fillMaxSize()
-                .then(if (LocalV2Appearance.current != null) {
-                    Modifier.nuvioGlass(GlassRole.MODAL)
-                } else {
-                    Modifier.background(Brush.linearGradient(listOf(Color(0xFF070707), Color(0xFF101010), Color(0xFF151515))))
-                })
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) {
                         false
                     } else {
                         when (event.key) {
-                            Key.DirectionLeft -> {
+                            previousKey -> {
                                 if (canNavigatePrevious) {
                                     onPrevious()
                                     true
@@ -809,7 +716,7 @@ fun CommentOverlay(
                                     false
                                 }
                             }
-                            Key.DirectionRight -> {
+                            nextKey -> {
                                 if (canNavigateNext) {
                                     if (!isLoadingNext) onNext()
                                     true
@@ -821,19 +728,19 @@ fun CommentOverlay(
                         }
                     }
                 }
-                .padding(horizontal = NuvioTheme.spacing.xl, vertical = 10.dp)
         ) {
+            Box(Modifier.fillMaxSize().padding(horizontal = NuvioTheme.spacing.xl, vertical = 10.dp)) {
             AnimatedContent(
                 targetState = review,
                 transitionSpec = {
                     when {
                         transitionDirection > 0 -> {
-                            slideInHorizontally(initialOffsetX = { it / 5 }) + fadeIn() togetherWith
-                                slideOutHorizontally(targetOffsetX = { -it / 5 }) + fadeOut()
+                            slideInHorizontally(initialOffsetX = { slideSign * it / 5 }) + fadeIn() togetherWith
+                                slideOutHorizontally(targetOffsetX = { -slideSign * it / 5 }) + fadeOut()
                         }
                         transitionDirection < 0 -> {
-                            slideInHorizontally(initialOffsetX = { -it / 5 }) + fadeIn() togetherWith
-                                slideOutHorizontally(targetOffsetX = { it / 5 }) + fadeOut()
+                            slideInHorizontally(initialOffsetX = { -slideSign * it / 5 }) + fadeIn() togetherWith
+                                slideOutHorizontally(targetOffsetX = { slideSign * it / 5 }) + fadeOut()
                         }
                         else -> fadeIn() togetherWith fadeOut()
                     }
@@ -873,14 +780,15 @@ fun CommentOverlay(
                     painter = painterResource(id = R.drawable.trakt_logo_wordmark),
                     contentDescription = stringResource(R.string.cd_trakt_logo),
                     modifier = Modifier.width(168.dp),
-                    colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.92f))
+                    colorFilter = ColorFilter.tint(ink.copy(alpha = 0.92f))
                 )
                 Text(
                     text = stringResource(R.string.detail_comments_back_hint),
                     modifier = Modifier.padding(start = 18.dp),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.34f)
+                    color = ink.copy(alpha = 0.6f)
                 )
+            }
             }
         }
     }
@@ -930,7 +838,7 @@ private fun CommentOverlayContent(
         Text(
             text = stringResource(R.string.detail_comments_title),
             style = MaterialTheme.typography.titleMedium,
-            color = Color.White.copy(alpha = 0.82f)
+            color = kaiInk().copy(alpha = 0.82f)
         )
 
         Column(
@@ -943,7 +851,7 @@ private fun CommentOverlayContent(
                 Text(
                     text = review.authorDisplayName,
                     style = MaterialTheme.typography.titleLarge,
-                    color = Color.White,
+                    color = kaiInk(),
                     fontWeight = FontWeight.SemiBold
                 )
                 review.authorUsername
@@ -952,7 +860,7 @@ private fun CommentOverlayContent(
                         Text(
                             text = "@$username",
                             style = MaterialTheme.typography.bodyLarge,
-                            color = Color.White.copy(alpha = 0.62f)
+                            color = kaiInk().copy(alpha = 0.62f)
                         )
                     }
                 if (overlayLabels.isNotEmpty()) {
@@ -1008,7 +916,7 @@ private fun CommentOverlayContent(
                 Text(
                     text = commentText,
                     style = commentStyle.copy(textDirection = commentText.contentTextDirection()),
-                    color = Color.White,
+                    color = kaiInk(),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1019,20 +927,20 @@ private fun CommentOverlayContent(
                 Text(
                     text = stringResource(R.string.detail_comments_likes, review.likes),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.56f)
+                    color = kaiInk().copy(alpha = 0.56f)
                 )
                 if (review.hasSpoilerContent && !isSpoilerRevealed) {
                     Text(
                         text = stringResource(R.string.detail_comments_reveal_spoiler_hint),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.62f)
+                        color = kaiInk().copy(alpha = 0.62f)
                     )
                 }
                 if (isLoadingNext) {
                     Text(
                         text = "...",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.42f)
+                        color = kaiInk().copy(alpha = 0.42f)
                     )
                 }
             }
@@ -1051,13 +959,13 @@ private fun OverlayMetaRow(labels: List<String>) {
                 Box(
                     modifier = Modifier
                         .size(NuvioTheme.spacing.xs)
-                        .background(Color.White.copy(alpha = 0.42f), CircleShape)
+                        .background(kaiInk().copy(alpha = 0.42f), CircleShape)
                 )
             }
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyLarge,
-                color = Color.White.copy(alpha = 0.72f)
+                color = kaiInk().copy(alpha = 0.72f)
             )
         }
     }
@@ -1111,7 +1019,7 @@ private fun commentMaxLines(length: Int): Int = when {
 private fun selectedEpisodeLabel(video: Video): String {
     val season = video.season ?: 0
     val episode = video.episode ?: 0
-    return "S${season.toString().padStart(2, '0')}E${episode.toString().padStart(2, '0')}"
+    return tr("T$season E$episode", "S$season E$episode")
 }
 
 @Composable
@@ -1119,44 +1027,20 @@ private fun LoadingCommentCard(
     shape: RoundedCornerShape,
     modifier: Modifier = Modifier
 ) {
+    val line = kaiInk().copy(alpha = 0.12f)
     Column(
         modifier = modifier
-            .width(360.dp)
-            .height(230.dp)
-            .background(
-                color = NuvioTheme.colors.BackgroundCard,
-                shape = shape
-            )
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .size(COMMENT_WIDTH, COMMENT_HEIGHT)
+            .kaiGlass(shape)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .width(160.dp)
-                .height(18.dp)
-                .background(NuvioTheme.colors.BackgroundElevated, shape = shape)
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
-            repeat(3) {
-                Box(
-                    modifier = Modifier
-                        .width(72.dp)
-                        .height(NuvioTheme.spacing.xl)
-                        .background(NuvioTheme.colors.BackgroundElevated, shape = shape)
-                )
-            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(34.dp).background(line, CircleShape))
+            Box(Modifier.padding(start = 10.dp).size(110.dp, 12.dp).background(line, CircleShape))
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(100.dp)
-                .background(NuvioTheme.colors.BackgroundElevated, shape = shape)
-        )
-        Box(
-            modifier = Modifier
-                .width(120.dp)
-                .height(NuvioTheme.spacing.lg)
-                .background(NuvioTheme.colors.BackgroundElevated, shape = shape)
-        )
+        repeat(3) { index ->
+            Box(Modifier.size(if (index == 2) 140.dp else 250.dp, 11.dp).background(line, CircleShape))
+        }
     }
 }

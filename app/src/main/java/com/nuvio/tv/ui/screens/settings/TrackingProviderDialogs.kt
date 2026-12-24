@@ -40,7 +40,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -50,19 +49,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.nuvio.tv.core.util.openLink
 import com.nuvio.tv.R
-import com.nuvio.tv.core.qr.QrCodeGenerator
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.data.repository.TraktProgressService
 import com.nuvio.tv.data.simkl.SIMKL_AUTOMATIC_REFRESH_INTERVAL_MINUTES
 import com.nuvio.tv.data.simkl.SimklConnectionMode
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.kai.KaiQrWindow
 import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.theme.NuvioPrimitives
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -123,8 +124,6 @@ internal fun TraktAccountDialog(
                 providerName = stringResource(R.string.trakt_name),
                 logo = logo,
                 logoContentDescription = stringResource(R.string.cd_trakt_logo),
-                qrContentDescription = stringResource(R.string.cd_trakt_qr),
-                instruction = stringResource(R.string.trakt_awaiting_instruction),
                 userCode = state.deviceUserCode,
                 displayUrl = displayUrl,
                 qrUrl = qrUrl,
@@ -134,7 +133,7 @@ internal fun TraktAccountDialog(
                 credentialsConfigured = state.credentialsConfigured,
                 statusMessage = state.statusMessage,
                 errorMessage = state.errorMessage,
-                missingCredentialsMessage = stringResource(R.string.trakt_missing_credentials),
+                missingCredentialsMessage = stringResource(R.string.trakt_unlicensed),
                 onStartConnection = onStartConnection,
                 onRetryPolling = onRetryPolling,
                 onDismiss = onDismiss
@@ -217,14 +216,7 @@ internal fun SimklAccountDialog(
                             onSync = onSync,
                             onDisconnect = onDisconnect,
                             onVisit = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(
-                                            Intent.ACTION_VIEW,
-                                            Uri.parse(SIMKL_WEBSITE_URL)
-                                        )
-                                    )
-                                }
+                                context.openLink(SIMKL_WEBSITE_URL)
                             },
                             onInfo = {
                                 browserError = false
@@ -247,8 +239,6 @@ internal fun SimklAccountDialog(
                 providerName = stringResource(R.string.simkl_name),
                 logo = logo,
                 logoContentDescription = stringResource(R.string.cd_simkl_logo),
-                qrContentDescription = stringResource(R.string.cd_simkl_qr),
-                instruction = stringResource(R.string.simkl_awaiting_instruction),
                 userCode = state.userCode,
                 displayUrl = state.verificationUri,
                 qrUrl = state.verificationUri,
@@ -272,8 +262,6 @@ internal fun TrackingDeviceAuthContent(
     providerName: String,
     logo: Painter,
     logoContentDescription: String,
-    qrContentDescription: String,
-    instruction: String,
     userCode: String?,
     displayUrl: String?,
     qrUrl: String?,
@@ -309,9 +297,6 @@ internal fun TrackingDeviceAuthContent(
             }
         }
         !userCode.isNullOrBlank() && !qrUrl.isNullOrBlank() -> {
-            val qrBitmap = remember(qrUrl) {
-                runCatching { QrCodeGenerator.generate(qrUrl, 420, margin = 1) }.getOrNull()
-            }
             val nowMillis by produceState(
                 initialValue = System.currentTimeMillis(),
                 key1 = expiresAtEpochMs
@@ -321,60 +306,24 @@ internal fun TrackingDeviceAuthContent(
                     delay(1_000L)
                 }
             }
-            Text(
-                text = instruction,
-                style = MaterialTheme.typography.bodyMedium,
-                color = NuvioTheme.colors.TextSecondary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
+            val expires = expiresAtEpochMs?.let { expiresAt ->
+                stringResource(R.string.trakt_code_expires, formatTrackingDuration((expiresAt - nowMillis).coerceAtLeast(0L)))
+            }
+            val retry = !isPolling && errorMessage != null
+            KaiQrWindow(
+                title = tr("Conectar $providerName", "Connect $providerName"),
+                steps = listOf(
+                    tr("Apunta la cámara del celular al código, o entra tú mismo a la dirección de abajo.", "Point your phone camera at the code, or open the address below yourself."),
+                    tr("Entra a tu cuenta de $providerName y acepta. Si te pide un código, es este:", "Sign in to your $providerName account and accept. If it asks for a code, it is this one:")
+                ),
+                link = qrUrl,
+                address = displayUrl,
+                code = userCode,
+                status = listOfNotNull(errorMessage ?: statusMessage, expires).joinToString(" · "),
+                moreText = if (retry) stringResource(R.string.action_retry) else null,
+                onMore = onRetryPolling,
+                onClose = onDismiss
             )
-            if (qrBitmap != null) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        bitmap = qrBitmap.asImageBitmap(),
-                        contentDescription = qrContentDescription,
-                        modifier = Modifier.size(144.dp),
-                        contentScale = ContentScale.Fit
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)
-            ) {
-                Text(
-                    text = userCode,
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                    color = NuvioTheme.colors.TextPrimary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (!displayUrl.isNullOrBlank()) {
-                    Text(
-                        text = displayUrl,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NuvioTheme.colors.TextTertiary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                expiresAtEpochMs?.let { expiresAt ->
-                    Text(
-                        text = stringResource(
-                            R.string.trakt_code_expires,
-                            formatTrackingDuration((expiresAt - nowMillis).coerceAtLeast(0L))
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NuvioTheme.colors.TextSecondary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
         }
         else -> {
             Text(
@@ -493,10 +442,7 @@ internal fun ConnectedTrackingAccountContent(
     stats: TraktProgressService.TraktCachedStats? = null,
     isStatsLoading: Boolean = false,
     onVisit: (() -> Unit)? = null,
-    onInfo: (() -> Unit)? = null,
-    visitLabel: String? = null,
-    footnote: String? = null,
-    extraContent: (@Composable () -> Unit)? = null
+    onInfo: (() -> Unit)? = null
 ) {
     TrackingConnectedWordmark(
         brand = brand,
@@ -529,7 +475,6 @@ internal fun ConnectedTrackingAccountContent(
     if (stats != null || isStatsLoading) {
         TraktConnectedStatsStrip(stats, isStatsLoading)
     }
-    extraContent?.invoke()
     if (onSync != null) {
         TrackingBrandPrimaryButton(
             label = stringResource(R.string.simkl_sync_now),
@@ -553,7 +498,7 @@ internal fun ConnectedTrackingAccountContent(
         val hasMultipleActions = onVisit != null || onInfo != null
         if (onVisit != null) {
             TrackingBrandFooterButton(
-                text = visitLabel ?: stringResource(R.string.simkl_visit),
+                text = stringResource(R.string.simkl_visit),
                 onClick = onVisit,
                 modifier = if (hasMultipleActions) Modifier.weight(0.95f) else Modifier,
                 fillContentWidth = hasMultipleActions
@@ -574,15 +519,6 @@ internal fun ConnectedTrackingAccountContent(
                 fillContentWidth = true
             )
         }
-    }
-    if (!footnote.isNullOrBlank()) {
-        Text(
-            text = footnote,
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.55f),
-            textAlign = TextAlign.End,
-            modifier = Modifier.fillMaxWidth()
-        )
     }
 }
 
@@ -667,15 +603,10 @@ private fun TrackingConnectedWordmark(
     logo: Painter,
     contentDescription: String
 ) {
-    val namedLogo = when (brand) {
-        TrackingDialogBrand.MDBLIST -> R.string.mdblist_name
-        TrackingDialogBrand.FLOPPY -> R.string.floppy_name
-        else -> null
-    }
-    if (namedLogo != null) {
+    if (brand == TrackingDialogBrand.MDBLIST) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Image(painter = logo, contentDescription = null, modifier = Modifier.size(40.dp))
-            Text(stringResource(namedLogo), color = Color.White, style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.mdblist_name), color = Color.White, style = MaterialTheme.typography.headlineSmall)
         }
         return
     }
@@ -689,10 +620,7 @@ private fun TrackingConnectedWordmark(
             TrackingDialogBrand.SIMKL -> Modifier
                 .width(124.dp)
                 .height(30.dp)
-            TrackingDialogBrand.MDBLIST, TrackingDialogBrand.FLOPPY -> Modifier.size(40.dp)
-            TrackingDialogBrand.WETRAKR -> Modifier
-                .width(140.dp)
-                .height(30.dp)
+            TrackingDialogBrand.MDBLIST -> Modifier.size(40.dp)
         },
         contentScale = ContentScale.Fit,
         alignment = Alignment.CenterStart
@@ -720,7 +648,7 @@ private fun TrackingBrandPrimaryButton(
             disabledContainerColor = Color.White.copy(alpha = 0.34f),
             disabledContentColor = Color.White.copy(alpha = 0.7f)
         ),
-        scale = ButtonDefaults.scale(focusedScale = 1.02f),
+        scale = ButtonDefaults.scale(focusedScale = 1.02f, pressedScale = 1.02f),
         shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
         contentPadding = PaddingValues(0.dp)
     ) {
@@ -771,7 +699,7 @@ private fun TrackingBrandFooterButton(
             disabledContainerColor = Color.Transparent,
             disabledContentColor = Color.White.copy(alpha = 0.38f)
         ),
-        scale = ButtonDefaults.scale(focusedScale = 1.02f),
+        scale = ButtonDefaults.scale(focusedScale = 1.02f, pressedScale = 1.02f),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
     ) {
         Box(
@@ -819,7 +747,7 @@ private fun TrackingBrandMessage(
 }
 
 @Composable
-internal fun TrackingProviderWordmark(
+private fun TrackingProviderWordmark(
     logo: Painter,
     contentDescription: String,
     label: String? = null
@@ -848,9 +776,7 @@ internal fun TrackingProviderWordmark(
 internal enum class TrackingDialogBrand {
     TRAKT,
     SIMKL,
-    MDBLIST,
-    FLOPPY,
-    WETRAKR
+    MDBLIST
 }
 
 private fun TrackingDialogBrand.cardBrush(): Brush = when (this) {
@@ -862,12 +788,6 @@ private fun TrackingDialogBrand.cardBrush(): Brush = when (this) {
     )
     TrackingDialogBrand.MDBLIST -> Brush.linearGradient(
         colors = listOf(Color(0xFF173D69), Color(0xFF225C97), Color(0xFF16385D))
-    )
-    TrackingDialogBrand.FLOPPY -> Brush.linearGradient(
-        colors = listOf(Color(0xFF1E2754), Color(0xFF2F3C7E), Color(0xFF1A2147))
-    )
-    TrackingDialogBrand.WETRAKR -> Brush.linearGradient(
-        colors = listOf(Color(0xFF13161D), Color(0xFF2B2E78), Color(0xFF13161D))
     )
 }
 
@@ -962,6 +882,54 @@ internal fun formatTrackingDuration(valueMs: Long): String {
     }
 }
 
+/**
+ * Shown when a free Simkl account tries to turn rewatch recording on.
+ *
+ * Simkl stores rewatch sessions for Pro and VIP accounts only, so the picker keeps its previous value
+ * until the plan allows the change. Mobile opens the page with the Pro offer through `LocalUriHandler`,
+ * which TV does not have at this layer, so the link is opened through an `Intent` in `runCatching`,
+ * the same as TV does elsewhere, and a failed open is reported in the dialog, not a silent click.
+ */
+@Composable
+internal fun SimklRewatchUpgradeDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var browserFailed by remember { mutableStateOf(false) }
+
+    NuvioDialog(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.settings_tracking_rewatch_pro_title),
+        subtitle = stringResource(R.string.settings_tracking_rewatch_pro_description),
+        width = 560.dp,
+        suppressFirstKeyUp = false
+    ) {
+        if (browserFailed) {
+            Text(
+                text = stringResource(R.string.error_open_browser_failed),
+                style = MaterialTheme.typography.bodySmall,
+                color = NuvioTheme.colors.Error
+            )
+        }
+        SettingsDialogActionRow {
+            SettingsDialogActionButton(
+                text = stringResource(R.string.settings_tracking_rewatch_pro_not_now),
+                onClick = onDismiss
+            )
+            SettingsDialogActionButton(
+                text = stringResource(R.string.settings_tracking_rewatch_pro_upgrade),
+                onClick = {
+                    browserFailed = false
+                    val opened = runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SIMKL_VIP_URL)))
+                    }.isSuccess
+                    browserFailed = !opened
+                },
+                primary = true
+            )
+        }
+    }
+}
+
+private const val SIMKL_VIP_URL = "https://simkl.com/vip/"
 private const val TRAKT_ACTIVATION_URL = "https://trakt.tv/activate"
 private const val SIMKL_WEBSITE_URL = "https://simkl.com"
 private const val SIMKL_SYNC_GUIDE_URL = "https://api.simkl.org/guides/sync"

@@ -3,6 +3,7 @@ package com.nuvio.tv.core.tmdb
 import com.nuvio.tv.data.remote.api.TmdbAggregateCastMember
 import com.nuvio.tv.data.remote.api.TmdbAggregateCreditsResponse
 import com.nuvio.tv.data.remote.api.TmdbAggregateRole
+import com.nuvio.tv.data.remote.api.TmdbAlternativeTitlesResponse
 import com.nuvio.tv.data.remote.api.TmdbApi
 import com.nuvio.tv.data.remote.api.TmdbCastMember
 import com.nuvio.tv.data.remote.api.TmdbCollectionPart
@@ -16,6 +17,7 @@ import com.nuvio.tv.data.remote.api.TmdbDetailsResponse
 import com.nuvio.tv.data.remote.api.TmdbDiscoverResponse
 import com.nuvio.tv.data.remote.api.TmdbDiscoverResult
 import com.nuvio.tv.data.remote.api.TmdbEpisode
+import com.nuvio.tv.data.remote.api.TmdbImage
 import com.nuvio.tv.data.remote.api.TmdbImagesResponse
 import com.nuvio.tv.data.remote.api.TmdbMovieReleaseDatesResponse
 import com.nuvio.tv.data.remote.api.TmdbNetwork
@@ -24,15 +26,13 @@ import com.nuvio.tv.data.remote.api.TmdbPersonCreditCast
 import com.nuvio.tv.data.remote.api.TmdbPersonCreditsResponse
 import com.nuvio.tv.data.remote.api.TmdbPersonResponse
 import com.nuvio.tv.data.remote.api.TmdbSeasonResponse
+import com.nuvio.tv.data.remote.api.TmdbTvContentRatingItem
 import com.nuvio.tv.data.remote.api.TmdbTvContentRatingsResponse
 import com.nuvio.tv.data.remote.api.TmdbVideosResponse
 import com.nuvio.tv.domain.model.ContentType
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
-import io.mockk.every
-import io.mockk.mockkObject
-import io.mockk.unmockkObject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -47,65 +47,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.Before
-import org.junit.After
 import retrofit2.Response
 import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TmdbMetadataServiceTest {
-    // Local JVM tests do not have Android's system display metrics.
-    @Before fun setUpImageSizes() {
-        mockkObject(TmdbImageSizes)
-        every { TmdbImageSizes.backdrop } returns "w1280"
-    }
-
-    @After fun tearDownImageSizes() = unmockkObject(TmdbImageSizes)
-
-    @Test
-    fun `details hero publishes before secondary requests and cancellation does not poison cache`() = runTest {
-        val api = mockk<TmdbApi>()
-        coEvery { api.getMovieDetails(any(), any(), any()) } returns Response.success(
-            TmdbDetailsResponse(id = 10, title = "Hero", backdropPath = "/hero.jpg", overview = "Synopsis")
-        )
-        coEvery { api.getMovieImages(any(), any(), any()) } returns Response.success(TmdbImagesResponse())
-        coEvery { api.getMovieCredits(any(), any(), any()) } returns Response.success(TmdbCreditsResponse())
-        coEvery { api.getMovieReleaseDates(any(), any()) } returns Response.success(TmdbMovieReleaseDatesResponse())
-        coEvery { api.getMovieVideos(any(), any(), any()) } returns Response.success(TmdbVideosResponse(id = 10))
-        val service = TmdbMetadataService(api, StandardTestDispatcher(testScheduler))
-        val published = CompletableDeferred<TmdbHeroContent>()
-        val painted = CompletableDeferred<Unit>()
-        val cancelled = async {
-            service.fetchEnrichment("10", ContentType.MOVIE, "en") { hero ->
-                published.complete(hero)
-                painted.await()
-            }
-        }
-        advanceUntilIdle()
-        assertTrue("Primary hero must be published before secondary requests", published.isCompleted)
-        assertEquals("Synopsis", published.await().description)
-        assertTrue(published.await().backdrop!!.endsWith("/hero.jpg"))
-        coVerify(exactly = 0) { api.getMovieCredits(any(), any(), any()) }
-        coVerify(exactly = 0) { api.getMovieVideos(any(), any(), any()) }
-        assertFalse(cancelled.isCompleted)
-        cancelled.cancel()
-        cancelled.join()
-        var heroPublished = false
-        val retried = service.fetchEnrichment("10", ContentType.MOVIE, "en") {
-            heroPublished = true
-            coVerify(exactly = 0) { api.getMovieCredits(any(), any(), any()) }
-        }
-        assertTrue(heroPublished)
-        assertNotNull(retried)
-        coVerify(exactly = 1) { api.getMovieCredits(any(), any(), any()) }
-        // Empty localized results retain the existing English trailer fallback.
-        coVerify(exactly = 1) { api.getMovieVideos(any(), any(), "en") }
-        coVerify(exactly = 1) { api.getMovieVideos(any(), any(), "en-US") }
-        var cachedHero: TmdbHeroContent? = null
-        assertEquals(retried, service.fetchEnrichment("10", ContentType.MOVIE, "en") { cachedHero = it })
-        assertEquals("Synopsis", cachedHero?.description)
-        coVerify(exactly = 2) { api.getMovieDetails(any(), any(), any()) }
-    }
 
     @Test
     fun `fetchEnrichment maps tmdb ids onto production and network companies`() = runTest {
@@ -295,6 +241,93 @@ class TmdbMetadataServiceTest {
         assertEquals(6, callCount.get())
         assertEquals(6, result.size)
         assertEquals("Season 6 premiere", result[6 to 1]?.title)
+    }
+
+    private fun cardOfSeries() = TmdbDetailsResponse(
+        id = 20,
+        name = "Una serie",
+        originalName = "Original",
+        overview = "De qué trata",
+        originalLanguage = "ja",
+        backdropPath = "/fondo.jpg",
+        images = TmdbImagesResponse(logos = listOf(TmdbImage(filePath = "/logo.png", iso6391 = "es"))),
+        contentRatings = TmdbTvContentRatingsResponse(
+            results = listOf(TmdbTvContentRatingItem(iso31661 = "ES", rating = "16"))
+        )
+    )
+
+    @Test
+    fun `the card of the home is one request and is remembered`() = runTest {
+        val api = mockk<TmdbApi>()
+        coEvery { api.getTvCard(20, any(), any(), any(), any()) } returns Response.success(cardOfSeries())
+        val service = TmdbMetadataService(api)
+
+        val card = service.fetchCard("20", ContentType.SERIES, "es")
+        val again = service.fetchCard("20", ContentType.SERIES, "es")
+
+        assertEquals("Una serie", card?.localizedTitle)
+        assertEquals("De qué trata", card?.description)
+        assertTrue(card?.logo.orEmpty().endsWith("/logo.png"))
+        assertEquals("16", card?.ageRating)
+        assertEquals("Original", service.cachedOriginalTitle("20", ContentType.SERIES))
+        assertEquals(card, again)
+        // Any other request would have failed: nothing else is prepared in the mock.
+        coVerify(exactly = 1) { api.getTvCard(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `opening a title that the home knows asks only for what is missing`() = runTest {
+        val api = mockk<TmdbApi>()
+        coEvery { api.getTvCard(20, any(), any(), any(), any()) } returns Response.success(cardOfSeries())
+        coEvery { api.getTvAggregateCredits(any(), any(), any()) } returns Response.success(TmdbAggregateCreditsResponse())
+        coEvery { api.getTvAlternativeTitles(any(), any()) } returns Response.success(TmdbAlternativeTitlesResponse())
+        coEvery { api.getTvVideos(any(), any(), any()) } returns Response.success(TmdbVideosResponse(id = 20))
+        val service = TmdbMetadataService(api)
+        val card = service.fetchCard("20", ContentType.SERIES, "es")
+
+        val full = service.fetchEnrichment("20", ContentType.SERIES, "es")
+
+        assertEquals(card?.localizedTitle, full?.localizedTitle)
+        assertEquals(card?.logo, full?.logo)
+        assertEquals(card?.backdrop, full?.backdrop)
+        assertEquals(card?.ageRating, full?.ageRating)
+        coVerify(exactly = 0) { api.getTvDetails(any(), any(), any()) }
+        coVerify(exactly = 0) { api.getTvImages(any(), any(), any()) }
+        coVerify(exactly = 0) { api.getTvContentRatings(any(), any()) }
+        coVerify { api.getTvAggregateCredits(any(), any(), any()) }
+    }
+
+    @Test
+    fun `when who asked first leaves, the answer still comes to the others`() = runTest {
+        val api = mockk<TmdbApi>()
+        val calls = AtomicInteger()
+        coEvery { api.getTvCard(20, any(), any(), any(), any()) } coAnswers {
+            if (calls.incrementAndGet() == 1) CompletableDeferred<Unit>().await()
+            Response.success(cardOfSeries())
+        }
+        val service = TmdbMetadataService(api, StandardTestDispatcher(testScheduler))
+
+        val first = async { service.fetchCard("20", ContentType.SERIES, "es") }
+        val second = async { service.fetchCard("20", ContentType.SERIES, "es") }
+        testScheduler.runCurrent()
+        first.cancel()
+        advanceUntilIdle()
+
+        assertEquals("Una serie", second.await()?.localizedTitle)
+        assertEquals(2, calls.get())
+    }
+
+    @Test
+    fun `one episode does not bring its season`() = runTest {
+        val api = mockk<TmdbApi>()
+        coEvery { api.getTvEpisode(42, 3, 7, any(), any()) } returns
+            Response.success(TmdbEpisode(episodeNumber = 7, name = "El siete", overview = "Pasa algo"))
+        val service = TmdbMetadataService(api)
+
+        assertEquals("El siete", service.fetchOneEpisode("42", 3, 7, "es")?.title)
+        assertEquals("Pasa algo", service.fetchOneEpisode("42", 3, 7, "es")?.overview)
+        coVerify(exactly = 1) { api.getTvEpisode(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { api.getTvSeasonDetails(any(), any(), any(), any()) }
     }
 
     @Test
@@ -910,6 +943,61 @@ class TmdbMetadataServiceTest {
         assertNotNull(detail)
         assertEquals("Ghost in the Shell: Stand Alone Complex", detail?.tvCredits?.single()?.name)
         assertEquals("Make My Day", detail?.movieCredits?.single()?.name)
+    }
+
+    @Test
+    fun `fetchPersonDetail skips talk show guest appearances but keeps hosted talk shows`() = runTest {
+        val api = mockk<TmdbApi>()
+        coEvery { api.getPersonDetails(600, any(), "en") } returns Response.success(
+            TmdbPersonResponse(id = 600, name = "Jane Doe", knownForDepartment = "Acting")
+        )
+        coEvery { api.getPersonCombinedCredits(600, any(), "en") } returns Response.success(
+            TmdbPersonCreditsResponse(
+                cast = listOf(
+                    TmdbPersonCreditCast(
+                        id = 1,
+                        name = "Late Night Guest Spot",
+                        mediaType = "tv",
+                        posterPath = "/guest.jpg",
+                        character = "Self - Guest",
+                        genreIds = listOf(10767, 35)
+                    ),
+                    TmdbPersonCreditCast(
+                        id = 2,
+                        name = "Morning Chat",
+                        mediaType = "tv",
+                        posterPath = "/self.jpg",
+                        character = "Self",
+                        genreIds = listOf(10767)
+                    ),
+                    TmdbPersonCreditCast(
+                        id = 3,
+                        name = "Jane Doe Tonight",
+                        mediaType = "tv",
+                        posterPath = "/host.jpg",
+                        character = "Self - Host",
+                        genreIds = listOf(10767)
+                    ),
+                    TmdbPersonCreditCast(
+                        id = 4,
+                        name = "Crime Drama",
+                        mediaType = "tv",
+                        posterPath = "/drama.jpg",
+                        character = "Detective Ghost",
+                        genreIds = listOf(18, 80)
+                    )
+                )
+            )
+        )
+
+        val service = TmdbMetadataService(api)
+        val detail = service.fetchPersonDetail(personId = 600, language = "en")
+
+        assertNotNull(detail)
+        assertEquals(
+            setOf("Jane Doe Tonight", "Crime Drama"),
+            detail?.tvCredits?.map { it.name }?.toSet()
+        )
     }
 
     @Test

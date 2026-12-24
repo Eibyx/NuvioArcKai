@@ -2,7 +2,6 @@ package com.nuvio.tv.ui.screens.player
 
 import android.util.Log
 import androidx.media3.exoplayer.SeekParameters
-import com.nuvio.tv.core.util.TtffTrace
 import com.nuvio.tv.data.local.InternalPlayerEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -26,23 +25,26 @@ internal fun PlayerRuntimeController.attachMpvView(view: NuvioMpvSurfaceView?) {
         performPendingMpvHardRestartIfNeeded(view)
         view.applyHi10pGnextSoftwareFallback(shouldUseMpvHi10pGnextSoftwareFallback())
         view.applyHardwareDecodeMode(mpvHardwareDecodeModeSetting)
+        view.applySmoothSoftwareVideo(mpvSmoothSoftwareVideoSetting)
         registerMpvEventRelay(view)
-        view.setMedia(currentStreamUrl, currentHeaders)
+        view.applyClearKeys(currentClearKeys)
+        val effectiveHeaders = PlayerPlaybackNetworking.resolvePlaybackHeadersForUrl(currentStreamUrl, currentHeaders)
+        currentHeaders = effectiveHeaders
+        mpvLastRequestedStartPositionMs = 0L
+        view.setMedia(currentStreamUrl, effectiveHeaders)
         view.setPlaybackSpeed(_uiState.value.playbackSpeed)
-        view.applyAudioAmplificationDb(_uiState.value.audioAmplificationDb, _uiState.value.nightMode)
-        view.applyDialogueBoostDb(_uiState.value.centerMixLevelDb)
+        view.applyAudioAmplificationDb(_uiState.value.audioAmplificationDb)
         view.applyAudioLanguagePreferences(mpvPreferredAudioLanguages)
         view.applySubtitleLanguagePreferences(
             preferred = _uiState.value.subtitleStyle.preferredLanguage,
-            secondary = _uiState.value.subtitleStyle.secondaryPreferredLanguage,
-            tertiary = _uiState.value.subtitleStyle.tertiaryPreferredLanguage
+            secondary = _uiState.value.subtitleStyle.secondaryPreferredLanguage
         )
-        view.applySubtitleStyle(_uiState.value.effectiveSubtitleStyle)
+        view.applySubtitleStyle(_uiState.value.effectiveSubtitleStyle, _uiState.value.effectiveAssSubtitleStyle)
         view.setSubtitleDelayMs(mpvSubtitleDelayMs(_uiState.value.subtitleDelayMs))
         view.applyBluetoothAudioRoute(currentAudioOutputRoute?.isBluetooth == true)
         view.setAudioDelayMs(_uiState.value.audioDelayMs)
         view.applyAspectMode(_uiState.value.aspectMode)
-        view.setPaused(false)
+        view.setPaused(isInBackground || userPausedManually)
         applyPendingMpvSeekIfNeeded(view)
         installMpvMediaSession()
         hasRenderedFirstFrame = false
@@ -79,6 +81,7 @@ internal fun PlayerRuntimeController.attachMpvView(view: NuvioMpvSurfaceView?) {
         ) {
             return@onFailure
         }
+        if (tryNextStream(detailedError)) return@onFailure
         cancelNextEpisodeAutoPlayOnFatalError()
         _uiState.update { state ->
             state.copy(
@@ -98,17 +101,15 @@ internal fun PlayerRuntimeController.initializeMpvPlayer(
 ) {
     mpvMediaLoadPrepared = true
     prefetchAutoSyncIndex(url, headers) // AutoSync hook
-    // Reads the Exo player's session, so it goes before the player is released.
-    notifyAudioSessionUpdate(false)
-    _exoPlayer?.let { player ->
-        runCatching { player.releaseAssHandlerCompat() }
-        player.release()
-    }
+    _exoPlayer?.release()
     _exoPlayer = null
-    lastMpvOutputChannels = -1
-    nativeVideoSelection.clear()
     trackSelector = null
+    // Kai: on a 1 GB TV the covers of the home make room for the video; they come back from disk on the way out.
+    if (com.nuvio.tv.core.device.DeviceMemoryTier.isLowRam) {
+        runCatching { coil3.SingletonImageLoader.get(context).memoryCache?.clear() }
+    }
     releaseMediaSession()
+    notifyAudioSessionUpdate(false)
 
     val view = mpvView
     if (view == null) {
@@ -137,37 +138,39 @@ internal fun PlayerRuntimeController.initializeMpvPlayer(
         performPendingMpvHardRestartIfNeeded(view)
         view.applyHi10pGnextSoftwareFallback(shouldUseMpvHi10pGnextSoftwareFallback())
         view.applyHardwareDecodeMode(mpvHardwareDecodeModeSetting)
+        view.applySmoothSoftwareVideo(mpvSmoothSoftwareVideoSetting)
         registerMpvEventRelay(view)
         val initialResumePosition = resolvePendingInitialResumePosition()
             .takeIf { it > 0L }
             ?: (_uiState.value.pendingSeekPosition?.coerceAtLeast(0L) ?: 0L)
         playbackAnalyticsDiagnostics.setStartupStartPosition(initialResumePosition)
-        view.setMedia(url, headers, initialResumePosition)
-        val playerInitLine =
+        view.applyClearKeys(currentClearKeys)
+        val effectiveHeaders = PlayerPlaybackNetworking.resolvePlaybackHeadersForUrl(url, headers)
+        currentHeaders = effectiveHeaders
+        mpvLastRequestedStartPositionMs = initialResumePosition.coerceAtLeast(0L)
+        view.setMedia(url, effectiveHeaders, initialResumePosition)
+        playbackAnalyticsDiagnostics.recordRawEventLine(
             "PLAYER_INIT: engine=MPV host=${url.safeMpvTraceHost()} " +
                 "playbackSpeed=${_uiState.value.playbackSpeed} resumePositionMs=$initialResumePosition"
-        playbackAnalyticsDiagnostics.recordRawEventLine(playerInitLine)
-        TtffTrace.mirror(playerInitLine)
+        )
         if (initialResumePosition > 0L) {
             clearPendingInitialResumePosition()
             _uiState.update { it.copy(pendingSeekPosition = null) }
             updatePlaybackTimeline(currentPosition = initialResumePosition)
         }
         view.setPlaybackSpeed(_uiState.value.playbackSpeed)
-        view.applyAudioAmplificationDb(_uiState.value.audioAmplificationDb, _uiState.value.nightMode)
-        view.applyDialogueBoostDb(_uiState.value.centerMixLevelDb)
+        view.applyAudioAmplificationDb(_uiState.value.audioAmplificationDb)
         view.applyAudioLanguagePreferences(mpvPreferredAudioLanguages)
         view.applySubtitleLanguagePreferences(
             preferred = _uiState.value.subtitleStyle.preferredLanguage,
-            secondary = _uiState.value.subtitleStyle.secondaryPreferredLanguage,
-            tertiary = _uiState.value.subtitleStyle.tertiaryPreferredLanguage
+            secondary = _uiState.value.subtitleStyle.secondaryPreferredLanguage
         )
-        view.applySubtitleStyle(_uiState.value.effectiveSubtitleStyle)
+        view.applySubtitleStyle(_uiState.value.effectiveSubtitleStyle, _uiState.value.effectiveAssSubtitleStyle)
         view.setSubtitleDelayMs(mpvSubtitleDelayMs(_uiState.value.subtitleDelayMs))
         view.applyBluetoothAudioRoute(currentAudioOutputRoute?.isBluetooth == true)
         view.setAudioDelayMs(_uiState.value.audioDelayMs)
         view.applyAspectMode(_uiState.value.aspectMode)
-        view.setPaused(false)
+        view.setPaused(isInBackground || userPausedManually)
         applyPendingMpvSeekIfNeeded(view)
         installMpvMediaSession()
 
@@ -214,6 +217,7 @@ internal fun PlayerRuntimeController.initializeMpvPlayer(
         ) {
             return@onFailure
         }
+        if (tryNextStream(detailedError)) return@onFailure
         cancelNextEpisodeAutoPlayOnFatalError()
         _uiState.update {
             it.copy(
@@ -239,6 +243,14 @@ private fun String.safeMpvTraceHost(): String {
 }
 
 internal fun PlayerRuntimeController.pauseForLifecycle() {
+    cancelStreamFallback(showError = true)
+    if (streamFallbackSession != null && debridResolveJob?.isActive == true) {
+        debridResolveJob?.cancel()
+        debridResolveJob = null
+        _uiState.update {
+            it.copy(isLoadingSourceStreams = false, isLoadingEpisodeStreams = false, showLoadingOverlay = false)
+        }
+    }
     // Mark we're in background so onPlayerError can defer recovery to onResume.
     isInBackground = true
 
@@ -248,19 +260,22 @@ internal fun PlayerRuntimeController.pauseForLifecycle() {
     // Mark as user-paused so autoplay logic doesn't resume playback.
     userPausedManually = true
     shouldEnforceAutoplayOnFirstReady = false
-    finishSeekSettle(seek = false, reason = "background")
     logScrobbleDiagnostic("lifecycle_pause", "userPaused=$userPausedManually")
 
     if (isUsingMpvEngine()) {
         mpvView?.setPaused(true)
         emitPauseScrobbleForCurrentProgress()
+        // The process may be killed while backgrounded; Exo saves on its pause, MPV has to here.
+        saveWatchProgress()
         stopWatchProgressSaving()
         stopProgressUpdates()
         _uiState.update { it.copy(isPlaying = false) }
-        reportServerPlayback()
         return
     }
     _exoPlayer?.let { player ->
+        // Disable automatic audio focus handling so ExoPlayer can't
+        // re-acquire focus and set playWhenReady=true behind our back.
+        player.setAudioAttributes(player.audioAttributes, false)
         player.playWhenReady = false
         player.pause()
     }
@@ -321,16 +336,23 @@ internal fun PlayerRuntimeController.resumeForLifecycle() {
 
     val player = _exoPlayer
     if (player != null) {
+        // Restore automatic audio focus handling that was disabled in pauseForLifecycle().
+        player.setAudioAttributes(player.audioAttributes, true)
+
         // Re-create the MediaSession so media controls work in the foreground.
         if (currentMediaSession == null) runCatching { installExoMediaSession(player) }
             .onFailure { it.printStackTrace() }
-        schedulePassthroughReturnCheck("resume")
     }
 }
 
 /** Makes the next progress tick re-read the mpv track list. Safe to call from any thread. */
 internal fun PlayerRuntimeController.markMpvTracksStale() {
     mpvTrackRefreshGate.markStale()
+}
+
+/** Makes the next progress tick re-read mpv chapters. Safe to call from any thread. */
+internal fun PlayerRuntimeController.markMpvChaptersStale() {
+    mpvChapterRefreshGate.markStale()
 }
 
 /**
@@ -347,7 +369,6 @@ internal fun PlayerRuntimeController.updateMpvTracksOnTick() {
         return
     }
     if (!isUsingMpvEngine() || mpvTrackRefreshInProgress || mpvView == null) return
-    followMpvAudioOutput()
     val state = _uiState.value
     markMpvTextTracksScannedIfReady(hasInternalSubtitleTracks = state.subtitleTracks.isNotEmpty())
     maybeRestorePendingAudioSelectionAfterSubtitleRefresh(state.audioTracks)
@@ -358,20 +379,11 @@ internal fun PlayerRuntimeController.updateMpvTracksOnTick() {
     tryAutoSelectPreferredSubtitleFromAvailableTracks()
 }
 
-/**
- * mpv settles its output channels only once audio runs. Dialogue boost's state follows them, and surround played out
- * as stereo gets the limiter after the downmix.
- */
-private fun PlayerRuntimeController.followMpvAudioOutput() {
+internal fun PlayerRuntimeController.updateMpvChaptersOnTick() {
+    if (!isUsingMpvEngine()) return
     val view = mpvView ?: return
-    val outputChannels = view.audioOutputChannelCount()
-    val state = _uiState.value
-    val trackChannels = state.audioTracks.getOrNull(state.selectedAudioTrackIndex)?.channelCount ?: 0
-    if (mpvStereoDownmixNeedsLimiter(outputChannels, trackChannels)) view.limitStereoDownmix(true)
-    if (outputChannels != lastMpvOutputChannels) {
-        lastMpvOutputChannels = outputChannels
-        updateAudioControlAvailability()
-    }
+    if (!mpvChapterRefreshGate.isStale) return
+    refreshMpvChapters(view)
 }
 
 /** mpv only reports the video transfer once it has decoded video params, so this is re-read each tick. */
@@ -443,10 +455,7 @@ private fun PlayerRuntimeController.applyMpvTrackSnapshot(snapshot: MpvTrackSnap
                 trackId = track.id.toString(),
                 codec = track.codec,
                 channelCount = track.channelCount,
-                isSelected = track.isSelected,
-                sampleRate = track.sampleRate,
-                title = track.title,
-                role = track.role
+                isSelected = track.isSelected
             )
         }
 
@@ -519,8 +528,6 @@ private fun PlayerRuntimeController.applyMpvTrackSnapshot(snapshot: MpvTrackSnap
         audioTracks = audioTracks,
         subtitleTracks = internalSubtitleTracks
     )
-    applyLosslessAudioDefaultIfUnset(audioTracks)
-    updateAudioControlAvailability()
     logSwitchTrace(
         stage = "mpv-snapshot-after-restore",
         message = "uiAudioIndex=${_uiState.value.selectedAudioTrackIndex} " +
@@ -651,12 +658,21 @@ internal fun PlayerRuntimeController.hasActivePlayIntent(): Boolean {
 internal fun PlayerRuntimeController.seekPlaybackTo(
     positionMs: Long,
     seekParameters: SeekParameters = SeekParameters.CLOSEST_SYNC,
-    exact: Boolean = false
+    exact: Boolean = false,
+    /** For mpv, which side of the target its key frame is on: 1 after, -1 before, 0 whatever it finds. */
+    direction: Int = when (seekParameters) {
+        SeekParameters.NEXT_SYNC -> 1
+        SeekParameters.PREVIOUS_SYNC -> -1
+        else -> 0
+    }
 ) {
     if (isUsingMpvEngine()) {
         mpvView?.let { view ->
-            com.nuvio.tv.core.report.PlaybackRecorder.seek(view.currentPositionMs().coerceAtLeast(0L), positionMs)
-            if (exact) view.seekToMsExact(positionMs) else view.seekToMs(positionMs)
+            if (exact || seekParameters == SeekParameters.EXACT) {
+                view.seekToMsExact(positionMs)
+            } else {
+                view.jumpToMs(positionMs, direction)
+            }
             // Keep subtitle/audio delay sticky during FF/RW seeks.
             view.setSubtitleDelayMs(mpvSubtitleDelayMs(_uiState.value.subtitleDelayMs))
             view.setAudioDelayMs(_uiState.value.audioDelayMs)
@@ -678,18 +694,13 @@ internal fun PlayerRuntimeController.seekPlaybackTo(
                     seekBufferingUiJob?.cancel()
                     _uiState.update { it.copy(isBuffering = true) }
                 }
+                NuvioExoPlayerPerformanceHelper.buildScrubbingParams()?.let { params ->
+                    isScrubbingModeActive = true
+                    player.setScrubbingModeParameters(params)
+                }
             }
             player.setSeekParameters(seekParameters)
             player.seekTo(positionMs)
-            // SeekParameters is persistent player state. Restore the default so
-            // the raw player.seekTo() sites (audio-track-change nudge, long-pause
-            // resume, error recovery, resume progress, stall watchdog) do not
-            // inherit the direction of the user's last seek: a stale NEXT_SYNC
-            // turns the "seek back 1ms to unstick buffering" nudge into a forward
-            // jump of up to a full GOP on every audio-track change. Set/seek/reset
-            // messages are processed in order on the playback thread, so the
-            // requested seek still uses [seekParameters].
-            player.setSeekParameters(SeekParameters.DEFAULT)
         }
     }
 }

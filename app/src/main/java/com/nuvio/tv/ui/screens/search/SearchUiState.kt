@@ -25,12 +25,6 @@ data class SearchUiState(
     val query: String = "",
     val submittedQuery: String = "",
     val isSearching: Boolean = false,
-    /** The submitted query whose rows are ready to move into, before every catalog has answered. */
-    val focusReadyQuery: String = "",
-    /** The first row of [focusReadyQuery] that holds its own results, where focus lands. */
-    val focusTargetRowKey: String? = null,
-    /** Rows still showing the previous query's results while this one loads. */
-    val updatingRowKeys: Set<String> = emptySet(),
     val error: String? = null,
     val catalogRows: List<CatalogRow> = emptyList(),
     val installedAddons: List<Addon> = emptyList(),
@@ -42,12 +36,10 @@ data class SearchUiState(
     val selectedDiscoverType: String = "movie",
     val selectedDiscoverCatalogKey: String? = null,
     val selectedDiscoverGenre: String? = null,
-    val selectedDiscoverLetter: String? = null,
-    val discoverUnwatchedOnly: Boolean = false,
     val discoverResults: List<MetaPreview> = emptyList(),
     val pendingDiscoverResults: List<MetaPreview> = emptyList(),
     val discoverHasMore: Boolean = true,
-    val discoverPage: Int = 1,
+    val discoverNextSkip: Int = 0,
     val posterLabelsEnabled: Boolean = true,
     val catalogAddonNameEnabled: Boolean = true,
     val catalogTypeSuffixEnabled: Boolean = true,
@@ -69,7 +61,5 @@ data class DiscoverCatalog(
     val type: String,
     val genres: List<String>,
     val supportsSkip: Boolean,
-    val skipStep: Int,
-    val letters: List<String> = emptyList(),
-    val offersUnwatched: Boolean = false
+    val skipStep: Int
 )

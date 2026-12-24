@@ -5,6 +5,7 @@ import com.nuvio.tv.core.tracking.TrackingMembershipRemovalConfirmation
 import com.nuvio.tv.data.local.StartupAuthNotice
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.ContinueWatchingCardStyle
+import com.nuvio.tv.domain.model.ContinueWatchingClickAction
 import com.nuvio.tv.domain.model.Collection
 import com.nuvio.tv.domain.model.FocusedPosterTrailerPlaybackTarget
 import com.nuvio.tv.domain.model.HomeImdbRatingsVisibility
@@ -14,17 +15,12 @@ import com.nuvio.tv.domain.model.LibraryListTab
 import com.nuvio.tv.domain.model.LibrarySourceMode
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.WatchProgress
-import com.nuvio.tv.domain.model.WatchedTitlesMode
 
 @Immutable
 data class HomeUiState(
     val catalogRows: List<CatalogRow> = emptyList(),
     val continueWatchingItems: List<ContinueWatchingItem> = emptyList(),
     val upcomingItems: List<ContinueWatchingItem> = emptyList(),
-    /** The Calendar's "Coming up" row, empty while the row is switched off. */
-    val comingUpItems: List<ContinueWatchingItem> = emptyList(),
-    /** True while the Coming up row is on: it shows the Upcoming episodes and the Upcoming row stays hidden. */
-    val upcomingInComingUp: Boolean = false,
     val isLoading: Boolean = true,
     val layoutPreferencesReady: Boolean = false,
     val error: String? = null,
@@ -33,7 +29,6 @@ data class HomeUiState(
     val homeLayout: HomeLayout = HomeLayout.MODERN,
     val modernLandscapePostersEnabled: Boolean = false,
     val alwaysShowLandscapeClearlogo: Boolean = false,
-    val addonLandscapeBackdropLogo: Boolean = false,
     val heroDescriptionAutoScrollEnabled: Boolean = false,
     val modernHeroFullScreenBackdropEnabled: Boolean = false,
     val homeImdbRatingsVisibility: HomeImdbRatingsVisibility = HomeImdbRatingsVisibility.SHOW_ALL,
@@ -48,8 +43,8 @@ data class HomeUiState(
     val classicFocusGradientEnabled: Boolean = false,
     val focusedPosterBackdropExpandEnabled: Boolean = false,
     val focusedPosterBackdropExpandDelaySeconds: Int = 3,
-    val focusedPosterBackdropTrailerEnabled: Boolean = true,
-    val focusedPosterBackdropTrailerMuted: Boolean = false,
+    val focusedPosterBackdropTrailerEnabled: Boolean = false,
+    val focusedPosterBackdropTrailerMuted: Boolean = true,
     val focusedPosterBackdropTrailerPlaybackTarget: FocusedPosterTrailerPlaybackTarget =
         FocusedPosterTrailerPlaybackTarget.HERO_MEDIA,
     val posterCardWidthDp: Int = 126,
@@ -70,12 +65,12 @@ data class HomeUiState(
     val posterListPickerRemovalConfirmations: List<TrackingMembershipRemovalConfirmation> = emptyList(),
     val gridItems: List<GridItem> = emptyList(),
     val hideUnreleasedContent: Boolean = false,
-    val watchedTitlesMode: WatchedTitlesMode = WatchedTitlesMode.SHOW,
     val showFullReleaseDate: Boolean = true,
     val blurUnwatchedEpisodes: Boolean = false,
     val useEpisodeThumbnailsInCw: Boolean = true,
     val continueWatchingEnabled: Boolean = true,
     val continueWatchingCardStyle: ContinueWatchingCardStyle = ContinueWatchingCardStyle.CARD,
+    val continueWatchingClickAction: ContinueWatchingClickAction = ContinueWatchingClickAction.STREAM,
     val heroEnrichmentEnabled: Boolean = false,
     val startupAuthNotice: StartupAuthNotice? = null,
     val homeRows: List<HomeRow> = emptyList(),
@@ -101,8 +96,7 @@ sealed class ContinueWatchingItem {
         override val shufflePlayback: Boolean = false,
         val originalPoster: String? = null,
         val customLandscapePoster: String? = null,
-        val mdbListRatings: com.nuvio.tv.domain.model.MDBListRatings? = null,
-        val episodesLeft: Int? = null
+        val mdbListRatings: com.nuvio.tv.domain.model.MDBListRatings? = null
     ) : ContinueWatchingItem()
 
     @Immutable
@@ -110,8 +104,7 @@ sealed class ContinueWatchingItem {
         val info: NextUpInfo,
         override val shufflePlayback: Boolean = false,
         val originalPoster: String? = null,
-        val customLandscapePoster: String? = null,
-        val episodesLeft: Int? = null
+        val customLandscapePoster: String? = null
     ) : ContinueWatchingItem()
 }
 
@@ -120,6 +113,12 @@ val ContinueWatchingItem.shuffleFocusKey: String?
         is ContinueWatchingItem.InProgress -> "cw_shuffle_${progress.contentId}"
         is ContinueWatchingItem.NextUp -> "cw_shuffle_${info.contentId}"
     }
+
+fun ContinueWatchingClickAction.opensDetails(item: ContinueWatchingItem): Boolean = when (this) {
+    ContinueWatchingClickAction.STREAM -> false
+    ContinueWatchingClickAction.DETAILS -> true
+    ContinueWatchingClickAction.DETAILS_FOR_UPCOMING -> item is ContinueWatchingItem.NextUp && !item.info.hasAired
+}
 
 @Immutable
 data class NextUpInfo(
@@ -146,16 +145,11 @@ data class NextUpInfo(
     val releaseTimestamp: Long? = null,
     val isReleaseAlert: Boolean = false,
     val isNewSeasonRelease: Boolean = false,
+    val isPremiere: Boolean = false,
     val seedSeason: Int? = null,
     val seedEpisode: Int? = null,
     val contentLanguage: String? = null,
-    val mdbListRatings: com.nuvio.tv.domain.model.MDBListRatings? = null,
-    /** Shown on the card in place of the usual Next up or air date text. */
-    val badgeLabel: String? = null,
-    /** A Coming up card for a show only the Upcoming row knows, so removing it from Home works like there. */
-    val upcomingOnly: Boolean = false,
-    /** The Calendar's key for a Coming up card's title, used to hide it from the row. */
-    val comingUpKey: String? = null
+    val mdbListRatings: com.nuvio.tv.domain.model.MDBListRatings? = null
 )
 
 @Immutable

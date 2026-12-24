@@ -142,4 +142,17 @@ class UnsupportedFormatMpvFallbackPolicyTest {
         assertFalse(fail("avc1.640033"))
         assertFalse(fail(null))
     }
+
+    @Test
+    fun aVideoTheTvDeclaresItCannotDecode_goesToMpvAtTheFirstFailure() {
+        fun fail(support: Int, firstFrame: Boolean = false, mime: String? = MimeTypes.VIDEO_H265) =
+            UnsupportedFormatMpvFallbackPolicy.shouldSwitchForFatalError(
+                true, false, firstFrame, PlaybackException.ERROR_CODE_DECODING_FAILED, mime, null, null,
+                videoCodecs = "hvc1.2.4.L120.90", videoFormatSupport = support
+            )
+        assertTrue(fail(C.FORMAT_EXCEEDS_CAPABILITIES))
+        assertFalse(fail(C.FORMAT_HANDLED))
+        assertFalse(fail(C.FORMAT_EXCEEDS_CAPABILITIES, firstFrame = true))
+        assertFalse(fail(C.FORMAT_EXCEEDS_CAPABILITIES, mime = MimeTypes.AUDIO_E_AC3))
+    }
 }

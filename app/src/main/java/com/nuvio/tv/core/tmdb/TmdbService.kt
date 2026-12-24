@@ -2,6 +2,7 @@ package com.nuvio.tv.core.tmdb
 
 import android.util.Log
 import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.core.util.lruCacheMap
 import com.nuvio.tv.data.remote.api.TmdbApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -25,14 +26,13 @@ class TmdbService @Inject constructor(
     private val tmdbApi: TmdbApi
 ) {
     // Cache: IMDB ID -> TMDB ID (keyed by "$imdbId:$mediaType")
-    private val imdbToTmdbCache = ConcurrentHashMap<String, Int>()
-    
+    private val imdbToTmdbCache = lruCacheMap<String, Int>(128)
+
     // Cache: TMDB ID -> IMDB ID (keyed by "$tmdbId:$mediaType")
-    private val tmdbToImdbCache = ConcurrentHashMap<String, String>()
+    private val tmdbToImdbCache = lruCacheMap<String, String>(128)
 
     private val imdbToTmdbInFlight = ConcurrentHashMap<String, CompletableDeferred<Int?>>()
     private val tmdbToImdbInFlight = ConcurrentHashMap<String, CompletableDeferred<String?>>()
-    private val tmdbToTvdbCache = ConcurrentHashMap<Int, Int>()
     
     // Mutex for thread-safe cache operations
     private val cacheMutex = Mutex()
@@ -124,10 +124,6 @@ class TmdbService @Inject constructor(
         }
     }
     
-    /** The IMDB ID if it is already known, with no request. */
-    fun cachedImdbId(tmdbId: Int, mediaType: String): String? =
-        tmdbToImdbCache["$tmdbId:${normalizeMediaType(mediaType)}"]
-
     /**
      * Convert a TMDB ID to an IMDB ID.
      * 
@@ -199,21 +195,6 @@ class TmdbService @Inject constructor(
             null
         } finally {
             tmdbToImdbInFlight.remove(requestKey, requestDeferred)
-        }
-    }
-
-    /** TheTVDB id of a TMDB series, for media servers that know a show only by its TVDB id. */
-    suspend fun tmdbToTvdb(tmdbId: Int): Int? = withContext(Dispatchers.IO) {
-        tmdbToTvdbCache[tmdbId]?.let { return@withContext it }
-        try {
-            val response = tmdbApi.getTvExternalIds(tmdbId, TMDB_API_KEY)
-            response.body()?.takeIf { response.isSuccessful }?.tvdbId?.takeIf { it > 0 }
-                ?.also { tmdbToTvdbCache[tmdbId] = it }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "TVDB id lookup failed for TMDB $tmdbId: ${e.message}")
-            null
         }
     }
     
@@ -320,7 +301,7 @@ class TmdbService @Inject constructor(
                     tmdbApi.getTvDetails(tmdbId, TMDB_API_KEY)
                 val body = response.body() ?: return@runCatching null
                 TmdbImages(
-                    backdropUrl = body.backdropPath?.let { "https://image.tmdb.org/t/p/${TmdbImageSizes.backdrop}$it" },
+                    backdropUrl = body.backdropPath?.let { "https://image.tmdb.org/t/p/w1280$it" },
                     posterUrl = body.posterPath?.let { "https://image.tmdb.org/t/p/w500$it" },
                     runtimeMinutes = body.runtime
                 )

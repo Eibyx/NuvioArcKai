@@ -1,9 +1,9 @@
 package com.nuvio.tv.ui.screens.player.autosync
 
+import com.nuvio.tv.core.logging.redactedUrlForLog
 import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.extractor.text.CuesWithTiming
-import com.nuvio.tv.core.logging.redactedUrlForLog
 import com.nuvio.tv.ui.screens.player.PlayerRuntimeController
 import com.nuvio.tv.ui.screens.player.canAttachAddonSubtitleViaSidecar
 import com.nuvio.tv.ui.screens.player.commitPreparedSidecarSubtitle
@@ -98,8 +98,8 @@ internal suspend fun replaceAutoSyncSidecarSubtitle(
     } catch (error: Exception) {
         Log.w(
             TAG,
-            "replacement preparation failed url=${url.redactedUrlForLog()}: ${error.message}; " +
-                "keeping ${expectedCurrentUrl.redactedUrlForLog()}",
+            "replacement preparation failed url=$url: ${error.message}; " +
+                "keeping $expectedCurrentUrl",
         )
         return false
     }

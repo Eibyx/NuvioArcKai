@@ -5,19 +5,18 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
-import androidx.core.content.ContextCompat
-import androidx.core.graphics.drawable.toBitmap
 import androidx.tvprovider.media.tv.Channel
 import androidx.tvprovider.media.tv.PreviewProgram
 import androidx.tvprovider.media.tv.TvContractCompat
 import com.nuvio.tv.MainActivity
 import com.nuvio.tv.R
+import com.nuvio.tv.core.recommendations.programProgressMillis
+import com.nuvio.tv.core.recommendations.watchProgressPlayUri
+import com.nuvio.tv.data.mediaserver.plex.PlexArtworkLink
 import com.nuvio.tv.domain.model.WatchProgress
-import com.nuvio.tv.launcher.AppIconManager
-import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,13 +27,11 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 private const val TAG = "TvChannelSync"
-private const val CHANNEL_LOGO_PX = 256
 
 @Singleton
 class AndroidTvChannelManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val prefs: TvChannelPreferences,
-    private val appIconManager: Lazy<AppIconManager>,
 ) {
     private val syncedProgramFingerprints = ConcurrentHashMap<String, ChannelProgramFingerprint>()
 
@@ -44,14 +41,17 @@ class AndroidTvChannelManager @Inject constructor(
         val duration: Int?,
         val imageUri: String?,
         val logoUri: String?,
-        val description: String?,
         val sortOrder: Int,
         val season: Int?,
         val episode: Int?,
         val lastEngagementTime: Long
     )
 
-    fun isSupported(): Boolean = isSupported(context)
+    fun isSupported(): Boolean = try {
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    } catch (_: Exception) {
+        false
+    }
 
     /**
      * Returns the channel id, creating or reusing the channel as needed.
@@ -67,12 +67,7 @@ class AndroidTvChannelManager @Inject constructor(
                     arrayOf(TvContractCompat.Channels._ID),
                     null, null, null
                 )
-                cursor?.use {
-                    if (it.moveToFirst()) {
-                        refreshLogoIfIconChanged(stored)
-                        return@runCatching stored
-                    }
-                }
+                cursor?.use { if (it.moveToFirst()) return@runCatching stored }
                 Log.d(TAG, "Stored channel $stored gone; recreating")
                 prefs.clearChannelId()
             }
@@ -110,12 +105,7 @@ class AndroidTvChannelManager @Inject constructor(
             )
             val channel = Channel.Builder()
                 .setType(TvContractCompat.Channels.TYPE_PREVIEW)
-                .setDisplayName(
-                    launcherChannelName(
-                        context.getString(R.string.app_name),
-                        context.getString(R.string.tv_channel_continue_watching)
-                    )
-                )
+                .setDisplayName(context.getString(R.string.tv_channel_continue_watching))
                 .setAppLinkIntentUri(appLinkUri)
                 .setInternalProviderId(context.packageName)
                 .build()
@@ -128,8 +118,7 @@ class AndroidTvChannelManager @Inject constructor(
             val id = ContentUris.parseId(inserted)
             prefs.setChannelId(id)
             writeChannelLogo(id)
-            runCatching { TvContractCompat.requestChannelBrowsable(context, id) }
-                .onFailure { Log.w(TAG, "requestChannelBrowsable failed", it) }
+            TvContractCompat.requestChannelBrowsable(context, id)
             Log.d(TAG, "Created channel id=$id")
             id
         }.onFailure { Log.w(TAG, "ensureChannel failed", it) }.getOrNull()
@@ -139,14 +128,9 @@ class AndroidTvChannelManager @Inject constructor(
      * Syncs [items] to the Continue Watching channel: upserts present items and
      * removes rows that are no longer in the list (completed or dismissed).
      */
-    suspend fun reconcile(
-        items: List<WatchProgress>,
-        descriptions: Map<String, String> = emptyMap()
-    ) = withContext(Dispatchers.IO) {
+    suspend fun reconcile(items: List<WatchProgress>) = withContext(Dispatchers.IO) {
         if (!isSupported()) return@withContext
         runCatching {
-            // Nothing to show yet: no channel is created and no browsable prompt raised.
-            if (items.isEmpty() && prefs.getChannelId() == null) return@runCatching
             val channelId = ensureChannel() ?: return@runCatching
             val existing = queryExistingPrograms(channelId)
             val desiredKeys = items.map { progressKey(it) }.toSet()
@@ -168,8 +152,8 @@ class AndroidTvChannelManager @Inject constructor(
                 val rowIds = existing[key]
 
                 val (imageUri, _) = when {
-                    !progress.backdrop.isNullOrBlank() -> progress.backdrop to TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9
-                    !progress.poster.isNullOrBlank() -> progress.poster to TvContractCompat.PreviewPrograms.ASPECT_RATIO_2_3
+                    launcherArt(progress.backdrop) != null -> progress.backdrop to TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9
+                    launcherArt(progress.poster) != null -> progress.poster to TvContractCompat.PreviewPrograms.ASPECT_RATIO_2_3
                     else -> null to null
                 }
                 val positionMs = if (progress.position > 0) {
@@ -184,7 +168,6 @@ class AndroidTvChannelManager @Inject constructor(
                     duration = progress.duration.toInt(),
                     imageUri = imageUri,
                     logoUri = progress.logo,
-                    description = descriptions[progress.videoId],
                     sortOrder = index,
                     season = progress.season,
                     episode = progress.episode,
@@ -196,7 +179,6 @@ class AndroidTvChannelManager @Inject constructor(
                     oldFingerprint.title == newFingerprint.title &&
                     oldFingerprint.imageUri == newFingerprint.imageUri &&
                     oldFingerprint.logoUri == newFingerprint.logoUri &&
-                    oldFingerprint.description == newFingerprint.description &&
                     oldFingerprint.sortOrder == newFingerprint.sortOrder &&
                     oldFingerprint.season == newFingerprint.season &&
                     oldFingerprint.episode == newFingerprint.episode &&
@@ -207,10 +189,10 @@ class AndroidTvChannelManager @Inject constructor(
                     return@forEachIndexed
                 }
 
-                val values = buildProgramValues(progress, channelId, index, key, newFingerprint.description)
+                val values = buildProgramValues(progress, channelId, index, key)
                 if (!rowIds.isNullOrEmpty()) {
                     val primaryRowId = rowIds.first()
-                    // UPDATE the existing program row in place, keeping its row ID stable.
+                    // UPDATE the existing program row in place — keeping its row ID stable.
                     context.contentResolver.update(
                         TvContractCompat.buildPreviewProgramUri(primaryRowId), values, null, null
                     )
@@ -284,26 +266,9 @@ class AndroidTvChannelManager @Inject constructor(
         progress: WatchProgress,
         channelId: Long,
         sortOrder: Int,
-        key: String,
-        description: String?
+        key: String
     ): ContentValues {
-        val intentUri = Uri.parse(
-            Intent(context, MainActivity::class.java).apply {
-                action = Intent.ACTION_VIEW
-                putExtra("contentId", progress.contentId)
-                putExtra("contentType", progress.contentType)
-                putExtra("videoId", progress.videoId)
-                putExtra("name", progress.name)
-                putExtra("poster", progress.poster)
-                putExtra("backdrop", progress.backdrop)
-                putExtra("logo", progress.logo)
-                progress.season?.let { putExtra("season", it) }
-                progress.episode?.let { putExtra("episode", it) }
-                progress.episodeTitle?.let { putExtra("episodeTitle", it) }
-                putExtra("launchMode", "stream")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            }.toUri(Intent.URI_INTENT_SCHEME)
-        )
+        val intentUri = watchProgressPlayUri(context, progress)
 
         val type = if (progress.contentType.equals("movie", ignoreCase = true))
             TvContractCompat.PreviewPrograms.TYPE_MOVIE
@@ -317,35 +282,23 @@ class AndroidTvChannelManager @Inject constructor(
             .setIntentUri(intentUri)
             .setInternalProviderId(key)
             .setWeight(Int.MAX_VALUE - sortOrder)
-            .setDescription(description)
 
         // Backdrop/poster fills the tile via posterArt; logo goes to the dedicated logo column
         // so the launcher renders it as a small badge overlay on focus.
         val (imageUri, aspectRatio) = when {
-            !progress.backdrop.isNullOrBlank() ->
+            launcherArt(progress.backdrop) != null ->
                 progress.backdrop to TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9
-            !progress.poster.isNullOrBlank() ->
+            launcherArt(progress.poster) != null ->
                 progress.poster to TvContractCompat.PreviewPrograms.ASPECT_RATIO_2_3
             else -> null to null
         }
         imageUri?.let { builder.setPosterArtUri(Uri.parse(it)).setPosterArtAspectRatio(aspectRatio!!) }
         progress.logo?.let { builder.setLogoUri(Uri.parse(it)) }
 
-        if (progress.duration > 0) {
-            builder.setDurationMillis(progress.duration.toInt())
-            val positionMs = if (progress.position > 0) {
-                progress.position.toInt()
-            } else {
-                (progress.progressPercent?.let { it / 100f * progress.duration }?.toLong() ?: 0L).toInt()
-            }
+        val progressMillis = progress.programProgressMillis()
+        progressMillis?.let { (durationMs, positionMs) ->
+            builder.setDurationMillis(durationMs)
             builder.setLastPlaybackPositionMillis(positionMs)
-        } else if (progress.progressPercent != null && progress.progressPercent > 0f) {
-            // No real duration known (e.g. Simkl/Trakt sync), but we have a percent.
-            // Use synthetic values so the launcher can render a progress bar.
-            val syntheticDuration = 100_000
-            val syntheticPosition = (progress.progressPercent / 100f * syntheticDuration).toInt()
-            builder.setDurationMillis(syntheticDuration)
-            builder.setLastPlaybackPositionMillis(syntheticPosition)
         }
 
         if (type == TvContractCompat.PreviewPrograms.TYPE_TV_EPISODE) {
@@ -368,31 +321,21 @@ class AndroidTvChannelManager @Inject constructor(
             }
             // Clear duration/position when unknown so stale values (e.g. previous 1hr fallback)
             // don't persist across UPDATE cycles.
-            if (progress.duration <= 0 && (progress.progressPercent == null || progress.progressPercent <= 0f)) {
+            if (progressMillis == null) {
                 it.putNull("duration_millis")
                 it.putNull("last_playback_position_millis")
             }
         }
     }
 
-    /** The channel logo is the launcher icon the user picked; adaptive icons are drawn, not decoded. */
-    private suspend fun writeChannelLogo(channelId: Long) {
+    private fun writeChannelLogo(channelId: Long) {
         runCatching {
-            val icons = appIconManager.get()
-            val icon = icons.selectedIcon()
-                ?: ContextCompat.getDrawable(context, R.mipmap.ic_launcher)
+            val bitmap = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
                 ?: return
-            val bitmap = icon.toBitmap(CHANNEL_LOGO_PX, CHANNEL_LOGO_PX)
             context.contentResolver.openOutputStream(
                 TvContractCompat.buildChannelLogoUri(channelId)
-            )?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            prefs.setLogoKey(icons.selectedEntry())
+            )?.use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         }.onFailure { Log.w(TAG, "writeChannelLogo failed", it) }
-    }
-
-    private suspend fun refreshLogoIfIconChanged(channelId: Long) {
-        val current = runCatching { appIconManager.get().selectedEntry() }.getOrNull() ?: return
-        if (prefs.getLogoKey() != current) writeChannelLogo(channelId)
     }
 
     /**
@@ -403,16 +346,7 @@ class AndroidTvChannelManager @Inject constructor(
             "${progress.contentId}_s${progress.season}e${progress.episode}"
         else
             progress.contentId
-
-    companion object {
-        fun isSupported(context: Context): Boolean = try {
-            val packageManager = context.packageManager
-            launcherChannelsSupported(
-                hasLeanback = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK),
-                isFireTv = packageManager.hasSystemFeature("amazon.hardware.fire_tv")
-            )
-        } catch (_: Exception) {
-            false
-        }
-    }
 }
+
+/** Artwork the launcher can load by itself: Plex links need the token the app's image loader adds. */
+private fun launcherArt(url: String?): String? = url?.takeIf { it.isNotBlank() && !PlexArtworkLink.needsToken(it) }

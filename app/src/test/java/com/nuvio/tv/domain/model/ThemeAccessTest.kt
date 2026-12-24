@@ -1,75 +1,43 @@
 package com.nuvio.tv.domain.model
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** NuvioLiteKai has every theme open to everyone, so nothing here depends on a membership. */
 class ThemeAccessTest {
     @Test
-    fun customThemesAreAvailableWithoutMembership() {
-        val themes = availableAppThemes(CosmeticEntitlements.None)
+    fun everyThemeIsAvailableOnce() {
+        val themes = availableAppThemes()
 
-        assertEquals(AppTheme.CUSTOM, themes.first())
-        assertEquals(AppTheme.CUSTOM, resolveAppTheme(AppTheme.CUSTOM, CosmeticEntitlements.None))
-        assertEquals(AppTheme.GLASS, resolveAppTheme(null, CosmeticEntitlements.None))
+        assertEquals(AppTheme.entries.toSet(), themes.toSet())
         assertEquals(themes.size, themes.distinct().size)
     }
 
     @Test
-    fun onlyMembersCanApplyMultipleCustomColors() {
-        val gradient = CustomThemeColors(0xFF0000, 0x00FF00, 0x0000FF)
-        val solid = CustomThemeColors.solid(0x00FF00)
+    fun themesThatNeededAMembershipAreAvailable() {
+        val themes = availableAppThemes()
 
-        assertEquals(solid, resolveCustomThemeColors(gradient, null))
-        assertEquals(solid, resolveCustomThemeColors(solid, null))
-        MemberTier.entries.forEach { tier ->
-            assertEquals(gradient, resolveCustomThemeColors(gradient, tier))
-            assertEquals(solid, resolveCustomThemeColors(solid, tier))
-        }
+        assertTrue(AppTheme.GOLD in themes)
+        assertTrue(AppTheme.JADE in themes)
+        assertTrue(AppTheme.ROSE_GOLD in themes)
+        assertTrue(AppTheme.ARCTIC_BLUE in themes)
+        assertTrue(AppTheme.GRAPHITE in themes)
     }
 
     @Test
-    fun standardUsersCannotAccessSupporterThemes() {
-        val availableThemes = availableAppThemes(CosmeticEntitlements.None)
-
-        assertFalse(AppTheme.GOLD in availableThemes)
-        assertFalse(AppTheme.JADE in availableThemes)
-        assertFalse(AppTheme.ROSE_GOLD in availableThemes)
-        assertFalse(AppTheme.ARCTIC_BLUE in availableThemes)
-        assertFalse(AppTheme.GRAPHITE in availableThemes)
-        assertEquals(AppTheme.WHITE, resolveAppTheme(AppTheme.GOLD, CosmeticEntitlements.None))
+    fun theOwnColoursCloseTheList() {
+        assertEquals(AppTheme.CUSTOM, availableAppThemes().last())
+        assertEquals(AppTheme.CUSTOM, resolveAppTheme(AppTheme.CUSTOM))
     }
 
     @Test
-    fun supporterAccessUnlocksAllThemesAndDefaultsToGlass() {
-        val entitlements = CosmeticEntitlements.SupporterPreview
-        val availableThemes = availableAppThemes(entitlements)
-
-        assertTrue(AppTheme.GOLD in availableThemes)
-        assertTrue(AppTheme.JADE in availableThemes)
-        assertTrue(AppTheme.ROSE_GOLD in availableThemes)
-        assertTrue(AppTheme.ARCTIC_BLUE in availableThemes)
-        assertTrue(AppTheme.GRAPHITE in availableThemes)
-        assertEquals(AppTheme.GLASS, resolveAppTheme(null, entitlements))
+    fun withoutAChoiceTheThemeIsNuvio() {
+        assertEquals(AppTheme.NUVIO, resolveAppTheme(null))
     }
 
     @Test
-    fun individualThemeEntitlementsCanBeGrantedSeparately() {
-        val entitlements = CosmeticEntitlements(
-            unlocked = setOf(CosmeticEntitlement.ARCTIC_BLUE_THEME)
-        )
-
-        assertTrue(AppTheme.ARCTIC_BLUE in availableAppThemes(entitlements))
-        assertFalse(AppTheme.GOLD in availableAppThemes(entitlements))
-        assertEquals(AppTheme.GLASS, resolveAppTheme(null, entitlements))
-    }
-
-    @Test
-    fun explicitThemeSelectionIsPreservedForSupporters() {
-        assertEquals(
-            AppTheme.OCEAN,
-            resolveAppTheme(AppTheme.OCEAN, CosmeticEntitlements.SupporterPreview)
-        )
+    fun anExplicitChoiceIsAlwaysKept() {
+        AppTheme.entries.forEach { theme -> assertEquals(theme, resolveAppTheme(theme)) }
     }
 }

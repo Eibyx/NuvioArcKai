@@ -14,6 +14,7 @@ import com.nuvio.tv.domain.model.ListMembershipChanges
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.domain.model.WatchProgress
+import com.nuvio.tv.domain.model.isSeriesLikeType
 import com.nuvio.tv.domain.repository.LibraryRepository
 import com.nuvio.tv.domain.repository.MetaRepository
 import com.nuvio.tv.domain.repository.WatchProgressRepository
@@ -165,19 +166,6 @@ class PosterOptionsController @Inject constructor(
             }
             targetFlow.value = canonical
         }
-    }
-
-    suspend fun isInLibrary(item: MetaPreview): Boolean {
-        val canonical = canonicalize(item)
-        return runCatching { libraryRepository.isInLibrary(canonical.id, canonical.apiType).first() }.getOrDefault(false)
-    }
-
-    /** For a page with its own library button. Returns whether the title is in the library afterwards. */
-    suspend fun toggleLibraryOf(item: MetaPreview): Boolean {
-        val canonical = canonicalize(item)
-        runCatching { libraryRepository.toggleDefault(canonical.toLibraryEntryInput(null)) }
-            .onFailure { Log.w(TAG, "Failed to toggle library for ${canonical.id}: ${it.message}") }
-        return runCatching { libraryRepository.isInLibrary(canonical.id, canonical.apiType).first() }.getOrDefault(false)
     }
 
     private suspend fun canonicalize(item: MetaPreview): MetaPreview {
@@ -415,7 +403,7 @@ class PosterOptionsController @Inject constructor(
     fun toggleMovieWatched() {
         val state = _state.value
         val item = state.target ?: return
-        if (!item.apiType.equals("movie", ignoreCase = true)) return
+        if (isSeriesLikeType(item.apiType)) return
         if (state.isWatchedPending) return
         val scope = this.scope ?: return
 
@@ -513,7 +501,7 @@ class PosterOptionsController @Inject constructor(
     private suspend fun unmarkSeriesWatched(item: MetaPreview) {
         val episodes = fetchSeriesEpisodes(item).filter { it.season != null && it.episode != null && it.season != 0 }
         if (episodes.isEmpty()) {
-            watchProgressRepository.removeFromHistory(item.id, videoId = item.imdbId, wholeSeries = true)
+            watchProgressRepository.removeFromHistory(item.id, videoId = item.imdbId)
             return
         }
 

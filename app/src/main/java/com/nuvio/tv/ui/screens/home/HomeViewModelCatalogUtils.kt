@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.core.util.YEAR_REGEX
 import com.nuvio.tv.domain.model.catalogTypeKey
 import com.nuvio.tv.domain.model.catalogRowLegacyKey
 import com.nuvio.tv.domain.model.Addon
@@ -223,7 +224,6 @@ internal fun HomeViewModel.removeTruncatedRowCacheEntry(key: String) {
 }
 
 internal fun HomeViewModel.rebuildCatalogOrder(addons: List<Addon>) {
-    val homeCatalogOrderKeys = builtInCatalogs.withDefaultFirst(homeCatalogOrderKeys)
     val defaultOrder = buildDefaultCatalogOrder(addons)
     val collectionKeys = collectionsCache.map { "collection_${it.id}" }
     val allAvailable = (defaultOrder + collectionKeys).toSet()
@@ -370,7 +370,7 @@ internal fun MetaPreview.hasHeroArtwork(): Boolean {
 
 internal fun HomeViewModel.extractYear(releaseInfo: String?): String? {
     if (releaseInfo.isNullOrBlank()) return null
-    return Regex("\\b(19|20)\\d{2}\\b").find(releaseInfo)?.value
+    return YEAR_REGEX.find(releaseInfo)?.value
 }
 
 private fun buildAddonKeyOwnerMap(addons: List<Addon>): Map<String, String> {
@@ -435,12 +435,3 @@ private fun findOwnerAfter(order: List<String>, index: Int, owners: Map<String, 
     }
     return null
 }
-
-/** The app and navigation frames that asked for a Home view model, for telling a second one apart in a log. */
-internal fun homeViewModelCaller(frames: Array<StackTraceElement> = Throwable().stackTrace): String =
-    frames.asSequence()
-        .filter { f -> f.className.let { it.startsWith("com.nuvio.") || it.startsWith("androidx.navigation.") } }
-        .filterNot { it.className.startsWith("com.nuvio.tv.ui.screens.home.HomeViewModel") }
-        .take(6)
-        .joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
-        .ifEmpty { "unknown" }

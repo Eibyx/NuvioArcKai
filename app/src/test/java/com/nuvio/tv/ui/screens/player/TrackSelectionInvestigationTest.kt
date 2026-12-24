@@ -505,7 +505,7 @@ class TrackSelectionInvestigationTest {
             currentStreamName = "Test Stream",
             detectedFrameRate = 23.976f
         ))
-        every { controller.playbackTimeline } returns MutableStateFlow(PlaybackTimelineState(duration = 4_096L))
+        every { controller.playbackTimeline } returns MutableStateFlow(PlaybackTimelineState())
         every { controller.currentAddonName } returns "Test Addon"
         every { controller.currentAddonLogo } returns "logo.png"
         every { controller.currentStreamDescription } returns "Description"
@@ -516,6 +516,7 @@ class TrackSelectionInvestigationTest {
         every { controller.currentVideoBitrate } returns 4500000
         every { controller.currentVideoCodec } returns "HEVC"
         every { controller.currentInternalPlayerEngine } returns com.nuvio.tv.data.local.InternalPlayerEngine.EXOPLAYER
+        every { controller.playbackTimeline } returns MutableStateFlow(PlaybackTimelineState())
 
         val mockContext = mockk<Context>(relaxed = true)
         every { mockContext.getString(any()) } returns "mocked_string"
@@ -529,7 +530,6 @@ class TrackSelectionInvestigationTest {
         assertEquals(1080, streamInfo.videoHeight)
         assertEquals(1800000, streamInfo.videoBitrate)
         assertEquals("AVC", streamInfo.videoCodec)
-        assertEquals(2000, streamInfo.fileBitrate)
     }
 
     @Test

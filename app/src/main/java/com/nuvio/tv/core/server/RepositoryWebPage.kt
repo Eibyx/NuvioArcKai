@@ -17,7 +17,7 @@ object RepositoryWebPage {
         } else baseContext
         return """
 <!DOCTYPE html>
-<html lang="en">
+<html ${WebPageDirection.htmlAttributes(baseContext)}>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
@@ -50,9 +50,11 @@ object RepositoryWebPage {
     margin-bottom: 2.5rem;
   }
   .header-logo {
-    height: 48px;
+    height: 40px;
     width: auto;
     margin-bottom: 0.5rem;
+    filter: brightness(0) invert(1);
+    opacity: 0.9;
   }
   .header p {
     font-size: 0.875rem;
@@ -99,7 +101,7 @@ object RepositoryWebPage {
     font-size: 0.8rem;
     margin-top: 0.75rem;
     display: none;
-    padding-left: 1.25rem;
+    padding-inline-start: 1.25rem;
   }
   .btn {
     display: inline-flex;
@@ -210,7 +212,7 @@ object RepositoryWebPage {
     background: #fff;
     padding: 0.15rem 0.4rem;
     border-radius: 100px;
-    margin-left: 0.5rem;
+    margin-inline-start: 0.5rem;
     vertical-align: middle;
   }
   .empty-state {
@@ -308,14 +310,14 @@ object RepositoryWebPage {
   @media (max-width: 480px) {
     .page { padding: 0 1rem 5rem; }
     .header { padding: 2rem 0 2rem; }
-    .header-logo { height: 40px; }
+    .header-logo { height: 32px; }
   }
 </style>
 </head>
 <body>
 <div class="page">
   <div class="header">
-    <img src="/logo.png" alt="${context.getString(R.string.app_name)}" class="header-logo">
+    <img src="/logo.png" alt="NuvioTV" class="header-logo">
     <p>${context.getString(R.string.web_manage_repos_subtitle)}</p>
   </div>
 
@@ -599,6 +601,7 @@ document.getElementById('repoUrl').addEventListener('keydown', function(e) {
 
 loadRepos();
 </script>
+${WebPageDirection.AUTO_DIRECTION_SCRIPT}
 </body>
 </html>
 """.trimIndent()

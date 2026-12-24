@@ -1,15 +1,20 @@
 package com.nuvio.tv.ui.screens.cast
 
+import com.nuvio.tv.core.util.tr
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.R
 import com.nuvio.tv.core.poster.withCustomPosterUrls
+import com.nuvio.tv.core.tmdb.TmdbKeyResult
+import com.nuvio.tv.core.tmdb.TmdbKeySetup
 import com.nuvio.tv.core.tmdb.TmdbMetadataService
 import com.nuvio.tv.data.local.TmdbSettingsDataStore
+import com.nuvio.tv.domain.model.PersonPhoto
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,11 +30,13 @@ class CastDetailViewModel @Inject constructor(
     private val watchProgressRepository: com.nuvio.tv.domain.repository.WatchProgressRepository,
     private val watchedSeriesStateHolder: com.nuvio.tv.data.local.WatchedSeriesStateHolder,
     private val layoutPreferenceDataStore: com.nuvio.tv.data.local.LayoutPreferenceDataStore,
+    private val keySetup: TmdbKeySetup,
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
-    val personId: Int = savedStateHandle.get<String>("personId")?.toIntOrNull() ?: 0
+    /** 0 until it is found by name, for a title that came without the numbers of its people. */
+    private var personId: Int = savedStateHandle.get<String>("personId")?.toIntOrNull() ?: 0
     val personName: String = (savedStateHandle.get<String>("personName") ?: "").let { raw ->
         runCatching { java.net.URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
     }
@@ -45,9 +52,6 @@ class CastDetailViewModel @Inject constructor(
     private val _posterCardCornerRadiusDp = MutableStateFlow(12)
     val posterCardCornerRadiusDp: StateFlow<Int> = _posterCardCornerRadiusDp.asStateFlow()
 
-    private val _posterCardWidthDp = MutableStateFlow(126)
-    val posterCardWidthDp: StateFlow<Int> = _posterCardWidthDp.asStateFlow()
-
     init {
         posterOptions.bind(viewModelScope)
         loadPersonDetail()
@@ -55,10 +59,6 @@ class CastDetailViewModel @Inject constructor(
         viewModelScope.launch {
             layoutPreferenceDataStore.posterCardCornerRadiusDp
                 .collect { _posterCardCornerRadiusDp.value = it }
-        }
-        viewModelScope.launch {
-            layoutPreferenceDataStore.posterCardWidthDp
-                .collect { _posterCardWidthDp.value = it }
         }
     }
 
@@ -69,18 +69,39 @@ class CastDetailViewModel @Inject constructor(
         }
     }
 
+    private val _photos = MutableStateFlow<List<PersonPhoto>?>(null)
+    /** Null until they are asked for: they are only looked up when their part of the page is opened. */
+    val photos: StateFlow<List<PersonPhoto>?> = _photos.asStateFlow()
+    private var photosJob: Job? = null
+
+    fun loadPhotos() {
+        if (!_photos.value.isNullOrEmpty() || photosJob?.isActive == true) return
+        photosJob = viewModelScope.launch { _photos.value = tmdbMetadataService.fetchPersonPhotos(personId) }
+    }
+
     fun retry() {
         _uiState.value = CastDetailUiState.Loading
         loadPersonDetail()
     }
 
+    suspend fun saveKey(text: String): TmdbKeyResult = keySetup.save(text)
+
     private fun loadPersonDetail() {
         viewModelScope.launch {
             try {
-                val detail = tmdbMetadataService.fetchPersonDetail(
+                if (!keySetup.hasKey()) {
+                    _uiState.value = CastDetailUiState.Error(
+                        message = tr("Las fotos y películas de los actores vienen de TMDB, y falta tu clave gratis.\nSi la pusiste en tu Nuvio del celular, entra con tu cuenta y llega sola.", "Photos and films of the actors come from TMDB, and your free key is missing.\nIf you entered it in Nuvio on your phone, sign in and it arrives by itself."),
+                        needsKey = true
+                    )
+                    return@launch
+                }
+                val language = tmdbSettingsDataStore.settings.first().language
+                if (personId <= 0) personId = tmdbMetadataService.findPersonId(personName, language) ?: 0
+                val detail = if (personId <= 0) null else tmdbMetadataService.fetchPersonDetail(
                     personId = personId,
                     preferCrewCredits = preferCrew,
-                    language = tmdbSettingsDataStore.settings.first().language
+                    language = language
                 )
                 if (detail != null) {
                     val pattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
@@ -89,7 +110,10 @@ class CastDetailViewModel @Inject constructor(
                     val overlaidDetail = if (effectivePattern.isNotBlank()) {
                         detail.copy(
                             movieCredits = detail.movieCredits.withCustomPosterUrls(effectivePattern),
-                            tvCredits = detail.tvCredits.withCustomPosterUrls(effectivePattern)
+                            tvCredits = detail.tvCredits.withCustomPosterUrls(effectivePattern),
+                            filmography = detail.filmography.zip(
+                                detail.filmography.map { it.item }.withCustomPosterUrls(effectivePattern)
+                            ) { credit, item -> credit.copy(item = item) }
                         )
                     } else detail
                     _uiState.value = CastDetailUiState.Success(overlaidDetail)

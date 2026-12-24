@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.util.tr
+import androidx.compose.foundation.layout.fillMaxWidth
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.view.KeyEvent
@@ -41,7 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -89,8 +91,13 @@ fun StreamInfoOverlay(
             runCatching { hudFocusRequester.requestFocus() }.isSuccess
         },
         dismissOnCenter = !hudButtonShown,
-        contentPadding = PaddingValues(start = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl, top = 36.dp, bottom = 36.dp)
+        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 16.dp)
     ) {
+        if (data != null) {
+            KaiPlayerPanel(title = tr("Información del archivo", "File information"), width = 800.dp) {
+                Column(Modifier.fillMaxWidth()) { StreamInfoContent(data = data) }
+            }
+        }
         // Someone who never turned the overlay on has no use for a control they cannot interpret.
         if (hudButtonShown) {
             StreamInfoHudButton(
@@ -99,16 +106,8 @@ fun StreamInfoOverlay(
                 focusRequester = hudFocusRequester,
                 onFocusChanged = { hudFocused = it },
                 onLaidOut = { hudPlaced = true },
-                modifier = Modifier.align(Alignment.BottomEnd)
+                modifier = Modifier.align(Alignment.BottomCenter)
             )
-        }
-        if (data != null) {
-            Column(
-                modifier = Modifier.align(Alignment.BottomStart),
-                verticalArrangement = Arrangement.Bottom
-            ) {
-                StreamInfoContent(data = data)
-            }
         }
     }
 }
@@ -139,7 +138,7 @@ private fun StreamInfoContent(data: StreamInfoData) {
                 if (data.addonName != null) {
                     Text(
                         text = data.addonName,
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         color = Color.White,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -177,6 +176,10 @@ private fun StreamInfoContent(data: StreamInfoData) {
                     modifier = Modifier.weight(1f, fill = false)
                 )
             }
+        }
+        data.engineReason?.let { reason ->
+            Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
+            InfoItem(label = stringResource(R.string.kai_diag_engine_reason), value = reason)
         }
         Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
     }
@@ -261,6 +264,22 @@ private fun StreamInfoContent(data: StreamInfoData) {
                 value = data.subtitleLanguage?.let { languageCodeToName(it) }
             )
             InfoItem(label = stringResource(R.string.stream_info_source), value = data.subtitleSource)
+        }
+    }
+
+    // Kai: DIAGNOSTICS section, newest first.
+    if (data.diagnostics.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
+        SectionLabel(stringResource(R.string.kai_diag_title))
+        Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
+        data.diagnostics.forEach { line ->
+            Text(
+                text = line,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.75f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -361,7 +380,7 @@ private fun StreamInfoHudButton(
             focusedContentColor = if (enabled) NuvioTheme.colors.OnSecondary else Color.Black
         ),
         shape = ButtonDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.sm)),
-        scale = ButtonDefaults.scale(focusedScale = 1.05f),
+        scale = ButtonDefaults.scale(focusedScale = 1.05f, pressedScale = 1.05f),
         border = ButtonDefaults.border(
             border = Border(
                 border = BorderStroke(

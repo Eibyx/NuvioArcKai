@@ -1,9 +1,15 @@
 package com.nuvio.tv.ui.screens.collection
 
+import com.nuvio.tv.ui.util.rowTitle
+import androidx.compose.ui.semantics.clearAndSetSemantics
+
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -62,6 +68,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.withFrameNanos
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,8 +76,6 @@ import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Tab
-import androidx.tv.material3.TabRow
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.nuvio.tv.domain.model.FolderViewMode
@@ -79,11 +84,11 @@ import com.nuvio.tv.ui.components.CatalogRowSection
 import com.nuvio.tv.ui.components.ContentCard
 import com.nuvio.tv.ui.components.GridContentCard
 import com.nuvio.tv.ui.components.LoadingIndicator
+import com.nuvio.tv.ui.kai.KaiPill
 import com.nuvio.tv.R
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.ui.components.PosterCardDefaults
 import com.nuvio.tv.ui.components.PosterCardStyle
-import com.nuvio.tv.ui.components.rememberPosterCardStyle
 import com.nuvio.tv.ui.components.LocalCardDepthStyle
 import com.nuvio.tv.ui.components.LocalLandscapePosterMode
 import com.nuvio.tv.ui.components.nuvioCardDepth
@@ -134,28 +139,46 @@ fun FolderDetailScreen(
         { item -> uiState.movieWatchedStatus[com.nuvio.tv.ui.screens.home.homeItemStatusKey(item.id, item.apiType)] == true }
     }
 
-    // Kept as State: reading the values here would recompose the whole folder screen on every
-    // enrichment update.
+    // Kept as State down to ModernHomeContent, like ModernHomeRoute: reading the values here would
+    // recompose the whole folder screen on every enrichment update.
     val enrichingItemId = viewModel.enrichingItemId.collectAsStateWithLifecycle()
     val enrichedPreviews = viewModel.enrichedPreviews.collectAsStateWithLifecycle()
     val failedEnrichmentIds = viewModel.failedEnrichmentIds.collectAsStateWithLifecycle()
     val trailerPreviewUrls by viewModel.trailerPreviewUrls.collectAsStateWithLifecycle()
     val trailerPreviewAudioUrls by viewModel.trailerPreviewAudioUrls.collectAsStateWithLifecycle()
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
+    val onNavigateToDetailWithTrailer = remember(onNavigateToDetail, viewModel) {
+        { itemId: String, itemType: String, addonBaseUrl: String ->
+            viewModel.beginTrailerHandoff(itemId)
+            onNavigateToDetail(itemId, itemType, addonBaseUrl)
+        }
+    }
 
+    // Read here and not inside the lambdas: they run when the tab has already changed, and would
+    // save the place of the tab that is left as the place of the new one.
+    val shownTab = uiState.selectedTabIndex
     if (uiState.viewMode == FolderViewMode.FOLLOW_LAYOUT) {
         FollowLayoutContent(
             uiState = uiState,
             focusState = followLayoutFocusState,
+            tabFocusState = tabFocusStates[uiState.selectedTabIndex] ?: FolderDetailGridFocusState(),
             enrichingItemId = enrichingItemId,
             enrichedPreviews = enrichedPreviews,
             failedEnrichmentIds = failedEnrichmentIds,
-            onNavigateToDetail = onNavigateToDetail,
+            onNavigateToDetail = onNavigateToDetailWithTrailer,
             onLoadMoreCatalog = viewModel::loadMoreForCatalog,
             onSelectTab = viewModel::selectTab,
             onLoadMoreForSelectedTab = { viewModel.loadMoreItems(viewModel.uiState.value.selectedTabIndex) },
             onSaveFocusState = { vi, vo, rk, ikm, m, ma, ri, ii ->
                 viewModel.saveFollowLayoutFocusState(vi, vo, rk, ikm, m, ma, ri, ii)
+            },
+            onSaveTabFocusState = { verticalIndex, verticalOffset, focusedItemKey ->
+                viewModel.saveTabFocusState(
+                    tabIndex = shownTab,
+                    verticalScrollIndex = verticalIndex,
+                    verticalScrollOffset = verticalOffset,
+                    focusedItemKey = focusedItemKey
+                )
             },
             onItemFocus = viewModel::onItemFocused,
             onPreloadAdjacentItem = viewModel::preloadAdjacentItem,
@@ -176,15 +199,6 @@ fun FolderDetailScreen(
         ) {
             when (uiState.viewMode) {
                 FolderViewMode.TABBED_GRID -> TabbedGridContent(
-                    scoutAction = viewModel.scoutSliceSaved?.let { saved ->
-                        {
-                            val isSaved by saved.collectAsStateWithLifecycle(false)
-                            com.nuvio.tv.ui.scout.ScoutPageButton(
-                                label = stringResource(if (isSaved) R.string.scout_saved_row else R.string.scout_save_row),
-                                onClick = viewModel::toggleScoutSlice
-                            )
-                        }
-                    },
                     uiState = uiState,
                     folder = folder,
                     tabFocusState = tabFocusStates[uiState.selectedTabIndex] ?: FolderDetailGridFocusState(),
@@ -194,7 +208,7 @@ fun FolderDetailScreen(
                     onLoadMore = { viewModel.loadMoreItems(uiState.selectedTabIndex) },
                     onSaveFocusState = { verticalIndex, verticalOffset, focusedItemKey ->
                         viewModel.saveTabFocusState(
-                            tabIndex = uiState.selectedTabIndex,
+                            tabIndex = shownTab,
                             verticalScrollIndex = verticalIndex,
                             verticalScrollOffset = verticalOffset,
                             focusedItemKey = focusedItemKey
@@ -291,15 +305,18 @@ private fun TabbedGridContent(
     onSaveFocusState: (Int, Int, String?) -> Unit,
     onLoadMore: () -> Unit = {},
     isItemWatched: (MetaPreview) -> Boolean = { false },
-    onItemLongPress: (MetaPreview, String) -> Unit = { _, _ -> },
-    scoutAction: (@Composable () -> Unit)? = null
+    onItemLongPress: (MetaPreview, String) -> Unit = { _, _ -> }
 ) {
     val tabFocusRequesters = remember(uiState.tabs.size) { uiState.tabs.indices.map { FocusRequester() } }
     var gridHasFocus by remember { mutableStateOf(false) }
     var gridScrollToTopTrigger by remember { mutableIntStateOf(0) }
+    var gridScrolled by remember { mutableStateOf(false) }
+    // The page opens on its first poster; after that the focus is the user's.
+    var landed by remember { mutableStateOf(false) }
+    var tabsHaveFocus by remember { mutableStateOf(false) }
 
-    // Grid Back: focus on grid -> move focus to active tab (grid stays scrolled).
-    BackHandler(enabled = gridHasFocus && uiState.tabs.size > 1) {
+    // Back from far down goes to the active tab first (grid stays scrolled); from the top, it leaves.
+    BackHandler(enabled = gridHasFocus && gridScrolled && uiState.tabs.size > 1) {
         tabFocusRequesters.getOrNull(uiState.selectedTabIndex)?.let { runCatching { it.requestFocus() } }
     }
 
@@ -343,51 +360,47 @@ private fun TabbedGridContent(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 300.dp)
         )
-        scoutAction?.invoke()
 
         if (uiState.tabs.size > 1) {
-            TabRow(
-                selectedTabIndex = uiState.selectedTabIndex,
+            Row(
                 modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState())
                     .focusRestorer {
                         tabFocusRequesters.getOrNull(uiState.selectedTabIndex) ?: FocusRequester.Default
                     }
+                    .onFocusChanged { tabsHaveFocus = it.hasFocus }
+                    .focusGroup()
+                    // Room for the ring of the focused pill.
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 uiState.tabs.forEachIndexed { index, tab ->
-                    Tab(
+                    val type = when {
+                        !uiState.catalogTypeSuffixEnabled || tab.typeLabel.isBlank() || tab.isAllTab -> null
+                        tab.rawType.lowercase() == "movie" -> stringResource(R.string.type_movie)
+                        tab.rawType.lowercase() == "series" -> stringResource(R.string.type_series)
+                        else -> tab.typeLabel
+                    }
+                    val name = if (tab.isAllTab) stringResource(R.string.collections_tab_all) else tab.label
+                    KaiPill(
+                        text = listOfNotNull(name, type?.takeIf { it != name }).joinToString(" · "),
                         selected = index == uiState.selectedTabIndex,
-                        onFocus = { onSelectTab(index) },
+                        onFocus = { focused ->
+                            if (focused) {
+                                landed = true
+                                if (index != uiState.selectedTabIndex) onSelectTab(index)
+                            }
+                        },
                         onClick = {
                             onSelectTab(index)
                             gridScrollToTopTrigger++
                         },
-                        modifier = if (index < tabFocusRequesters.size) {
-                            Modifier.focusRequester(tabFocusRequesters[index])
-                        } else Modifier
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = NuvioTheme.spacing.lg, vertical = NuvioTheme.spacing.sm),
-                            horizontalAlignment = Alignment.Start
-                        ) {
-                            Text(
-                                text = if (tab.isAllTab) stringResource(R.string.collections_tab_all) else tab.label,
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                            if (uiState.catalogTypeSuffixEnabled && tab.typeLabel.isNotBlank()) {
-                                val localizedType = when {
-                                    tab.isAllTab -> stringResource(R.string.collections_tab_combined)
-                                    tab.rawType.lowercase() == "movie" -> stringResource(R.string.type_movie)
-                                    tab.rawType.lowercase() == "series" -> stringResource(R.string.type_series)
-                                    else -> tab.typeLabel
-                                }
-                                Text(
-                                    text = localizedType,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = NuvioTheme.colors.TextTertiary
-                                )
-                            }
-                        }
-                    }
+                        height = 34.dp,
+                        fontSize = 13.sp,
+                        modifier = tabFocusRequesters.getOrNull(index)
+                            ?.let { Modifier.focusRequester(it) } ?: Modifier
+                    )
                 }
             }
         }
@@ -412,7 +425,11 @@ private fun TabbedGridContent(
         }
         currentTab.catalogRow != null -> {
             val items = currentTab.catalogRow.items
-            val posterCardStyle = rememberPosterCardStyle(uiState.posterCardWidthDp, uiState.posterCardCornerRadiusDp)
+            val posterCardStyle = PosterCardStyle(
+                width = uiState.posterCardWidthDp.dp,
+                height = (uiState.posterCardWidthDp * 1.5f).dp,
+                cornerRadius = uiState.posterCardCornerRadiusDp.dp
+            )
             val itemFocusRequesters = remember(uiState.selectedTabIndex) { mutableMapOf<String, FocusRequester>() }
             var lastFocusedItemKey by remember(
                 uiState.selectedTabIndex,
@@ -424,15 +441,32 @@ private fun TabbedGridContent(
                 initialFirstVisibleItemIndex = tabFocusState.verticalScrollIndex,
                 initialFirstVisibleItemScrollOffset = tabFocusState.verticalScrollOffset
             )
+            var lastHandledScrollTrigger by remember { mutableIntStateOf(gridScrollToTopTrigger) }
+            var lastHandledTabIndex by remember { mutableIntStateOf(uiState.selectedTabIndex) }
 
-            // Scroll grid to top when OK is pressed on a tab or tab changes
+            // Scroll grid to top only when OK is pressed on a tab or tab changes (not on initial restore)
             LaunchedEffect(gridScrollToTopTrigger, uiState.selectedTabIndex) {
-                if (gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0) {
-                    gridState.scrollToItem(0, 0)
+                val triggerChanged = gridScrollToTopTrigger != lastHandledScrollTrigger
+                val tabChanged = uiState.selectedTabIndex != lastHandledTabIndex
+                lastHandledScrollTrigger = gridScrollToTopTrigger
+                lastHandledTabIndex = uiState.selectedTabIndex
+                if (!triggerChanged && !tabChanged) return@LaunchedEffect
+                if (triggerChanged) {
+                    if (gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0) {
+                        gridState.scrollToItem(0, 0)
+                    }
+                } else if (tabChanged) {
+                    val targetIndex = tabFocusState.verticalScrollIndex
+                    val targetOffset = tabFocusState.verticalScrollOffset
+                    if (gridState.firstVisibleItemIndex != targetIndex ||
+                        gridState.firstVisibleItemScrollOffset != targetOffset
+                    ) {
+                        gridState.scrollToItem(targetIndex, targetOffset)
+                    }
                 }
             }
 
-            DisposableEffect(Unit) {
+            DisposableEffect(uiState.selectedTabIndex) {
                 onDispose {
                     onSaveFocusState(
                         gridState.firstVisibleItemIndex,
@@ -457,12 +491,31 @@ private fun TabbedGridContent(
 
             LaunchedEffect(items, tabFocusState.hasSavedFocus, tabFocusState.focusedItemKey) {
                 val targetKey = tabFocusState.focusedItemKey ?: return@LaunchedEffect
-                if (!tabFocusState.hasSavedFocus) return@LaunchedEffect
-                val requester = itemFocusRequesters[targetKey] ?: return@LaunchedEffect
-                repeat(2) { withFrameNanos { } }
-                if (runCatching { requester.requestFocus() }.isSuccess) {
-                    lastFocusedItemKey = targetKey
+                // Coming back to a tab with Left or Right, the focus stays on the tab.
+                if (!tabFocusState.hasSavedFocus || tabsHaveFocus) return@LaunchedEffect
+                repeat(8) {
+                    val requester = itemFocusRequesters[targetKey]
+                    if (requester != null && runCatching { requester.requestFocus() }.getOrDefault(false)) {
+                        lastFocusedItemKey = targetKey
+                        return@LaunchedEffect
+                    }
+                    withFrameNanos { }
                 }
+            }
+
+            LaunchedEffect(items.isEmpty()) {
+                if (landed || items.isEmpty() || tabFocusState.hasSavedFocus) return@LaunchedEffect
+                val firstKey = "${items.first().id}_0"
+                repeat(8) {
+                    withFrameNanos { }
+                    if (landed) return@LaunchedEffect
+                    if (itemFocusRequesters[firstKey]?.let { runCatching { it.requestFocus() }.getOrDefault(false) } == true) {
+                        return@LaunchedEffect
+                    }
+                }
+            }
+            LaunchedEffect(gridState) {
+                snapshotFlow { gridState.firstVisibleItemIndex > 0 }.collect { gridScrolled = it }
             }
 
             val catalogRow = currentTab.catalogRow
@@ -488,7 +541,10 @@ private fun TabbedGridContent(
                 columns = GridCells.Adaptive(minSize = if (globalLandscape) posterCardStyle.height else posterCardStyle.width),
                 modifier = Modifier
                     .fillMaxSize()
-                    .onFocusChanged { gridHasFocus = it.hasFocus }
+                    .onFocusChanged {
+                        gridHasFocus = it.hasFocus
+                        if (it.hasFocus) landed = true
+                    }
                     .focusRestorer {
                         lastFocusedItemKey?.let { itemFocusRequesters[it] } ?: FocusRequester.Default
                     }
@@ -504,7 +560,7 @@ private fun TabbedGridContent(
             ) {
                 itemsIndexed(
                     items = items,
-                    key = { index, item -> "${item.id}_$index" }
+                    key = { _, item -> item.id }
                 ) { index, item ->
                     val itemKey = "${item.id}_$index"
                     val focusReq = itemFocusRequesters.getOrPut(itemKey) { FocusRequester() }
@@ -549,8 +605,8 @@ private fun TabbedGridContent(
                                 modifier = Modifier
                                     .width(posterCardStyle.width)
                                     .height(loadingCardHeight)
-                                    .clearAndSetSemantics {}
-                                    .focusProperties { canFocus = false },
+                              .clearAndSetSemantics {}
+                              .focusProperties { canFocus = false },
                                 shape = CardDefaults.shape(shape = cardShape),
                                 colors = CardDefaults.colors(
                                     containerColor = NuvioTheme.colors.BackgroundCard,
@@ -789,7 +845,7 @@ private fun RowsContent(
                 }
                 val rowTitle = remember(tab.label, localizedTypeLabel, uiState.catalogTypeSuffixEnabled) {
                     if (uiState.catalogTypeSuffixEnabled && tab.label != tab.typeLabel && localizedTypeLabel.isNotEmpty()) {
-                        "${tab.label} - $localizedTypeLabel"
+                        rowTitle(tab.label, tab.rawType, localizedTypeLabel)
                     } else {
                         tab.label
                     }
@@ -897,6 +953,7 @@ private fun RowsContent(
 private fun FollowLayoutContent(
     uiState: FolderDetailUiState,
     focusState: HomeScreenFocusState,
+    tabFocusState: FolderDetailGridFocusState = FolderDetailGridFocusState(),
     enrichingItemId: State<String?>,
     enrichedPreviews: State<Map<String, MetaPreview>>,
     failedEnrichmentIds: State<Set<String>>,
@@ -905,6 +962,7 @@ private fun FollowLayoutContent(
     onSelectTab: (Int) -> Unit = {},
     onLoadMoreForSelectedTab: () -> Unit = {},
     onSaveFocusState: (Int, Int, String?, Map<String, String>, Map<String, Int>, Map<String, String>, Int, Int) -> Unit,
+    onSaveTabFocusState: (Int, Int, String?) -> Unit = { _, _, _ -> },
     onItemFocus: (MetaPreview) -> Unit = {},
     onPreloadAdjacentItem: (MetaPreview) -> Unit = {},
     onCatalogItemLongPress: (MetaPreview, String) -> Unit = { _, _ -> },
@@ -923,7 +981,13 @@ private fun FollowLayoutContent(
         return
     }
 
-    val posterCardStyle = rememberPosterCardStyle(homeState.posterCardWidthDp, homeState.posterCardCornerRadiusDp)
+    val posterCardStyle = remember {
+        PosterCardStyle(
+            width = homeState.posterCardWidthDp.dp,
+            height = homeState.posterCardHeightDp.dp,
+            cornerRadius = homeState.posterCardCornerRadiusDp.dp
+        )
+    }
     val noOpCwClick: (ContinueWatchingItem) -> Unit = remember { { } }
     val noOpRemoveCw: (String, Int?, Int?, Boolean) -> Unit = remember { { _, _, _, _ -> } }
     val noOpFolderDetail: (String, String) -> Unit = remember { { _, _ -> } }
@@ -990,12 +1054,12 @@ private fun FollowLayoutContent(
                 TabbedGridContent(
                     uiState = uiState,
                     folder = uiState.folder ?: return,
-                    tabFocusState = FolderDetailGridFocusState(),
+                    tabFocusState = tabFocusState,
                     onSelectTab = onSelectTab,
                     onNavigateToDetail = onNavigateToDetail,
                     isItemWatched = isItemWatched,
                     onLoadMore = onLoadMoreForSelectedTab,
-                    onSaveFocusState = { _, _, _ -> },
+                    onSaveFocusState = onSaveTabFocusState,
                     onItemLongPress = onCatalogItemLongPress
                 )
             }
@@ -1004,9 +1068,9 @@ private fun FollowLayoutContent(
             uiState = homeState,
             modernPresentation = homeState.modernHomePresentation,
             focusState = focusState,
-            enrichingItemId = { enrichingItemId.value },
-            enrichedPreviews = { enrichedPreviews.value },
-            failedEnrichmentIds = { failedEnrichmentIds.value },
+            enrichingItemId = enrichingItemId,
+            enrichedPreviews = enrichedPreviews,
+            failedEnrichmentIds = failedEnrichmentIds,
             trailerPreviewUrls = trailerPreviewUrls,
             trailerPreviewAudioUrls = trailerPreviewAudioUrls,
             onNavigateToDetail = onNavigateToDetail,

@@ -8,7 +8,6 @@ val WatchProgressSource.providerId: TrackingProviderId?
         WatchProgressSource.TRAKT -> TrackingProviderId.TRAKT
         WatchProgressSource.SIMKL -> TrackingProviderId.SIMKL
         WatchProgressSource.MDBLIST -> TrackingProviderId.MDBLIST
-        WatchProgressSource.WETRAKR -> TrackingProviderId.WETRAKR
         WatchProgressSource.NUVIO_SYNC -> null
     }
 
@@ -18,7 +17,7 @@ val LibrarySourceMode.providerId: TrackingProviderId?
         LibrarySourceMode.TRAKT -> TrackingProviderId.TRAKT
         LibrarySourceMode.SIMKL -> TrackingProviderId.SIMKL
         LibrarySourceMode.MDBLIST -> TrackingProviderId.MDBLIST
-        LibrarySourceMode.WETRAKR -> TrackingProviderId.WETRAKR
+        LibrarySourceMode.ANILIST -> TrackingProviderId.ANILIST
     }
 
 fun effectiveWatchProgressSource(
@@ -63,7 +62,6 @@ fun availableWatchProgressSources(
     if (TrackingProviderId.TRAKT in connectedProviderIds) add(WatchProgressSource.TRAKT)
     if (TrackingProviderId.SIMKL in connectedProviderIds) add(WatchProgressSource.SIMKL)
     if (TrackingProviderId.MDBLIST in connectedProviderIds) add(WatchProgressSource.MDBLIST)
-    if (TrackingProviderId.WETRAKR in connectedProviderIds) add(WatchProgressSource.WETRAKR)
 }
 
 fun availableLibrarySourceModes(
@@ -73,5 +71,6 @@ fun availableLibrarySourceModes(
     if (TrackingProviderId.TRAKT in connectedProviderIds) add(LibrarySourceMode.TRAKT)
     if (TrackingProviderId.SIMKL in connectedProviderIds) add(LibrarySourceMode.SIMKL)
     if (TrackingProviderId.MDBLIST in connectedProviderIds) add(LibrarySourceMode.MDBLIST)
-    if (TrackingProviderId.WETRAKR in connectedProviderIds) add(LibrarySourceMode.WETRAKR)
+    // NuvioLiteKai: AniList is a library source, never a watch progress source (it keeps no positions).
+    if (TrackingProviderId.ANILIST in connectedProviderIds) add(LibrarySourceMode.ANILIST)
 }

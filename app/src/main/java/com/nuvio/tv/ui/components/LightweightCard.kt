@@ -1,5 +1,9 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.kai.CARD_GROW_SPEC
+import com.nuvio.tv.ui.kai.rememberPressLight
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import android.os.Build
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.core.animateFloatAsState
@@ -7,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,9 +18,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -25,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -55,7 +61,7 @@ import kotlinx.coroutines.launch
  * Drop-in replacement for tv-material `Card` as the home rows configure it: one [shape] and
  * [containerColor] for every state, no scale, [focusedBorder] while focused or pressed and
  * [focusedGlow] while focused (`CardDefaults.border(focusedBorder = ...)`,
- * `CardDefaults.glow(focusedGlow = ...)`, `CardDefaults.scale(focusedScale = 1f)`).
+ * `CardDefaults.glow(focusedGlow = ...)`, `CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)`).
  *
  * It draws the same layers in the same order as tv-material's `Surface` (glow, z-index, border,
  * background, clip) and handles D-pad select, focus and semantics the same way. The difference is
@@ -72,17 +78,31 @@ fun LightweightCard(
     modifier: Modifier = Modifier,
     focusedBorder: Border = Border.None,
     focusedGlow: Glow = Glow.None,
+    focusedScale: Float = 1f,
+    transformOrigin: TransformOrigin = TransformOrigin.Center,
+    shiftPx: () -> Float = { 0f },
     content: @Composable ColumnScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
+    // Not read from the interactions: the focus a screen asks for as it opens can come before
+    // anyone listens to them, and the card would stay without its ring.
+    var focused by remember { mutableStateOf(false) }
     val pressed by interactionSource.collectIsPressedAsState()
     val zIndex = animateFloatAsState(
         targetValue = if (focused) FOCUSED_Z_INDEX else NON_FOCUSED_Z_INDEX,
         label = "zIndex"
     )
+    // Pressing does not touch the size: a card that has grown would fall back to its resting size and
+    // look as if it shrank under the finger, above all while OK is held for its options. It lights up.
+    val scale = animateFloatAsState(
+        targetValue = if (focused) focusedScale else 1f,
+        animationSpec = CARD_GROW_SPEC,
+        label = "scale"
+    )
+    var presses by remember { mutableIntStateOf(0) }
+    val light = rememberPressLight(presses)
     val border = if (focused || pressed) focusedBorder else Border.None
-    val glow = if (focused && !pressed) focusedGlow else Glow.None
+    val glow = if (focused) focusedGlow else Glow.None
     val glowColor = if (glow.elevationColor == MaterialTheme.colorScheme.surface) {
         MaterialTheme.colorScheme.surfaceColorAtElevation(glow.elevation)
     } else {
@@ -96,6 +116,7 @@ fun LightweightCard(
         Box(
             modifier = modifier
                 .onFocusChanged {
+                    focused = it.isFocused
                     if (!it.isFocused && pressed) {
                         coroutineScope.launch {
                             interactionSource.emit(PressInteraction.Release(pressInteraction))
@@ -107,7 +128,12 @@ fun LightweightCard(
                     if (native.keyCode !in SELECT_KEY_CODES) return@onKeyEvent false
                     when (native.action) {
                         AndroidKeyEvent.ACTION_DOWN -> if (native.repeatCount == 0) {
-                            coroutineScope.launch { interactionSource.emit(pressInteraction) }
+                            presses++
+                            coroutineScope.launch {
+                                // The key that opened a menu was let go over the menu, not here.
+                                if (pressed) interactionSource.emit(PressInteraction.Release(pressInteraction))
+                                interactionSource.emit(pressInteraction)
+                            }
                         }
                         AndroidKeyEvent.ACTION_UP -> {
                             coroutineScope.launch {
@@ -126,7 +152,14 @@ fun LightweightCard(
                     }
                     onLongClick { false }
                 }
-                .graphicsLayer(scaleX = 1f, scaleY = 1f)
+                // Inside the focusable: a list scrolls to where the card rests, not to where it
+                // is in the middle of growing or moving aside.
+                .graphicsLayer {
+                    this.transformOrigin = transformOrigin
+                    scaleX = scale.value
+                    scaleY = scale.value
+                    translationX = shiftPx()
+                }
                 .then(
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         CardGlowElement(shape, glowBlurRadiusPx, glowColor)
@@ -145,6 +178,11 @@ fun LightweightCard(
                 .graphicsLayer {
                     this.shape = shape
                     clip = true
+                }
+                .drawWithContent {
+                    drawContent()
+                    val shown = light.value
+                    if (shown > 0f) drawRect(Color.White, alpha = shown)
                 },
             propagateMinConstraints = true
         ) {

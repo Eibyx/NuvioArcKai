@@ -1,16 +1,18 @@
 package com.nuvio.tv.ui.components
 
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalWindowInfo
+import com.nuvio.tv.ui.kai.KaiOnPicture
+import com.nuvio.tv.ui.theme.NuvioGlassTheme
+import com.nuvio.tv.ui.kai.KaiGlassPaint
+import com.nuvio.tv.ui.kai.kaiDialog
+import com.nuvio.tv.ui.kai.kaiGlass
 import com.nuvio.tv.ui.theme.NuvioTheme
-import com.nuvio.tv.ui.v2.appearance.LocalV2Appearance
-import com.nuvio.tv.ui.v2.components.nuvioGlass
-import com.nuvio.tv.ui.v2.components.GlassRole
 import com.nuvio.tv.ui.util.contentTextDirection
 
 import android.os.SystemClock
 import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,7 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -54,104 +58,101 @@ fun NuvioDialog(
     width: Dp = 520.dp,
     titleTextAlign: TextAlign = TextAlign.Start,
     suppressFirstKeyUp: Boolean = true,
-    usePlatformDefaultWidth: Boolean = true,
+    /** With true Android caps the window at about half of a TV, whatever [width] says. */
+    usePlatformDefaultWidth: Boolean = false,
+    /** The colours of the window; without them, those of the image of the page. */
+    containerPaint: KaiGlassPaint? = null,
     containerBrush: Brush? = null,
     containerBorderColor: Color? = null,
     containerBorderWidth: Dp = NuvioTheme.spacing.hairline,
-    containerCornerRadius: Dp = NuvioTheme.radii.xxl,
+    containerCornerRadius: Dp = 26.dp,
     contentPadding: Dp = NuvioTheme.spacing.xl,
     contentSpacing: Dp = NuvioTheme.spacing.lg,
     backgroundContent: @Composable BoxScope.() -> Unit = {},
-    /** V2 only: a near solid surface when the box draws no blur, for dialogs that appear over busy pages. */
-    solidWithoutBlur: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var isReady by remember { mutableStateOf(!suppressFirstKeyUp) }
-    val dialogDensity = LocalDensity.current
-    val v2 = LocalV2Appearance.current != null
-    val resources = LocalResources.current
-    val dialogWindowHeightPx = if (v2) {
-        LocalWindowInfo.current.containerSize.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
-    } else resources.displayMetrics.heightPixels
-    val maxDialogHeight = (with(dialogDensity) { dialogWindowHeightPx.toDp() } - NuvioTheme.spacing.xxxl).coerceAtLeast(320.dp)
+    val maxDialogHeight = (LocalConfiguration.current.screenHeightDp.dp - NuvioTheme.spacing.xxxl).coerceAtLeast(320.dp)
     val containerShape = RoundedCornerShape(containerCornerRadius)
-    val solid = solidWithoutBlur && !com.nuvio.tv.ui.v2.quality.LocalGlassTokens.current.liveBlur
-    val backgroundModifier = if (v2) {
-        Modifier.nuvioGlass(GlassRole.MODAL, shape = containerShape, neutralBackdrop = solid)
-    } else if (containerBrush == null) {
-        Modifier.background(Color.Black.copy(alpha = 0.85f), containerShape)
-    } else {
-        Modifier.background(containerBrush, containerShape)
+    val backgroundModifier = when {
+        containerPaint != null -> Modifier.kaiGlass(containerPaint, containerShape)
+        containerBrush != null -> Modifier.background(containerBrush, containerShape)
+        else -> Modifier.kaiDialog(containerShape)
     }
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = usePlatformDefaultWidth && !v2)
+        properties = DialogProperties(usePlatformDefaultWidth = usePlatformDefaultWidth)
     ) {
         AmbientDialogEffect(onDismiss)
-        // Dialog creates a new Android window and resets LocalDensity. Keep V2 geometry
-        // consistent with the activity; Original retains its existing dialog behavior.
-        CompositionLocalProvider(
-            LocalDensity provides if (v2) dialogDensity else LocalDensity.current,
-            com.nuvio.tv.ui.v2.components.LocalGlassBackdrop provides
-                (com.nuvio.tv.ui.v2.components.LocalPopupGlassBackdrop.current?.state
-                    ?: com.nuvio.tv.ui.v2.components.LocalGlassBackdrop.current)
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(width)
-                    .heightIn(max = maxDialogHeight)
-                    .clip(containerShape)
-                    .then(backgroundModifier)
-                    .then(
-                        if (containerBorderColor != null) {
-                            Modifier.border(containerBorderWidth, containerBorderColor, containerShape)
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .onPreviewKeyEvent { event ->
-                        val native = event.nativeKeyEvent
-                        if (isSelectKey(native.keyCode) || native.keyCode == AndroidKeyEvent.KEYCODE_MENU) {
-                            if (native.action == AndroidKeyEvent.ACTION_DOWN && native.repeatCount == 0) {
-                                isReady = true
-                            }
-                            if (!isReady) {
-                                return@onPreviewKeyEvent true
-                            }
-                        }
-                        false
-                    }
-            ) {
-                backgroundContent()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(contentPadding),
-                    verticalArrangement = Arrangement.spacedBy(contentSpacing)
-                ) {
-                    if (title.isNotBlank()) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleLarge.copy(textDirection = title.contentTextDirection()),
-                            color = NuvioTheme.colors.TextPrimary,
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = titleTextAlign,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    if (subtitle != null) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = NuvioTheme.colors.TextSecondary
-                        )
-                    }
-
-                    content()
+        // It rises into its place while it comes in.
+        val arrival = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { arrival.animateTo(1f, tween(240, easing = LinearOutSlowInEasing)) }
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    alpha = arrival.value
+                    translationY = (1f - arrival.value) * 22.dp.toPx()
                 }
+                .width(width)
+                .heightIn(max = maxDialogHeight)
+                .clip(containerShape)
+                .then(backgroundModifier)
+                .then(
+                    if (containerBrush == null && containerBorderColor == null) {
+                        Modifier
+                    } else {
+                        Modifier.border(
+                            containerBorderWidth,
+                            containerBorderColor ?: NuvioTheme.colors.Border,
+                            containerShape
+                        )
+                    }
+                )
+                .onPreviewKeyEvent { event ->
+                    val native = event.nativeKeyEvent
+                    if (isSelectKey(native.keyCode) || native.keyCode == AndroidKeyEvent.KEYCODE_MENU) {
+                        if (native.action == AndroidKeyEvent.ACTION_DOWN && native.repeatCount == 0) {
+                            isReady = true
+                        }
+                        if (!isReady) {
+                            return@onPreviewKeyEvent true
+                        }
+                    }
+                    false
+                }
+        ) {
+            backgroundContent()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(contentSpacing)
+            ) {
+                if (title.isNotBlank()) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            textDirection = title.contentTextDirection()
+                        ),
+                        color = NuvioTheme.colors.TextPrimary,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = titleTextAlign,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NuvioTheme.colors.TextSecondary
+                    )
+                }
+
+                NuvioGlassTheme { KaiOnPicture(false) { content() } }
             }
         }
     }

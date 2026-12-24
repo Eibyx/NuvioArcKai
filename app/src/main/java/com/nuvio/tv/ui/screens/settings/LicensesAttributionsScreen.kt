@@ -2,10 +2,9 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.util.openLink
 import com.nuvio.tv.ui.theme.NuvioTheme
 
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.RawRes
@@ -64,31 +63,24 @@ import com.nuvio.tv.R
 import com.nuvio.tv.core.cloud.PremiumizeCloudLibraryPosterUrl
 import com.nuvio.tv.core.cloud.TorboxCloudLibraryPosterUrl
 import com.nuvio.tv.core.cloud.cloudLibraryDisplayArtworkUrl
-import com.nuvio.tv.ui.components.TVDB_NAME
-import com.nuvio.tv.ui.components.TVDB_URL
-import com.nuvio.tv.ui.components.tvdbCreditShown
 import com.nuvio.tv.ui.util.rememberRawSvgPainter
 
-private const val NuvioRepositoryUrl = "https://github.com/ysosrs123/NuvioTV-Fork"
+private const val NuvioRepositoryUrl = "https://github.com/NuvioMedia/NuvioTV"
 private const val TmdbUrl = "https://www.themoviedb.org"
 private const val TraktUrl = "https://trakt.tv"
-private const val TvMazeUrl = "https://www.tvmaze.com"
 private const val SimklUrl = "https://simkl.com"
 private const val PremiumizeUrl = "https://www.premiumize.me"
 private const val TorboxUrl = "https://torbox.app"
 private const val MdbListUrl = "https://mdblist.com"
-private const val WeTrakrUrl = "https://wetrakr.com"
 private const val IntroDbUrl = "https://introdb.app/"
 private const val ImdbDatasetsUrl = "https://developer.imdb.com/non-commercial-datasets/"
-private const val JellyfinUrl = "https://jellyfin.org"
-private const val TrashGuidesUrl = "https://github.com/TRaSH-Guides/Guides"
 private const val ApacheLicenseUrl = "https://www.apache.org/licenses/LICENSE-2.0"
+private const val SherpaOnnxUrl = "https://github.com/k2-fsa/sherpa-onnx"
 private const val HazeLicenseUrl = "https://github.com/chrisbanes/haze/blob/1.7.2/LICENSE"
 private const val LibMpvAndroidUrl = "https://github.com/jarnedemeulemeester/libmpv-android"
-private const val LibDoviUrl = "https://github.com/quietvoid/dovi_tool"
-private const val FfmpegUrl = "https://ffmpeg.org/legal.html"
-private const val Dav1dUrl = "https://code.videolan.org/videolan/dav1d"
-private const val KodiUrl = "https://github.com/xbmc/xbmc"
+private const val GoogleDriveBrandUrl = "https://developers.google.com/drive/branding"
+private const val TeraBoxUrl = "https://www.terabox.com"
+private const val AniListUrl = "https://anilist.co"
 
 private sealed interface LicenseLogo {
     data class Drawable(@param:DrawableRes val resId: Int) : LicenseLogo
@@ -169,7 +161,7 @@ private fun LicensesAttributionsDetailsPanel(
     Column(
         modifier = modifier
             .border(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
-            .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+            .background(NuvioTheme.colors.BackgroundElevated.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
             .padding(20.dp)
     ) {
         Box(
@@ -218,20 +210,6 @@ private fun LicensesAttributionsDetailsPanel(
                             url = HazeLicenseUrl
                         )
                     )
-                    AttributionDetailRow(
-                        item = LicenseAttributionItem(
-                            title = stringResource(R.string.licenses_attributions_avatars_title),
-                            body = stringResource(R.string.licenses_attributions_avatars_body),
-                            url = "https://www.dicebear.com/licenses/"
-                        )
-                    )
-                    AttributionDetailRow(
-                        item = LicenseAttributionItem(
-                            title = stringResource(R.string.licenses_attributions_subtitle_fonts_title),
-                            body = stringResource(R.string.licenses_attributions_subtitle_fonts_body),
-                            url = "https://openfontlicense.org"
-                        )
-                    )
                 }
             }
             SettingsVerticalScrollIndicators(state = scrollState)
@@ -267,7 +245,7 @@ private fun AttributionDetailRow(
 
     Card(
         onClick = {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url)))
+            context.openLink(item.url)
         },
         modifier = modifier
             .fillMaxWidth()
@@ -316,7 +294,7 @@ private fun AttributionDetailRow(
                 Text(
                     text = item.url,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
+                    color = NuvioTheme.colors.Primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -382,12 +360,7 @@ private fun appLicenseItem() = LicenseAttributionItem(
 )
 
 @Composable
-private fun dataAttributionItems() = listOfNotNull(
-    if (com.nuvio.tv.domain.model.ScoutFeature.available) LicenseAttributionItem(
-        title = stringResource(R.string.scout_licence_icon_title),
-        body = stringResource(R.string.scout_licence_icon_body),
-        url = ApacheLicenseUrl
-    ) else null,
+private fun dataAttributionItems() = listOf(
     LicenseAttributionItem(
         title = stringResource(R.string.licenses_attributions_tmdb_title),
         body = stringResource(R.string.licenses_attributions_tmdb_body),
@@ -400,21 +373,6 @@ private fun dataAttributionItems() = listOfNotNull(
         url = TraktUrl,
         logo = LicenseLogo.Raw(R.raw.trakt_tv_favicon)
     ),
-    LicenseAttributionItem(
-        title = stringResource(R.string.licenses_attributions_tvmaze_title),
-        body = stringResource(R.string.calendar_credit),
-        url = TvMazeUrl
-    ),
-    if (tvdbCreditShown) {
-        LicenseAttributionItem(
-            title = TVDB_NAME,
-            body = stringResource(R.string.tvdb_metadata_credit, TVDB_NAME),
-            url = TVDB_URL,
-            logo = LicenseLogo.Drawable(R.drawable.tvdb_logo)
-        )
-    } else {
-        null
-    },
     LicenseAttributionItem(
         title = stringResource(R.string.licenses_attributions_simkl_title),
         body = stringResource(R.string.licenses_attributions_simkl_body),
@@ -440,12 +398,6 @@ private fun dataAttributionItems() = listOfNotNull(
         logo = LicenseLogo.Raw(R.raw.mdblist_logo)
     ),
     LicenseAttributionItem(
-        title = stringResource(R.string.wetrakr_name),
-        body = stringResource(R.string.licenses_attributions_wetrakr_body),
-        url = WeTrakrUrl,
-        logo = LicenseLogo.Raw(R.raw.wetrakr_icon)
-    ),
-    LicenseAttributionItem(
         title = stringResource(R.string.licenses_attributions_introdb_title),
         body = stringResource(R.string.licenses_attributions_introdb_body),
         url = IntroDbUrl,
@@ -455,16 +407,6 @@ private fun dataAttributionItems() = listOfNotNull(
         title = stringResource(R.string.licenses_attributions_imdb_title),
         body = stringResource(R.string.licenses_attributions_imdb_body),
         url = ImdbDatasetsUrl
-    ),
-    LicenseAttributionItem(
-        title = stringResource(R.string.licenses_attributions_media_servers_title),
-        body = stringResource(R.string.licenses_attributions_media_servers_body),
-        url = JellyfinUrl
-    ),
-    LicenseAttributionItem(
-        title = stringResource(R.string.licenses_attributions_trash_title),
-        body = stringResource(R.string.licenses_attributions_trash_body),
-        url = TrashGuidesUrl
     )
 )
 
@@ -480,31 +422,28 @@ private fun playbackLicenseItems() = listOf(
         body = stringResource(R.string.licenses_attributions_libmpv_body),
         url = LibMpvAndroidUrl
     ),
+    // NuvioArcKai: brand notices for the logos that identify the added integrations.
     LicenseAttributionItem(
-        title = stringResource(R.string.licenses_attributions_libdovi_title),
-        body = stringResource(R.string.licenses_attributions_libdovi_body),
-        url = LibDoviUrl
+        title = stringResource(R.string.kai_licenses_google_drive_title),
+        body = stringResource(R.string.kai_licenses_google_drive_body),
+        url = GoogleDriveBrandUrl,
+        logo = LicenseLogo.Raw(R.raw.google_drive_logo)
     ),
     LicenseAttributionItem(
-        title = stringResource(R.string.licenses_attributions_ffmpeg_title),
-        body = stringResource(R.string.licenses_attributions_ffmpeg_body),
-        url = FfmpegUrl
+        title = stringResource(R.string.kai_licenses_terabox_title),
+        body = stringResource(R.string.kai_licenses_terabox_body),
+        url = TeraBoxUrl,
+        logo = LicenseLogo.Raw(R.raw.terabox_logo)
     ),
     LicenseAttributionItem(
-        title = stringResource(R.string.licenses_attributions_dav1d_title),
-        body = stringResource(R.string.licenses_attributions_dav1d_body) + "\n\n" +
-            stringResource(R.string.licenses_attributions_dav1d_notice),
-        url = Dav1dUrl
+        title = stringResource(R.string.kai_licenses_anilist_title),
+        body = stringResource(R.string.kai_licenses_anilist_body),
+        url = AniListUrl,
+        logo = LicenseLogo.Raw(R.raw.anilist_logo)
     ),
     LicenseAttributionItem(
-        title = stringResource(R.string.licenses_attributions_cpu_features_title),
-        body = stringResource(R.string.licenses_attributions_cpu_features_body) + "\n\n" +
-            stringResource(R.string.licenses_attributions_cpu_features_notice),
-        url = ApacheLicenseUrl
-    ),
-    LicenseAttributionItem(
-        title = stringResource(R.string.licenses_attributions_kodi_title),
-        body = stringResource(R.string.licenses_attributions_kodi_body),
-        url = KodiUrl
+        title = stringResource(R.string.licenses_attributions_audio_sync_title),
+        body = stringResource(R.string.licenses_attributions_audio_sync_body),
+        url = SherpaOnnxUrl
     )
 )

@@ -3,20 +3,20 @@ package com.nuvio.tv.domain.repository
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.domain.model.Addon
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 interface AddonRepository {
     fun getInstalledAddons(): Flow<List<Addon>>
+
+    // Settled snapshot for one-shot reads; avoids the partial emission of getInstalledAddons.
+    suspend fun getResolvedInstalledAddons(): List<Addon> = getInstalledAddons().first()
+
+    /** Asks now the add-ons that are on and have not answered, without waiting for their next turn. */
+    fun askSilentAddonsAgain() = Unit
+
     suspend fun fetchAddon(baseUrl: String): NetworkResult<Addon>
     suspend fun addAddon(url: String)
     suspend fun removeAddon(url: String)
     suspend fun setAddonOrder(urls: List<String>)
     suspend fun setAddonEnabled(url: String, enabled: Boolean)
-
-    /**
-     * Force a manifest re-fetch of every installed, enabled addon, bypassing
-     * the in-memory cache. Heals addons that dropped out of the installed list
-     * because their manifest fetch failed. Default no-op so test doubles and
-     * any other implementors are unaffected.
-     */
-    suspend fun refreshAllManifests() {}
 }

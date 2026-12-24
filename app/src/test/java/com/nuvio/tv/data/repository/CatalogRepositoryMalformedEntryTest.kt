@@ -10,9 +10,11 @@ import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.test.runTest
+import io.mockk.coVerify
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import retrofit2.Response
@@ -46,7 +48,6 @@ class CatalogRepositoryMalformedEntryTest {
             context = mockk<Context>(relaxed = true),
             api = api,
             layoutPreferenceDataStore = layoutPrefs,
-            healthStore = mockk(relaxed = true),
             serverCatalog = mockk(relaxed = true)
         )
 
@@ -66,5 +67,41 @@ class CatalogRepositoryMalformedEntryTest {
         assertEquals(listOf("tt1", "tt3"), result.data.items.map { it.id })
         assertEquals(listOf("First", "  Third  "), result.data.items.map { it.name })
         assertEquals(15, result.data.nextSkip)
+    }
+
+    @Test
+    fun `cached catalog picks up a changed custom poster pattern without refetching`() = runTest {
+        val payload = """{ "metas": [ { "id": "tt1", "type": "movie", "name": "First", "poster": "https://addon/p.jpg" } ] }"""
+        val response = Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
+            .adapter(CatalogResponseDto::class.java).fromJson(payload)!!
+        val api = mockk<AddonApi>()
+        coEvery { api.getCatalog(any()) } returns Response.success(response)
+        val pattern = MutableStateFlow("")
+        val repository = CatalogRepositoryImpl(
+            context = mockk<Context>(relaxed = true),
+            api = api,
+            layoutPreferenceDataStore = mockk {
+                every { customPosterUrlPattern } returns pattern
+                every { customPosterEnabledScreens } returns flowOf(com.nuvio.tv.core.poster.CustomPosterScreen.ALL)
+            },
+            serverCatalog = mockk(relaxed = true)
+        )
+        suspend fun poster() = (repository.getCatalog(
+            addonBaseUrl = "https://addon.example",
+            addonId = "addon",
+            addonName = "Addon",
+            catalogId = "catalog",
+            catalogName = "Catalog",
+            type = "movie",
+            skip = 0,
+            skipStep = 100,
+            extraArgs = emptyMap(),
+            supportsSkip = false
+        ).last() as NetworkResult.Success).data.items.single().poster
+
+        assertEquals("https://addon/p.jpg", poster())
+        pattern.value = "https://posters.example/{imdb_id}.jpg"
+        assertEquals("https://posters.example/tt1.jpg", poster())
+        coVerify(exactly = 1) { api.getCatalog(any()) }
     }
 }

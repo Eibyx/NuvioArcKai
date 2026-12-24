@@ -1,8 +1,6 @@
 package com.nuvio.tv.ui.screens.player
 
-import android.os.SystemClock
 import android.util.Log
-import com.nuvio.tv.core.logging.redactLinksForLog
 import com.nuvio.tv.R
 import com.nuvio.tv.data.repository.PlaybackIssueErrorInput
 import `is`.xyz.mpv.MPV
@@ -25,7 +23,6 @@ private const val MPV_MAX_AUTO_RETRIES = 2
 private const val MPV_RETRY_DELAY_MS = 1_500L
 private const val MPV_STABLE_PROGRESS_RESET_DELAY_MS = 5_000L
 private const val MPV_ERROR_LOG_LINES = 6
-private const val MPV_HTTP_ERROR_FRESH_MS = 10_000L
 
 private val MPV_HTTP_ERROR_REGEX = Regex("HTTP error (\\d{3})(?:\\s+(.+))?", RegexOption.IGNORE_CASE)
 private val MPV_URL_REGEX = Regex("https?://\\S+")
@@ -94,6 +91,7 @@ internal class MpvEventRelay(
     }
 
     override fun logMessage(prefix: String, level: Int, text: String) {
+        if (level > MPV.mpvLogLevel.MPV_LOG_LEVEL_INFO) return
         if (!active.get() || epoch != controller.mpvEventRelayEpoch) return
         controller.scope.launch {
             if (!active.get() || epoch != controller.mpvEventRelayEpoch) return@launch
@@ -102,29 +100,45 @@ internal class MpvEventRelay(
     }
 
     override fun eventProperty(property: String) {
-        if (property != MPV_TRACK_LIST_PROPERTY) return
         if (!active.get() || epoch != controller.mpvEventRelayEpoch) return
-        controller.markMpvTracksStale()
+        when (property) {
+            MPV_TRACK_LIST_PROPERTY -> controller.markMpvTracksStale()
+            MPV_CHAPTER_LIST_PROPERTY -> controller.markMpvChaptersStale()
+            MPV_SID_PROPERTY, MPV_SUB_TEXT_PROPERTY -> syncStyledSubtitles()
+        }
     }
 
     override fun eventProperty(property: String, value: Long) = Unit
     override fun eventProperty(property: String, value: Boolean) = Unit
-    override fun eventProperty(property: String, value: String) = Unit
+    override fun eventProperty(property: String, value: String) {
+        if (property != MPV_SID_PROPERTY && property != MPV_SUB_TEXT_PROPERTY) return
+        if (!active.get() || epoch != controller.mpvEventRelayEpoch) return
+        syncStyledSubtitles()
+    }
+
     override fun eventProperty(property: String, value: Double) = Unit
     override fun eventProperty(property: String, value: MPVNode) = Unit
+
+    private fun syncStyledSubtitles() {
+        controller.scope.launch {
+            if (!active.get() || epoch != controller.mpvEventRelayEpoch) return@launch
+            controller.syncMpvStyledSubtitles()
+        }
+    }
 }
 
 internal fun PlayerRuntimeController.registerMpvEventRelay(view: NuvioMpvSurfaceView) {
     unregisterMpvEventRelay()
     mpvEventRelayEpoch += 1
     mpvErrorRecoveryArmed = false
+    mpvFallbackUserAgentRetried = false
     mpvActivePlaylistEntryId = null
     mpvLastErrorLogLine = null
-    mpvLastHttpErrorAtMs = 0L
     mpvLastFileError = null
     resetMpvStartupWatchdog()
     // Changes that happened before the relay was attached are not replayed.
     markMpvTracksStale()
+    markMpvChaptersStale()
     val relay = MpvEventRelay(this, mpvEventRelayEpoch)
     mpvEventRelay = relay
     runCatching { view.mpv.addObserver(relay) }
@@ -182,16 +196,15 @@ private fun PlayerRuntimeController.onMpvCoreShutdown() {
 }
 
 internal fun PlayerRuntimeController.onMpvLogLine(prefix: String, level: Int, text: String) {
-    val isHttp = MPV_HTTP_ERROR_REGEX.containsMatchIn(text)
     if (level > MPV.mpvLogLevel.MPV_LOG_LEVEL_INFO) return
     val isInfo = level > MPV.mpvLogLevel.MPV_LOG_LEVEL_WARN
     if (isInfo && !mpvInfoLineIsUseful(text)) return
-    if (!isInfo && level > MPV.mpvLogLevel.MPV_LOG_LEVEL_ERROR && !isHttp && !mpvWarnLineIsUseful(prefix, text)) return
+    if (!isInfo && level > MPV.mpvLogLevel.MPV_LOG_LEVEL_ERROR &&
+        !MPV_HTTP_ERROR_REGEX.containsMatchIn(text) && !mpvWarnLineIsUseful(prefix, text)) return
     val body = text.replace(MPV_URL_REGEX, "").trim().take(300)
     if (body.isEmpty()) return
     val line = if (prefix.isBlank()) body else "[${prefix.trim()}] $body"
     mpvLastErrorLogLine = rememberMpvErrorLog(mpvLastErrorLogLine, line)
-    if (isHttp) mpvLastHttpErrorAtMs = SystemClock.elapsedRealtime()
     playbackAnalyticsDiagnostics.recordRawEventLine("MPV_LOG: $line".take(300))
 }
 
@@ -213,6 +226,14 @@ internal fun PlayerRuntimeController.handleMpvPlaybackError(
 
     try {
         val httpCode = mpvHttpStatusCodeFromLog()
+        val startupFailed = !hasRenderedFirstFrame
+        val savedPosition = if (startupFailed) {
+            0L
+        } else {
+            mpvView?.currentPositionMs()?.coerceAtLeast(0L) ?: 0L
+        }
+        if (tryMpvFallbackUserAgentRetry(savedPosition = savedPosition)) return
+
         val logLine = if (httpCode == null) {
             listOfNotNull(
                 mpvLastErrorLogLine?.takeIf { it.isNotBlank() },
@@ -247,15 +268,11 @@ internal fun PlayerRuntimeController.handleMpvPlaybackError(
         }
         Log.e(
             PlayerRuntimeController.TAG,
-            "MPV_PLAYBACK_ERROR: source=$source code=$mpvErrorCode detail=${detailedError.redactLinksForLog()}"
+            "MPV_PLAYBACK_ERROR: source=$source code=$mpvErrorCode detail=$detailedError"
         )
         playbackAnalyticsDiagnostics.recordRawEventLine(
             "MPV_PLAYBACK_ERROR: source=$source mpvErrorCode=$mpvErrorCode " +
                 "httpStatus=${mpvHttpStatusCodeFromLog()} detail=${detailedError.take(200)}"
-        )
-        com.nuvio.tv.core.report.PlaybackRecorder.event(
-            com.nuvio.tv.core.report.RecorderEvent.ERROR,
-            "mpv source=$source code=${mpvErrorCodeName(mpvErrorCode)} httpStatus=${httpCode ?: "n/a"}"
         )
         lastPlaybackIssueError = PlaybackIssueErrorInput(
             displayMessage = detailedError,
@@ -269,14 +286,10 @@ internal fun PlayerRuntimeController.handleMpvPlaybackError(
         lastPlaybackDiagnosticsForReport =
             lastPlaybackDiagnosticsForReport.copy(result = "Error: $detailedError")
 
-        if (isMpvDeadLinkHttpStatus(httpCode) &&
-            isMpvHttpErrorFresh(mpvLastHttpErrorAtMs, SystemClock.elapsedRealtime()) &&
-            advanceToNextLiveSource(detailedError)
-        ) {
-            return
-        }
+        // A link that has likely expired is fetched again before anything else is tried on it.
+        if (tryRefreshExpiredLinkAfterError(detailedError)) return
+        if (tryFallbackToNextSourceAfterError(detailedError)) return
 
-        val startupFailed = !hasRenderedFirstFrame
         if (startupFailed &&
             maybeAutoSwitchInternalPlayerOnStartupError(
                 detailedError = detailedError,
@@ -286,13 +299,9 @@ internal fun PlayerRuntimeController.handleMpvPlaybackError(
             return
         }
 
-        val savedPosition = if (startupFailed) {
-            0L
-        } else {
-            mpvView?.currentPositionMs()?.coerceAtLeast(0L) ?: 0L
-        }
         val retryCanHelp = httpCode == null || !isPermanentHttpStatus(httpCode)
         if (retryCanHelp && attemptMpvAutoRetry(detailedError = detailedError, savedPosition = savedPosition)) return
+        if (tryNextStream(detailedError)) return
 
         finishLoadingDiagnostics("mpv_error")
         cancelNextEpisodeAutoPlayOnFatalError()
@@ -314,6 +323,39 @@ internal fun PlayerRuntimeController.handleMpvPlaybackError(
     }
 }
 
+internal fun PlayerRuntimeController.tryMpvFallbackUserAgentRetry(
+    savedPosition: Long = 0L
+): Boolean {
+    val view = mpvView ?: return false
+    if (currentStreamUrl.isBlank()) return false
+    val httpCode = mpvHttpStatusCodeFromLog()
+    if (!PlayerPlaybackNetworking.shouldRetryWithFallbackUserAgent(
+            httpStatus = httpCode,
+            headers = currentHeaders,
+            alreadyRetried = mpvFallbackUserAgentRetried
+        )
+    ) {
+        return false
+    }
+    val fallbackHeaders = PlayerPlaybackNetworking.withFallbackUserAgent(currentHeaders)
+    mpvFallbackUserAgentRetried = true
+    currentHeaders = fallbackHeaders
+    mpvErrorRecoveryArmed = false
+    mpvLastErrorLogLine = null
+    mpvLastFileError = null
+    resetMpvStartupWatchdog()
+    view.consumePlaybackFailure()
+    Log.w(
+        PlayerRuntimeController.TAG,
+        "MPV retrying stream with fallback User-Agent after HTTP $httpCode"
+    )
+    playbackAnalyticsDiagnostics.recordRawEventLine("MPV_UA_FALLBACK_RETRY: httpStatus=$httpCode")
+    val startPositionMs = savedPosition.takeIf { it > 0L }
+        ?: if (!hasRenderedFirstFrame) mpvLastRequestedStartPositionMs else 0L
+    view.setMedia(currentStreamUrl, fallbackHeaders, startPositionMs.coerceAtLeast(0L))
+    return true
+}
+
 private fun PlayerRuntimeController.attemptMpvAutoRetry(
     detailedError: String,
     savedPosition: Long
@@ -326,7 +368,7 @@ private fun PlayerRuntimeController.attemptMpvAutoRetry(
 
     Log.w(
         PlayerRuntimeController.TAG,
-        "MPV auto-retry ${attempt + 1}/$MPV_MAX_AUTO_RETRIES after ${MPV_RETRY_DELAY_MS}ms for: ${detailedError.redactLinksForLog()}"
+        "MPV auto-retry ${attempt + 1}/$MPV_MAX_AUTO_RETRIES after ${MPV_RETRY_DELAY_MS}ms for: $detailedError"
     )
 
     errorRetryJob?.cancel()
@@ -376,8 +418,11 @@ internal fun PlayerRuntimeController.maybeRunMpvStartupWatchdog(view: NuvioMpvSu
                 surfaceWaitTicks = mpvSurfaceWaitTicks,
                 idleTicks = mpvIdleActiveTicks,
                 stallTicks = mpvStartupStallTicks,
-                absoluteTicks = mpvStartupAbsoluteTicks,
-                cacheGrowthTicks = mpvStartupCacheGrowthTicks
+                absoluteTicks = mpvStartupAbsoluteTicks
+            ),
+            limits = MpvStartupWatchdogPolicy.limitsFor(
+                currentStreamUrl,
+                com.nuvio.tv.core.usenet.UsenetSidecar.isSessionUrl(currentStreamUrl)
             )
         )
     )
@@ -385,7 +430,6 @@ internal fun PlayerRuntimeController.maybeRunMpvStartupWatchdog(view: NuvioMpvSu
     mpvIdleActiveTicks = step.counters.idleTicks
     mpvStartupStallTicks = step.counters.stallTicks
     mpvStartupAbsoluteTicks = step.counters.absoluteTicks
-    mpvStartupCacheGrowthTicks = step.counters.cacheGrowthTicks
 
     when (step.action) {
         MpvStartupWatchdogPolicy.Action.Continue -> Unit
@@ -415,7 +459,6 @@ internal fun PlayerRuntimeController.resetMpvStartupWatchdog() {
     mpvIdleActiveTicks = 0
     mpvStartupStallTicks = 0
     mpvStartupAbsoluteTicks = 0
-    mpvStartupCacheGrowthTicks = 0
     mpvLastDemuxerCacheSec = 0.0
 }
 
@@ -434,21 +477,14 @@ internal fun PlayerRuntimeController.scheduleMpvStableProgressReset() {
     }
 }
 
-private fun PlayerRuntimeController.mpvHttpStatusCodeFromLog(): Int? = mpvHttpStatusCode(mpvLastErrorLogLine)
-
-internal fun mpvHttpStatusCode(logLine: String?): Int? {
-    return logLine
+private fun PlayerRuntimeController.mpvHttpStatusCodeFromLog(): Int? {
+    return mpvLastErrorLogLine
         ?.let { MPV_HTTP_ERROR_REGEX.find(it) }
         ?.groupValues
         ?.getOrNull(1)
         ?.toIntOrNull()
         ?.takeIf { it in 100..599 }
 }
-
-internal fun isMpvDeadLinkHttpStatus(httpCode: Int?): Boolean = httpCode == 404 || httpCode == 410
-
-internal fun isMpvHttpErrorFresh(loggedAtMs: Long, nowMs: Long): Boolean =
-    loggedAtMs > 0L && nowMs - loggedAtMs <= MPV_HTTP_ERROR_FRESH_MS
 
 private fun PlayerRuntimeController.mpvCodecContextLine(): String? {
     val mpv = mpvView?.mpv ?: return null

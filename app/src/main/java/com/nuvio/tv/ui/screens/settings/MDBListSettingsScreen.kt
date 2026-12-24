@@ -2,10 +2,11 @@
 
 package com.nuvio.tv.ui.screens.settings
 
-import com.nuvio.tv.ui.theme.NuvioTheme
-
 import android.view.KeyEvent
 import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,50 +15,74 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Reorder
+import androidx.compose.material3.Card as Material3Card
+import androidx.compose.material3.CardDefaults as Material3CardDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
-import com.nuvio.tv.R
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
+import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import com.nuvio.tv.R
 import com.nuvio.tv.ui.components.NuvioDialog
-import com.nuvio.tv.data.local.WatchProgressSource
+import com.nuvio.tv.ui.components.TvReorderList
+import com.nuvio.tv.ui.components.tvReorderDisabledFocusBorder
+import com.nuvio.tv.ui.theme.NuvioMotion
+import com.nuvio.tv.ui.theme.NuvioTheme
+
+private data class RatingOrderItem(
+    val provider: String,
+    val checked: Boolean,
+    val enabled: Boolean
+)
 
 @Composable
 fun MDBListSettingsContent(
@@ -66,33 +91,56 @@ fun MDBListSettingsContent(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showApiKeyDialog by remember { mutableStateOf(false) }
-    var showWatchProgressDialog by remember { mutableStateOf(false) }
-    val notSetLabel = stringResource(R.string.mdblist_not_set)
-    // Hoisted at composable scope on purpose: the formatter below is a plain
-    // function type, so a composable-only call cannot be made from inside it.
-    // This mirrors the tracking settings screen, where the picker's other
-    // entry point lives.
-    val strWatchProgressTrakt = stringResource(R.string.trakt_watch_progress_source_trakt)
-    val strWatchProgressNuvio = stringResource(R.string.trakt_watch_progress_source_nuvio)
-    val strWatchProgressMdbList = stringResource(R.string.trakt_watch_progress_source_mdblist)
-    val strWatchProgressSimkl = stringResource(R.string.simkl_name)
-    val watchProgressFormatter: (WatchProgressSource) -> String = { source ->
-        when (source) {
-            WatchProgressSource.TRAKT -> strWatchProgressTrakt
-            WatchProgressSource.SIMKL -> strWatchProgressSimkl
-            WatchProgressSource.NUVIO_SYNC -> strWatchProgressNuvio
-            WatchProgressSource.MDBLIST -> strWatchProgressMdbList
-            WatchProgressSource.WETRAKR -> "WeTrakr"
+
+    DisposableEffect(Unit) {
+        onDispose { viewModel.cancelRatingMove() }
+    }
+
+    MDBListSettingsBody(
+        uiState = uiState,
+        initialFocusRequester = initialFocusRequester,
+        onEvent = viewModel::onEvent,
+        onStartMove = viewModel::enterRatingMoveMode,
+        onMoveBy = viewModel::moveRatingDuringDrag,
+        onConfirmMove = { viewModel.confirmRatingMove() },
+        onCancelMove = viewModel::cancelRatingMove,
+        onOpenApiKeyDialog = { showApiKeyDialog = true }
+    )
+
+    if (showApiKeyDialog) {
+        MDBListApiKeyDialog(
+            currentValue = uiState.apiKey,
+            viewModel = viewModel,
+            onSaved = { showApiKeyDialog = false },
+            onClear = { viewModel.validateAndSaveApiKey("") {}; showApiKeyDialog = false },
+            onDismiss = { showApiKeyDialog = false }
+        )
+    }
+}
+
+@Composable
+internal fun MDBListSettingsBody(
+    uiState: MDBListSettingsUiState,
+    initialFocusRequester: FocusRequester? = null,
+    onEvent: (MDBListSettingsEvent) -> Unit,
+    onStartMove: (String) -> Unit,
+    onMoveBy: (String, Int) -> Int?,
+    onConfirmMove: (String) -> Unit,
+    onCancelMove: () -> Unit,
+    onOpenApiKeyDialog: () -> Unit
+) {
+    val ratingItems = remember(uiState) {
+        uiState.ratingOrder.map { provider ->
+            RatingOrderItem(
+                provider = provider,
+                checked = isRatingProviderEnabled(uiState, provider),
+                enabled = uiState.enabled
+            )
         }
     }
+    val moveButtonFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
 
-    LaunchedEffect(uiState.enabled, uiState.apiKey, uiState.isConnected) {
-        viewModel.refreshAccount()
-    }
-
-    Column(
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    Column(modifier = SettingsPageFrame, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SettingsDetailHeader(
             title = stringResource(R.string.mdblist_title),
             subtitle = stringResource(R.string.mdblist_subtitle)
@@ -103,180 +151,125 @@ fun MDBListSettingsContent(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            val mdbListState = rememberLazyListState()
-            SettingsJumpScroll(mdbListState, SettingsCategory.INTEGRATION)
+            val mdbScrollState = rememberScrollState()
             Box(modifier = Modifier.fillMaxSize()) {
-            LazyColumn(
-                state = mdbListState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = NuvioTheme.spacing.sm),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                item(key = "mdblist_enabled") {
-                    SettingsToggleRow(
-                        title = stringResource(R.string.mdblist_enable_title),
-                        subtitle = stringResource(R.string.mdblist_enable_subtitle),
-                        checked = uiState.enabled,
-                        onToggle = { viewModel.onEvent(MDBListSettingsEvent.ToggleEnabled(!uiState.enabled)) },
-                        modifier = Modifier
-                            .padding(top = NuvioTheme.spacing.xxs)
-                            .then(
-                                if (initialFocusRequester != null) {
-                            Modifier.focusRequester(initialFocusRequester)
-                        } else {
-                            Modifier
-                        })
-                    )
-                }
+                TvReorderList(
+                    items = ratingItems,
+                    key = { it.provider },
+                    canMove = { item ->
+                        item.enabled &&
+                            ratingItems.size > 1 &&
+                            uiState.movingRatingKey == null
+                    },
+                    movingKey = uiState.movingRatingKey,
+                    onStartMove = onStartMove,
+                    onMoveBy = onMoveBy,
+                    onConfirmMove = onConfirmMove,
+                    onCancelMove = onCancelMove,
+                    modifier = Modifier.fillMaxSize(),
+                    scrollState = mdbScrollState,
+                    rowSpacing = 10.dp,
+                    contentPadding = PaddingValues(
+                        top = NuvioTheme.spacing.xxs,
+                        start = NuvioTheme.spacing.xxs,
+                        end = NuvioTheme.spacing.xxs,
+                        bottom = NuvioTheme.spacing.sm
+                    ),
+                    header = {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            SettingsToggleRow(
+                                title = stringResource(R.string.mdblist_enable_title),
+                                subtitle = stringResource(R.string.mdblist_enable_subtitle),
+                                checked = uiState.enabled,
+                                onToggle = {
+                                    if (uiState.movingRatingKey == null) {
+                                        onEvent(MDBListSettingsEvent.ToggleEnabled(!uiState.enabled))
+                                    }
+                                },
+                                modifier = if (initialFocusRequester != null) {
+                                    Modifier.focusRequester(initialFocusRequester)
+                                } else {
+                                    Modifier
+                                }
+                            )
 
-                item(key = "mdblist_api_key") {
-                    SettingsActionRow(
-                        title = stringResource(R.string.mdblist_api_key_title),
-                        subtitle = stringResource(R.string.mdblist_ratings_credentials_subtitle),
-                        value = maskApiKey(uiState.apiKey, stringResource(
-                            if (uiState.isConnected) R.string.mdblist_ratings_connected_account
-                            else R.string.mdblist_not_set
-                        )),
-                        onClick = { showApiKeyDialog = true },
-                        enabled = uiState.enabled
-                    )
-                }
+                            SettingsActionRow(
+                                title = stringResource(R.string.mdblist_api_key_title),
+                                subtitle = stringResource(R.string.mdblist_ratings_credentials_subtitle),
+                                value = maskApiKey(
+                                    uiState.apiKey,
+                                    stringResource(
+                                        if (uiState.isConnected) R.string.mdblist_ratings_connected_account
+                                        else R.string.mdblist_not_set
+                                    )
+                                ),
+                                onClick = {
+                                    if (uiState.movingRatingKey == null) {
+                                        onOpenApiKeyDialog()
+                                    }
+                                },
+                                enabled = uiState.enabled
+                            )
 
-                item(key = "mdblist_account") {
-                    SettingsActionRow(
-                        title = stringResource(R.string.mdblist_account_title),
-                        subtitle = stringResource(R.string.mdblist_account_subtitle),
-                        value = uiState.username ?: notSetLabel,
-                        onClick = { viewModel.refreshAccount() },
-                        enabled = uiState.enabled || uiState.isConnected,
-                        trailingIcon = null
-                    )
-                }
+                            SettingsToggleRow(
+                                title = stringResource(R.string.mdblist_show_on_hero_title),
+                                subtitle = stringResource(R.string.mdblist_show_on_hero_subtitle),
+                                checked = uiState.showOnHero,
+                                enabled = uiState.enabled,
+                                onToggle = {
+                                    if (uiState.movingRatingKey == null) {
+                                        onEvent(MDBListSettingsEvent.ToggleShowOnHero(!uiState.showOnHero))
+                                    }
+                                },
+                                modifier = Modifier.focusProperties {
+                                    val firstMoveRequester = ratingItems.firstOrNull()
+                                        ?.takeIf { it.enabled }
+                                        ?.let { moveButtonFocusRequesters[it.provider] }
+                                    if (firstMoveRequester != null) down = firstMoveRequester
+                                }
+                            )
 
-                item(key = "mdblist_plan") {
-                    SettingsActionRow(
-                        title = stringResource(R.string.mdblist_plan_title),
-                        subtitle = stringResource(R.string.mdblist_plan_subtitle),
-                        value = uiState.plan ?: uiState.isSupporter?.let { supporter ->
-                            stringResource(if (supporter) R.string.mdblist_plan_supporter else R.string.mdblist_plan_free)
-                        } ?: notSetLabel,
-                        onClick = { viewModel.refreshAccount() },
-                        enabled = uiState.enabled || uiState.isConnected,
-                        trailingIcon = null
+                            Text(
+                                text = stringResource(R.string.mdblist_rating_order_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NuvioTheme.colors.TextSecondary,
+                                modifier = Modifier.padding(
+                                    top = NuvioTheme.spacing.sm,
+                                    bottom = NuvioTheme.spacing.md
+                                )
+                            )
+                        }
+                    }
+                ) { item, isMoving, onItemStartMove, onItemConfirmMove ->
+                    val toggleEvent = toggleEventForProvider(item.provider, !item.checked)
+                    RatingOrderRow(
+                        title = ratingProviderLabel(item.provider),
+                        checked = item.checked,
+                        enabled = item.enabled,
+                        isMoving = isMoving,
+                        canMove = item.enabled && ratingItems.size > 1,
+                        actionsEnabled = item.enabled && (uiState.movingRatingKey == null || isMoving),
+                        moveFocusRequester = moveButtonFocusRequesters.getOrPut(item.provider) { FocusRequester() },
+                        onToggle = { toggleEvent?.let { onEvent(it) } },
+                        onStartMove = onItemStartMove,
+                        onConfirmMove = onItemConfirmMove
                     )
                 }
-
-                item(key = "mdblist_requests") {
-                    val used = uiState.requestsUsed
-                    val limit = uiState.requestsLimit
-                    SettingsActionRow(
-                        title = stringResource(R.string.mdblist_requests_title),
-                        subtitle = stringResource(R.string.mdblist_requests_subtitle),
-                        value = if (used != null && limit != null) "" + used + " / " + limit else notSetLabel,
-                        onClick = { viewModel.refreshAccount() },
-                        enabled = uiState.enabled || uiState.isConnected,
-                        trailingIcon = null
-                    )
-                }
-
-                item(key = "mdblist_watch_progress") {
-                    SettingsActionRow(
-                        title = stringResource(R.string.trakt_watch_progress_title),
-                        subtitle = stringResource(R.string.trakt_watch_progress_subtitle),
-                        value = watchProgressFormatter(uiState.watchProgressSource),
-                        onClick = { showWatchProgressDialog = true },
-                        enabled = uiState.enabled || uiState.isConnected
-                    )
-                }
-
-                item(key = "mdblist_ratings_heading") {
-                    Text(
-                        text = stringResource(R.string.mdblist_ratings_heading),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = NuvioTheme.colors.TextTertiary,
-                        modifier = Modifier.padding(top = NuvioTheme.spacing.sm)
-                    )
-                }
-
-                item(key = "mdblist_show_on_hero") {
-                    SettingsToggleRow(
-                        title = stringResource(R.string.mdblist_show_on_hero_title),
-                        subtitle = stringResource(R.string.mdblist_show_on_hero_subtitle),
-                        checked = uiState.showOnHero,
-                        enabled = uiState.enabled,
-                        onToggle = { viewModel.onEvent(MDBListSettingsEvent.ToggleShowOnHero(!uiState.showOnHero)) }
-                    )
-                }
-
-                item(key = "mdblist_rating_order_header") {
-                    Text(
-                        text = stringResource(R.string.mdblist_rating_order_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NuvioTheme.colors.TextSecondary,
-                        modifier = Modifier.padding(top = NuvioTheme.spacing.sm, bottom = NuvioTheme.spacing.xxs)
-                    )
-                }
-
-                items(
-                    count = uiState.ratingOrder.size,
-                    key = { index -> "mdblist_rating_${uiState.ratingOrder[index]}" }
-                ) { index ->
-                    val provider = uiState.ratingOrder[index]
-                    val isFirst = index == 0
-                    val isLast = index == uiState.ratingOrder.lastIndex
-                    val isProviderEnabled = isRatingProviderEnabled(uiState, provider)
-                    val toggleEvent = toggleEventForProvider(provider, !isProviderEnabled)
-                    RatingOrderToggleRow(
-                        title = ratingProviderLabel(provider),
-                        checked = isProviderEnabled,
-                        enabled = uiState.enabled,
-                        onToggle = { toggleEvent?.let { viewModel.onEvent(it) } },
-                        onMoveUp = if (!isFirst && uiState.enabled) {
-                            { viewModel.onEvent(MDBListSettingsEvent.MoveRatingUp(provider)) }
-                        } else null,
-                        onMoveDown = if (!isLast && uiState.enabled) {
-                            { viewModel.onEvent(MDBListSettingsEvent.MoveRatingDown(provider)) }
-                        } else null
-                    )
-                }
-            }
-            SettingsVerticalScrollIndicators(state = mdbListState)
+                val movingIndex = uiState.movingRatingKey?.let { movingKey ->
+                    ratingItems.indexOfFirst { it.provider == movingKey }
+                } ?: -1
+                SettingsVerticalScrollIndicators(
+                    state = mdbScrollState,
+                    suppressBackward = movingIndex == 0,
+                    suppressForward = movingIndex >= 0 && movingIndex == ratingItems.lastIndex,
+                    forceBackward = movingIndex > 0,
+                    forceForward = movingIndex in 0 until ratingItems.lastIndex
+                )
             }
         }
-    }
-
-    if (showWatchProgressDialog) {
-        SettingsSingleChoiceDialog(
-            title = stringResource(R.string.trakt_watch_progress_dialog_title),
-            subtitle = stringResource(R.string.trakt_watch_progress_dialog_subtitle),
-            options = listOfNotNull(
-                SettingsPickerOption(WatchProgressSource.TRAKT, stringResource(R.string.trakt_watch_progress_source_trakt)),
-                SettingsPickerOption(WatchProgressSource.NUVIO_SYNC, stringResource(R.string.trakt_watch_progress_source_nuvio)),
-                if (uiState.isConnected || uiState.watchProgressSource == WatchProgressSource.MDBLIST) {
-                    SettingsPickerOption(WatchProgressSource.MDBLIST, stringResource(R.string.trakt_watch_progress_source_mdblist))
-                } else {
-                    null
-                }
-            ),
-            selectedValue = uiState.watchProgressSource,
-            onOptionSelected = { source ->
-                viewModel.onWatchProgressSourceSelected(source)
-                showWatchProgressDialog = false
-            },
-            onDismiss = { showWatchProgressDialog = false },
-            width = 620.dp,
-            maxHeight = 320.dp
-        )
-    }
-
-    if (showApiKeyDialog) {
-        MDBListApiKeyDialog(
-            currentValue = uiState.apiKey,
-            viewModel = viewModel,
-            onSaved = { showApiKeyDialog = false },
-            onClear = { viewModel.validateAndSaveApiKey("") {}; showApiKeyDialog = false },
-            onDismiss = { showApiKeyDialog = false }
-        )
     }
 }
 
@@ -314,8 +307,8 @@ private fun MDBListApiKeyDialog(
                 .fillMaxWidth()
                 .onFocusChanged { isInputFocused = it.isFocused || it.hasFocus },
             colors = CardDefaults.colors(
-                containerColor = settingsItemColor(Color.Black.copy(alpha = 0.85f)),
-                focusedContainerColor = settingsItemColor(Color.Black.copy(alpha = 0.85f))
+                containerColor = NuvioTheme.colors.BackgroundElevated,
+                focusedContainerColor = NuvioTheme.colors.BackgroundElevated
             ),
             border = CardDefaults.border(
                 border = Border(
@@ -328,7 +321,7 @@ private fun MDBListApiKeyDialog(
                 )
             ),
             shape = CardDefaults.shape(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
-            scale = CardDefaults.scale(focusedScale = 1f)
+            scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
         ) {
             Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = NuvioTheme.spacing.md)) {
                 BasicTextField(
@@ -349,7 +342,7 @@ private fun MDBListApiKeyDialog(
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = NuvioTheme.colors.TextPrimary,
                                             textDirection = TextDirection.Content),
                     cursorBrush = SolidColor(
-                        if (isInputFocused) Color.White
+                        if (isInputFocused) NuvioTheme.colors.Primary
                         else androidx.compose.ui.graphics.Color.Transparent
                     ),
                     decorationBox = { innerTextField ->
@@ -373,7 +366,7 @@ private fun MDBListApiKeyDialog(
             Button(
                 onClick = onDismiss,
                 colors = ButtonDefaults.colors(
-                    containerColor = settingsItemColor(Color.Black.copy(alpha = 0.85f)),
+                    containerColor = NuvioTheme.colors.BackgroundElevated,
                     contentColor = NuvioTheme.colors.TextPrimary
                 )
             ) {
@@ -383,7 +376,7 @@ private fun MDBListApiKeyDialog(
             Button(
                 onClick = onClear,
                 colors = ButtonDefaults.colors(
-                    containerColor = settingsItemColor(Color.Black.copy(alpha = 0.85f)),
+                    containerColor = NuvioTheme.colors.BackgroundElevated,
                     contentColor = NuvioTheme.colors.TextPrimary
                 )
             ) {
@@ -393,7 +386,7 @@ private fun MDBListApiKeyDialog(
             Button(
                 onClick = { if (!validating) viewModel.validateAndSaveApiKey(value, onSaved) },
                 colors = ButtonDefaults.colors(
-                    containerColor = settingsItemColor(Color.Black.copy(alpha = 0.85f)),
+                    containerColor = NuvioTheme.colors.BackgroundCard,
                     contentColor = NuvioTheme.colors.TextPrimary
                 )
             ) {
@@ -410,64 +403,152 @@ private fun maskApiKey(key: String, notSetLabel: String): String {
 }
 
 @Composable
-private fun RatingOrderToggleRow(
+private fun RatingOrderRow(
     title: String,
     checked: Boolean,
     enabled: Boolean,
+    isMoving: Boolean,
+    canMove: Boolean,
+    actionsEnabled: Boolean,
+    moveFocusRequester: FocusRequester,
     onToggle: () -> Unit,
-    onMoveUp: (() -> Unit)?,
-    onMoveDown: (() -> Unit)?
+    onStartMove: () -> Unit,
+    onConfirmMove: () -> Unit
 ) {
-    val moveUpLabel = stringResource(R.string.cd_move_up)
-    val moveDownLabel = stringResource(R.string.cd_move_down)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp),
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)
-    ) {
-        SettingsToggleRow(
-            title = title,
-            subtitle = null,
-            checked = checked,
-            enabled = enabled,
-            onToggle = onToggle,
-            modifier = Modifier.weight(1f)
-        )
-        Button(
-            onClick = { onMoveUp?.invoke() },
-            enabled = onMoveUp != null,
-            modifier = Modifier
-                .width(40.dp)
-                .semantics { this.contentDescription = moveUpLabel },
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundElevated,
-                contentColor = NuvioTheme.colors.TextPrimary,
-                disabledContainerColor = NuvioTheme.colors.BackgroundElevated,
-                disabledContentColor = NuvioTheme.colors.TextTertiary
-            ),
-            scale = ButtonDefaults.scale(focusedScale = 1.05f),
-            contentPadding = PaddingValues(0.dp)
-        ) {
-            Text("▲", style = MaterialTheme.typography.bodySmall, modifier = Modifier.clearAndSetSemantics {})
+    LaunchedEffect(isMoving) {
+        if (isMoving) {
+            withFrameNanos { }
+            runCatching { moveFocusRequester.requestFocus() }
         }
-        Button(
-            onClick = { onMoveDown?.invoke() },
-            enabled = onMoveDown != null,
+    }
+    val contentAlpha = if (enabled) 1f else 0.4f
+    val rowShape = settingsRowShape()
+    val toggleShape = RoundedCornerShape(NuvioTheme.radii.md)
+    val moveButtonShape = RoundedCornerShape(NuvioTheme.radii.md)
+    val canToggle = enabled && actionsEnabled && !isMoving
+    val moveButtonEnabled = isMoving || (canMove && actionsEnabled)
+
+    val containerColor by animateColorAsState(
+        targetValue = when {
+            isMoving -> NuvioTheme.colors.FocusBackground
+            else -> Color.White.copy(alpha = if (NuvioTheme.colors.isLight) 0.46f else 0.11f)
+        },
+        animationSpec = NuvioMotion.focusTween(),
+        label = "ratingOrderRowColor"
+    )
+    val containerBorder = if (isMoving) {
+        BorderStroke(NuvioTheme.spacing.xxs, NuvioTheme.colors.FocusRing)
+    } else {
+        null
+    }
+
+    Material3Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = Material3CardDefaults.cardColors(containerColor = containerColor),
+        elevation = Material3CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = rowShape,
+        border = containerBorder
+    ) {
+        Row(
             modifier = Modifier
-                .width(40.dp)
-                .semantics { this.contentDescription = moveDownLabel },
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundElevated,
-                contentColor = NuvioTheme.colors.TextPrimary,
-                disabledContainerColor = NuvioTheme.colors.BackgroundElevated,
-                disabledContentColor = NuvioTheme.colors.TextTertiary
-            ),
-            scale = ButtonDefaults.scale(focusedScale = 1.05f),
-            contentPadding = PaddingValues(0.dp)
+                .fillMaxWidth()
+                .heightIn(min = 62.dp)
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("▼", style = MaterialTheme.typography.bodySmall, modifier = Modifier.clearAndSetSemantics {})
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = NuvioTheme.colors.TextPrimary.copy(alpha = contentAlpha),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+
+            Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    onClick = {
+                        if (canToggle) onToggle()
+                    },
+                    modifier = Modifier
+                        .focusProperties { canFocus = enabled }
+                        .semantics {
+                            if (!canToggle) disabled()
+                            role = Role.Switch
+                            contentDescription = title
+                            toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
+                        },
+                    colors = ClickableSurfaceDefaults.colors(
+                        containerColor = Color.Transparent,
+                        focusedContainerColor = NuvioTheme.colors.FocusBackground
+                    ),
+                    border = ClickableSurfaceDefaults.border(
+                        focusedBorder = Border(
+                            border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                            shape = toggleShape
+                        )
+                    ),
+                    shape = ClickableSurfaceDefaults.shape(toggleShape),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SettingsTogglePill(
+                            checked = checked,
+                            enabled = enabled
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = if (isMoving) onConfirmMove else onStartMove,
+                    enabled = moveButtonEnabled,
+                    modifier = Modifier
+                        .focusRequester(moveFocusRequester)
+                        .focusProperties { canFocus = enabled }
+                        .semantics { role = Role.Button },
+                    colors = if (isMoving) {
+                        ButtonDefaults.colors(
+                            containerColor = NuvioTheme.colors.Secondary,
+                            contentColor = NuvioTheme.colors.OnSecondary,
+                            focusedContainerColor = NuvioTheme.colors.SecondaryVariant,
+                            focusedContentColor = NuvioTheme.colors.OnSecondary
+                        )
+                    } else {
+                        ButtonDefaults.colors(
+                            containerColor = NuvioTheme.colors.BackgroundCard,
+                            contentColor = NuvioTheme.colors.TextSecondary.copy(alpha = contentAlpha),
+                            focusedContainerColor = NuvioTheme.colors.FocusBackground,
+                            focusedContentColor = NuvioTheme.colors.Primary,
+                            disabledContainerColor = NuvioTheme.colors.BackgroundCard.copy(alpha = 0.4f),
+                            disabledContentColor = NuvioTheme.colors.TextTertiary.copy(alpha = 0.4f)
+                        )
+                    },
+                    border = ButtonDefaults.border(
+                        focusedBorder = Border(
+                            border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                            shape = moveButtonShape
+                        ),
+                        focusedDisabledBorder = tvReorderDisabledFocusBorder(moveButtonShape)
+                    ),
+                    shape = ButtonDefaults.shape(moveButtonShape),
+                    scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Reorder,
+                        contentDescription = stringResource(R.string.cd_reorder)
+                    )
+                }
+            }
         }
     }
 }

@@ -28,13 +28,25 @@ data class WatchProgress(
     val traktShowId: Int? = null,
     val traktEpisodeId: Int? = null,
     val simklPlaybackId: Long? = null,
-    /** MDBList paused-session id, used to clear the session server-side. */
-    val mdbListPlaybackId: Long? = null,
     override val trackingProviderId: String? = null,
     override val trackingProviderItemId: String? = null,
     override val trackingSourceUrl: String? = null,
     val completionThresholdOverride: Float? = null,
-    val excludedNextUpSeasons: Set<Int> = emptySet()
+    val excludedNextUpSeasons: Set<Int> = emptySet(),
+    /**
+     * True for a row that is a position a provider keeps open, not a watch it recorded.
+     *
+     * Where such a playback ends is the credits marker of the release being played, and a row the
+     * provider publishes does not carry it, so its percentage alone cannot say the watch is over.
+     * Reading it as completed drops the position out of Continue Watching, which is why this row never
+     * completes on a percentage or a position. A watch the provider really recorded arrives as history
+     * instead, and that row supersedes this one.
+     *
+     * A Simkl playback row and a Simkl watch recorded into history share [SOURCE_SIMKL_PLAYBACK], so
+     * the flag is carried by the row the playback projection builds rather than derived from the
+     * source.
+     */
+    val isProviderPlaybackPosition: Boolean = false
 ) : TrackingAttributedItem {
     override val trackingContentId: String
         get() = contentId
@@ -45,9 +57,6 @@ data class WatchProgress(
         const val SOURCE_TRAKT_HISTORY = "trakt_history"
         const val SOURCE_TRAKT_SHOW_PROGRESS = "trakt_show_progress"
         const val SOURCE_SIMKL_PLAYBACK = "simkl_playback"
-        const val SOURCE_MDBLIST_PLAYBACK = "mdblist_playback"
-        /** Watched history synthesised as a completed entry, not a live session. */
-        const val SOURCE_MDBLIST_HISTORY = "mdblist_history"
         const val SOURCE_REMOTE_PLAYBACK = "remote_playback"
         const val SOURCE_REMOTE_HISTORY = "remote_history"
         const val COMPLETED_THRESHOLD = 0.90f
@@ -66,9 +75,13 @@ data class WatchProgress(
         }
 
     /**
-     * Returns true if the content has been watched past the threshold (default 90%)
+     * Returns true if the content has been watched past the threshold (default 90%). A row a provider
+     * keeps open never completes on its percentage, whatever threshold it is read with, because where
+     * such a playback ends is the credits marker and the row does not carry one. Only a watch the
+     * provider really recorded, which arrives as history, completes such a row.
      */
-    fun isCompleted(threshold: Float = completionThreshold()): Boolean = progressPercentage >= threshold
+    fun isCompleted(threshold: Float = completionThreshold()): Boolean =
+        !isProviderPlaybackPosition && progressPercentage >= threshold
 
     /**
      * Returns true if any progress was saved and the content is not completed.
@@ -112,14 +125,5 @@ data class NextToWatch(
     val nextVideoId: String?,           // Video ID to play next
     val nextSeason: Int?,               // Next season number
     val nextEpisode: Int?,              // Next episode number
-    val displayText: String,             // Text to show on button (e.g., "Resume S1E2", "Play S1E3")
-    /**
-     * Fork: true when every available episode of a series is
-     * watched and none is resumable - e.g. the newest aired episode was just
-     * finished and the next is unreleased. The Play target is then the LAST
-     * episode (an honest replay) and the details-page hero source line
-     * suppresses itself (no preview, no prefetch). Default false keeps every
-     * other construction site unchanged.
-     */
-    val isCaughtUp: Boolean = false
+    val displayText: String             // Text to show on button (e.g., "Resume S1E2", "Play S1E3")
 )

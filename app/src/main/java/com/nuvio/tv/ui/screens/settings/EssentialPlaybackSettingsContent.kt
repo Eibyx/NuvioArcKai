@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.screens.settings
 
 import com.nuvio.tv.ui.theme.NuvioTheme
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,12 +16,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.tv.R
+import com.nuvio.tv.core.build.AppFeaturePolicy
 import com.nuvio.tv.data.local.AudioLanguageOption
 import com.nuvio.tv.data.local.StreamAutoPlayMode
 import com.nuvio.tv.data.local.SubtitleLanguageOption
@@ -42,13 +45,13 @@ fun EssentialPlaybackSettingsContent(
     val settings = playerSettings
 
     val listState = rememberLazyListState()
-    SettingsJumpScroll(listState, SettingsCategory.PLAYBACK)
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+            contentPadding = PaddingValues(start = 9.dp, top = 23.dp, end = 9.dp, bottom = 30.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "header") {
                 SettingsDetailHeader(
@@ -65,7 +68,6 @@ fun EssentialPlaybackSettingsContent(
                             StreamAutoPlayMode.FIRST_STREAM -> stringResource(R.string.stream_auto_play_first_stream)
                             StreamAutoPlayMode.MANUAL -> stringResource(R.string.stream_auto_play_manual_short)
                             StreamAutoPlayMode.REGEX_MATCH -> stringResource(R.string.stream_auto_play_smart_match)
-                            StreamAutoPlayMode.QUALITY_RANK -> stringResource(R.string.stream_auto_play_quality_rank)
                             null -> ""
                         },
                         onClick = {
@@ -108,20 +110,22 @@ fun EssentialPlaybackSettingsContent(
                         },
                         enabled = settings != null
                     )
-                    SettingsToggleRow(
-                        title = stringResource(R.string.essential_p2p_streams),
-                        subtitle = stringResource(R.string.essential_p2p_streams_subtitle),
-                        checked = torrentSettings?.p2pEnabled == true,
-                        onToggle = {
-                            val current = torrentSettings ?: return@SettingsToggleRow
-                            if (current.p2pEnabled) {
-                                viewModel.setP2pEnabled(false)
-                            } else {
-                                showP2pConsentDialog = true
-                            }
-                        },
-                        enabled = torrentSettings != null
-                    )
+                    if (AppFeaturePolicy.torrentEnabled) {
+                        SettingsToggleRow(
+                            title = stringResource(R.string.essential_p2p_streams),
+                            subtitle = stringResource(R.string.essential_p2p_streams_subtitle),
+                            checked = torrentSettings?.p2pEnabled == true,
+                            onToggle = {
+                                val current = torrentSettings ?: return@SettingsToggleRow
+                                if (current.p2pEnabled) {
+                                    viewModel.setP2pEnabled(false)
+                                } else {
+                                    showP2pConsentDialog = true
+                                }
+                            },
+                            enabled = torrentSettings != null
+                        )
+                    }
                 }
             }
             item(key = "subtitles_audio") {

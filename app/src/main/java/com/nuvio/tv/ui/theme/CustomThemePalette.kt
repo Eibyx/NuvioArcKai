@@ -10,7 +10,8 @@ fun CustomThemeColors.toColorPalette(): ThemeColorPalette {
     val accent = gradient[1]
     val brushColors = if (isSolid) listOf(accent) else gradient
     fun surface(base: Long, tint: Float) = lerp(Color(base), accent, tint)
-    fun foreground(color: Color) = if (color.luminance() > 0.179f) Color.Black else Color.White
+    // Up to here white keeps a contrast of 3:1, and black over a pure red or blue is hard to read.
+    fun foreground(color: Color) = if (color.luminance() > 0.28f) Color.Black else Color.White
 
     return ThemeColorPalette(
         secondary = accent,

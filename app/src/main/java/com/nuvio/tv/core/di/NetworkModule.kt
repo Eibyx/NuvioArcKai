@@ -4,21 +4,20 @@ import android.content.Context
 import android.util.Log
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.network.NoDelaySocketFactory
-import com.nuvio.tv.core.network.ReportTransport
+import com.nuvio.tv.core.tmdb.TmdbGate
+import com.nuvio.tv.core.tmdb.TmdbSigner
+import com.nuvio.tv.data.local.TmdbKeyStore
+import com.nuvio.tv.data.remote.api.AddonApi
 import com.nuvio.tv.data.remote.api.AniSkipApi
 import com.nuvio.tv.data.remote.api.AnimeSkipApi
-import com.nuvio.tv.data.remote.api.AddonApi
-import com.nuvio.tv.data.remote.api.AllDebridApi
-import com.nuvio.tv.data.remote.api.AuthDiagnosticReportApi
 import com.nuvio.tv.data.remote.api.GitHubReleaseApi
 import com.nuvio.tv.data.remote.api.SupportersApi
 import com.nuvio.tv.data.remote.api.TraktApi
 import com.nuvio.tv.data.remote.api.TrailerApi
 import com.nuvio.tv.data.remote.api.IntroDbApi
-import com.nuvio.tv.data.remote.api.ImdbTapframeApi
 import com.nuvio.tv.data.remote.api.MDBListApi
 import com.nuvio.tv.data.remote.api.ParentalGuideApi
-import com.nuvio.tv.data.remote.api.ReportRelayApi
+import com.nuvio.tv.data.remote.api.PlaybackIssueReportApi
 import com.nuvio.tv.data.remote.api.PremiumizeApi
 import com.nuvio.tv.data.remote.api.RealDebridApi
 import com.nuvio.tv.data.remote.api.SeriesGraphApi
@@ -32,7 +31,6 @@ import com.nuvio.tv.data.simkl.SimklAuthError
 import com.nuvio.tv.data.simkl.SimklAuthStorage
 import com.nuvio.tv.data.simkl.defaultSimklApiConfiguration
 import com.nuvio.tv.LocaleCache
-import com.nuvio.tv.core.logging.redactLinksForLog
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import dagger.Module
@@ -41,13 +39,15 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import okhttp3.Cache
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
-import com.nuvio.tv.core.network.ArcDns
 import com.nuvio.tv.core.network.IPv4FirstDns
-import com.nuvio.tv.core.network.ServerTrust
+import com.nuvio.tv.core.network.worksOnAndroid70
+import com.nuvio.tv.core.build.AppFeaturePolicy
+import com.nuvio.tv.core.diagnostics.SentryNetworkBreadcrumbInterceptor
 import java.io.File
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
@@ -92,12 +92,6 @@ private fun buildAcceptLanguageHeader(): String {
     }
 }
 
-/**
- * Masks credentials in a line about to be logged (query keys such as MDBList `apikey`, addon
- * configs and keys in the path), keeping the rest of the URL so logs stay useful.
- */
-internal fun redactCredentialQueryParams(message: String): String = message.redactLinksForLog()
-
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
@@ -114,6 +108,13 @@ object NetworkModule {
     fun provideOkHttpClient(@ApplicationContext context: Context): OkHttpClient {
         return OkHttpClient.Builder()
             .dns(IPv4FirstDns())
+            // Raise per-host concurrency so search fan-out across many catalogs on the same
+            // addon host isn't serialized at OkHttp's default of 5; cap global in-flight
+            // below the default 64 to bound peak response buffering on low-RAM boxes.
+            .dispatcher(Dispatcher().apply {
+                maxRequests = 32
+                maxRequestsPerHost = 12
+            })
             .socketFactory(NoDelaySocketFactory)
             // Keep separate from the old trust-all cache. Cached responses bypass a new TLS handshake.
             .cache(Cache(File(context.cacheDir, "http_cache_v2"), 50L * 1024 * 1024)) // 50 MB disk cache
@@ -127,26 +128,7 @@ object NetworkModule {
                     .build()
                 chain.proceed(request)
             }
-            // An application interceptor sees cache hits; a network interceptor
-            // never does. Logs whether the HTTP cache served each API call, one
-            // line per call.
-            .addInterceptor { chain ->
-                val response = chain.proceed(chain.request())
-                val served = when {
-                    response.cacheResponse != null && response.networkResponse != null -> "validated"
-                    response.cacheResponse != null -> "cache"
-                    else -> "network"
-                }
-                val cc = response.header("Cache-Control") ?: "none"
-                val age = response.header("Age") ?: "none"
-                val reqHost = chain.request().url.host
-                android.util.Log.i(
-                    "NuvioCache",
-                    "HTTP_CACHE served=$served code=${response.code} " +
-                        "cc=$cc age=$age host=$reqHost"
-                )
-                response
-            }
+            .apply { if (!AppFeaturePolicy.liteMode) addInterceptor(SentryNetworkBreadcrumbInterceptor()) }
             // Prevent OkHttp from caching error responses (4xx/5xx).
             .addNetworkInterceptor { chain ->
                 val response = chain.proceed(chain.request())
@@ -158,22 +140,13 @@ object NetworkModule {
                     response
                 }
             }
-            .addInterceptor(
-                HttpLoggingInterceptor(
-                    object : HttpLoggingInterceptor.Logger {
-                        override fun log(message: String) {
-                            HttpLoggingInterceptor.Logger.DEFAULT.log(
-                                redactCredentialQueryParams(message)
-                            )
-                        }
-                    }
-                ).apply {
-                    level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC
-                            else HttpLoggingInterceptor.Level.NONE
-                }
-            )
+            .apply {
+                if (BuildConfig.DEBUG) addInterceptor(
+                    HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC }
+                )
+            }
+            .worksOnAndroid70()
             .build()
-            .also { ArcDns.onChange(it.connectionPool::evictAll) }
     }
 
     /**
@@ -200,7 +173,8 @@ object NetworkModule {
         return okHttpClient.newBuilder()
             .cache(Cache(File(context.cacheDir, "addon_http_cache"), 50L * 1024 * 1024))
             .sslSocketFactory(sslContext.socketFactory, trustAllManager)
-            .hostnameVerifier(ServerTrust.uncheckedClientVerifier)
+            .hostnameVerifier { _, _ -> true }
+            .worksOnAndroid70()
             .build()
     }
 
@@ -220,10 +194,11 @@ object NetworkModule {
                 .build()
             chain.proceed(request)
         }
-        .addInterceptor(HttpLoggingInterceptor().apply {
-            level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC
-            else HttpLoggingInterceptor.Level.NONE
-        })
+        .apply {
+            if (BuildConfig.DEBUG) addInterceptor(
+                HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC }
+            )
+        }
         .build()
 
     @Provides
@@ -243,44 +218,8 @@ object NetworkModule {
                     .build()
                 chain.proceed(request)
             }
-            .build()
-
-    /**
-     * TLS-validating client for fixed commercial endpoints (TMDB, Trakt).
-     * The shared client above disables certificate/hostname validation as a
-     * compatibility measure for self-hosted addons and stale TV trust stores;
-     * api.themoviedb.org and api.trakt.tv have valid certs and no self-hosting
-     * variability, so they should not inherit that bypass -
-     * particularly Trakt, whose requests carry an OAuth token.
-     */
-    @Provides
-    @Singleton
-    @Named("validated")
-    fun provideValidatedOkHttpClient(@ApplicationContext context: Context): OkHttpClient =
-        OkHttpClient.Builder()
-            .dns(IPv4FirstDns())
-            .socketFactory(NoDelaySocketFactory)
-            .cache(Cache(File(context.cacheDir, "http_cache_validated"), 20L * 1024 * 1024))
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .addInterceptor { chain ->
-                val version = BuildConfig.VERSION_NAME.ifBlank { "dev" }
-                val request = chain.request().newBuilder()
-                    .header("User-Agent", "Nuvio/$version")
-                    .header("Accept-Language", buildAcceptLanguageHeader())
-                    .build()
-                chain.proceed(request)
-            }
-            .addNetworkInterceptor { chain ->
-                val response = chain.proceed(chain.request())
-                if (!response.isSuccessful) {
-                    response.newBuilder()
-                        .header("Cache-Control", "no-store")
-                        .build()
-                } else {
-                    response
-                }
-            }
+            .apply { if (!AppFeaturePolicy.liteMode) addInterceptor(SentryNetworkBreadcrumbInterceptor()) }
+            .worksOnAndroid70()
             .build()
 
     @Provides
@@ -320,7 +259,7 @@ object NetworkModule {
     @Singleton
     @Named("trakt")
     fun provideTraktOkHttpClient(
-        @Named("validated") okHttpClient: OkHttpClient
+        okHttpClient: OkHttpClient
     ): OkHttpClient = okHttpClient.newBuilder()
         .addInterceptor { chain ->
             val request = chain.request()
@@ -392,13 +331,15 @@ object NetworkModule {
     @Provides
     @Singleton
     @Named("tmdb")
-    fun provideTmdbRetrofit(
-        @Named("validated") okHttpClient: OkHttpClient,
-        moshi: Moshi
-    ): Retrofit =
+    fun provideTmdbRetrofit(okHttpClient: OkHttpClient, moshi: Moshi, keys: TmdbKeyStore): Retrofit =
         Retrofit.Builder()
             .baseUrl("https://api.themoviedb.org/3/")
-            .client(okHttpClient)
+            .client(
+                okHttpClient.newBuilder()
+                    .addInterceptor(TmdbGate(keys::current))
+                    .addNetworkInterceptor(TmdbSigner(keys::current))
+                    .build()
+            )
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
 
@@ -455,24 +396,6 @@ object NetworkModule {
     @Singleton
     fun provideRealDebridApi(@Named("realdebrid") retrofit: Retrofit): RealDebridApi =
         retrofit.create(RealDebridApi::class.java)
-
-    @Provides
-    @Singleton
-    @Named("alldebrid")
-    fun provideAllDebridRetrofit(
-        @Named("directDebrid") okHttpClient: OkHttpClient,
-        moshi: Moshi
-    ): Retrofit =
-        Retrofit.Builder()
-            .baseUrl("https://api.alldebrid.com/")
-            .client(okHttpClient)
-            .addConverterFactory(MoshiConverterFactory.create(moshi))
-            .build()
-
-    @Provides
-    @Singleton
-    fun provideAllDebridApi(@Named("alldebrid") retrofit: Retrofit): AllDebridApi =
-        retrofit.create(AllDebridApi::class.java)
 
     @Provides
     @Singleton
@@ -620,22 +543,17 @@ object NetworkModule {
     @Provides
     @Singleton
     @Named("playbackReports")
-    fun providePlaybackReportsRetrofit(@ApplicationContext context: Context, okHttpClient: OkHttpClient, moshi: Moshi): Retrofit =
+    fun providePlaybackReportsRetrofit(okHttpClient: OkHttpClient, moshi: Moshi): Retrofit =
         Retrofit.Builder()
             .baseUrl(normalizedBaseUrl(BuildConfig.PLAYBACK_REPORTS_BASE_URL, "https://localhost/"))
-            .client(ReportTransport.client(context, okHttpClient, BuildConfig.REPORTS_SIGNING_KEY))
+            .client(okHttpClient)
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
 
     @Provides
     @Singleton
-    fun provideReportRelayApi(@Named("playbackReports") retrofit: Retrofit): ReportRelayApi =
-        retrofit.create(ReportRelayApi::class.java)
-
-    @Provides
-    @Singleton
-    fun provideAuthDiagnosticReportApi(@Named("playbackReports") retrofit: Retrofit): AuthDiagnosticReportApi =
-        retrofit.create(AuthDiagnosticReportApi::class.java)
+    fun providePlaybackIssueReportApi(@Named("playbackReports") retrofit: Retrofit): PlaybackIssueReportApi =
+        retrofit.create(PlaybackIssueReportApi::class.java)
 
     // --- Trailer API ---
 
@@ -694,26 +612,4 @@ object NetworkModule {
     @Singleton
     fun provideSeriesGraphApi(@Named("seriesGraph") retrofit: Retrofit): SeriesGraphApi =
         retrofit.create(SeriesGraphApi::class.java)
-
-    @Provides
-    @Singleton
-    @Named("imdbTapframe")
-    fun provideImdbTapframeRetrofit(okHttpClient: OkHttpClient, moshi: Moshi): Retrofit {
-        val rawBaseUrl = BuildConfig.IMDB_TAPFRAME_API_BASE_URL
-        val normalizedBaseUrl = if (rawBaseUrl.isNotBlank()) {
-            if (rawBaseUrl.endsWith('/')) rawBaseUrl else "$rawBaseUrl/"
-        } else {
-            "http://localhost/"
-        }
-        return Retrofit.Builder()
-            .baseUrl(normalizedBaseUrl)
-            .client(okHttpClient)
-            .addConverterFactory(MoshiConverterFactory.create(moshi))
-            .build()
-    }
-
-    @Provides
-    @Singleton
-    fun provideImdbTapframeApi(@Named("imdbTapframe") retrofit: Retrofit): ImdbTapframeApi =
-        retrofit.create(ImdbTapframeApi::class.java)
 }

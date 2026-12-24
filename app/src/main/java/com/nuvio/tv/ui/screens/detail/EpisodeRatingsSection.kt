@@ -1,299 +1,271 @@
 package com.nuvio.tv.ui.screens.detail
 
-import com.nuvio.tv.ui.theme.NuvioTheme
-
-import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
+import com.nuvio.tv.core.util.tr
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
-import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import com.nuvio.tv.R
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtMost
+import androidx.compose.ui.unit.coerceIn
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nuvio.tv.domain.model.Video
+import com.nuvio.tv.ui.kai.KAI_SCROLL_SPEC
+import com.nuvio.tv.ui.kai.KaiMargin
+import com.nuvio.tv.ui.kai.KaiSection
+import com.nuvio.tv.ui.kai.kaiGlass
+import com.nuvio.tv.ui.kai.kaiInk
+import com.nuvio.tv.ui.kai.kaiNameStyle
+import com.nuvio.tv.ui.kai.kaiRing
+import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.localizeEpisodeTitle
+import java.util.Locale
 
-@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalComposeUiApi::class)
+private val BLOCK_HEIGHT = 185.dp
+private val CELL_WIDTH = 49.dp
+private val CELL_WIDTH_MAX = 92.dp
+private val CELL_HEIGHT = 41.dp
+private val CELL_GAP = 6.dp
+private val GRID_PADDING = 17.dp
+private val SEASON_LABEL = 36.dp
+
+@Immutable
+private class RatingSeason(val number: Int, val episodes: List<Video>)
+
+/** Whether [EpisodeRatingsSection] would have something to say. */
+internal fun hasEpisodeRatingsToShow(
+    episodes: List<Video>,
+    ratings: Map<Pair<Int, Int>, Double>,
+    isLoading: Boolean
+): Boolean = (isLoading || ratings.isNotEmpty()) && episodes.any { (it.season ?: 0) > 0 && it.episode != null }
+
+internal fun Double.oneDecimal(): String = String.format(Locale.getDefault(), "%.1f", this)
+
+/** The rating of every episode of a series in one picture, across the whole page. */
 @Composable
-fun EpisodeRatingsSection(
+internal fun EpisodeRatingsSection(
     episodes: List<Video>,
     ratings: Map<Pair<Int, Int>, Double>,
     isLoading: Boolean,
-    error: String?,
+    onEpisodeClick: (Video) -> Unit,
     modifier: Modifier = Modifier,
-    title: String = "Ratings",
-    upFocusRequester: FocusRequester? = null,
-    downFocusRequester: FocusRequester? = null,
-    firstItemFocusRequester: FocusRequester? = null,
-    ratingsGridFocusRequester: FocusRequester? = null
+    sectionFocusRequester: FocusRequester? = null
 ) {
-    val seasonNumbers = remember(episodes) {
-        episodes
-            .mapNotNull { it.season }
-            .filter { it > 0 } // Never show specials season (S0)
-            .distinct()
-            .sorted()
+    val seasons = remember(episodes) {
+        episodes.filter { (it.season ?: 0) > 0 && it.episode != null }
+            .groupBy { it.season ?: 0 }
+            .toSortedMap()
+            .map { (number, list) -> RatingSeason(number, list.distinctBy { it.episode }.sortedBy { it.episode }) }
     }
-    val seasonSignature = remember(seasonNumbers) { seasonNumbers.joinToString(",") }
-    val seasonFocusRequesters = remember(seasonNumbers) {
-        seasonNumbers.associateWith { FocusRequester() }
-    }
-    val internalRatingsGridFocusRequester = remember { FocusRequester() }
-    val effectiveRatingsGridFocusRequester = ratingsGridFocusRequester ?: internalRatingsGridFocusRequester
-    val firstEpisodeRatingFocusRequester = remember { FocusRequester() }
-    val defaultSeason = remember(seasonNumbers) {
-        seasonNumbers.firstOrNull { it > 0 } ?: seasonNumbers.firstOrNull() ?: 0
-    }
-    var selectedSeason by rememberSaveable(seasonSignature) {
-        mutableIntStateOf(defaultSeason)
+    if (seasons.isEmpty() || !(isLoading || ratings.isNotEmpty())) return
+
+    var row by rememberSaveable { mutableIntStateOf(0) }
+    var column by rememberSaveable { mutableIntStateOf(0) }
+    var gridFocused by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val note = seasons.getOrNull(row)?.episodes?.getOrNull(column)?.takeIf { gridFocused }?.let { episode ->
+        val rating = ratings[(episode.season ?: 0) to (episode.episode ?: 0)]
+        tr("T", "S") + "${episode.season} E${episode.episode}  ${episode.title.localizeEpisodeTitle(context)}" +
+            (rating?.let { "  ${it.oneDecimal()}" } ?: "")
     }
 
-    LaunchedEffect(seasonNumbers, defaultSeason) {
-        if (selectedSeason !in seasonNumbers) {
-            selectedSeason = defaultSeason
-        }
-    }
-
-    val episodesForSeason = remember(episodes, selectedSeason) {
-        episodes
-            .filter { it.season == selectedSeason && it.episode != null }
-            .distinctBy { it.season to it.episode }
-            .sortedBy { it.episode }
-    }
-    val defaultChipColor = NuvioTheme.colors.BackgroundCard
-    val defaultChipTextColor = NuvioTheme.colors.TextSecondary
-    val seasonRatings = remember(episodesForSeason, ratings) {
-        episodesForSeason.mapNotNull { episode ->
-            val season = episode.season ?: return@mapNotNull null
-            val episodeNumber = episode.episode ?: return@mapNotNull null
-            val rating = ratings[season to episodeNumber]
-            val ratingText = rating?.let { String.format("%.1f", it) } ?: "—"
-            val chipColor = rating?.let(::ratingColor) ?: defaultChipColor
-            val chipTextColor = rating?.let(::ratingTextColor) ?: defaultChipTextColor
-            EpisodeRatingChipUi(
-                id = episode.id,
-                seasonNumber = season,
-                episodeNumber = episodeNumber,
-                ratingText = ratingText,
-                chipColor = chipColor,
-                chipTextColor = chipTextColor
+    KaiSection(title = tr("Nota de cada episodio", "Rating of each episode"), note = note, modifier = modifier) {
+        BoxWithConstraints(Modifier.padding(start = KaiMargin, end = KaiMargin, top = 12.dp, bottom = 4.dp)) {
+            val longest = remember(seasons) { seasons.maxOf { it.episodes.size } }
+            // A short season gets wider cells, so its picture does not leave half of the page empty.
+            val forCells = maxWidth - GRID_PADDING * 2 - SEASON_LABEL
+            val cellWidth = (forCells / longest - CELL_GAP).coerceIn(CELL_WIDTH, CELL_WIDTH_MAX)
+            val width = (GRID_PADDING * 2 + SEASON_LABEL + (cellWidth + CELL_GAP) * longest - CELL_GAP).coerceAtMost(maxWidth)
+            val height = GRID_PADDING * 2 + (CELL_HEIGHT + CELL_GAP) * seasons.size - CELL_GAP
+            RatingsGrid(
+                seasons = seasons,
+                ratings = ratings,
+                cellWidth = cellWidth,
+                row = row,
+                column = column,
+                onMove = { newRow, newColumn ->
+                    row = newRow
+                    column = newColumn
+                },
+                onFocus = { gridFocused = it },
+                onEpisodeClick = onEpisodeClick,
+                modifier = Modifier
+                    .then(if (sectionFocusRequester != null) Modifier.focusRequester(sectionFocusRequester) else Modifier)
+                    .width(width)
+                    .height(height.coerceAtMost(BLOCK_HEIGHT))
             )
         }
     }
-    val hasTitle = title.isNotBlank()
-    val currentUpFocusRequester by rememberUpdatedState(upFocusRequester)
-    val currentDownFocusRequester by rememberUpdatedState(downFocusRequester)
-    val selectedSeasonRequester = firstItemFocusRequester
-        ?: seasonFocusRequesters[selectedSeason]
-        ?: FocusRequester.Default
+}
 
-    Column(
+/**
+ * Every episode of the series as one picture: a single stop for the focus, and the arrows move
+ * inside of it. Drawn on one canvas, so a series with hundreds of episodes costs the same.
+ */
+@Composable
+private fun RatingsGrid(
+    seasons: List<RatingSeason>,
+    ratings: Map<Pair<Int, Int>, Double>,
+    cellWidth: Dp,
+    row: Int,
+    column: Int,
+    onMove: (row: Int, column: Int) -> Unit,
+    onFocus: (Boolean) -> Unit,
+    onEpisodeClick: (Video) -> Unit,
+    modifier: Modifier
+) {
+    val ink = kaiInk()
+    val shape = RoundedCornerShape(18.dp)
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    val numberStyle = kaiNameStyle().copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    val written = remember(numberStyle) { HashMap<String, TextLayoutResult>() }
+    fun layout(text: String) = written.getOrPut(text) { measurer.measure(text, numberStyle) }
+    var focused by remember { mutableStateOf(false) }
+    var space by remember { mutableStateOf(Size.Zero) }
+    val scrollX = remember { Animatable(0f) }
+    val scrollY = remember { Animatable(0f) }
+    val stepX = with(density) { (cellWidth + CELL_GAP).toPx() }
+    val stepY = with(density) { (CELL_HEIGHT + CELL_GAP).toPx() }
+    val current = seasons[row.coerceIn(seasons.indices)]
+    val longest = remember(seasons) { seasons.maxOf { it.episodes.size } }
+    val ringBrush = NuvioTheme.focusRing.brush()
+
+    // The cell in use stays in sight, with the next one showing.
+    LaunchedEffect(column, space, stepX, longest) {
+        if (space == Size.Zero) return@LaunchedEffect
+        scrollX.animateTo(follow(scrollX.value, column, stepX, space.width, longest), KAI_SCROLL_SPEC)
+    }
+    LaunchedEffect(row, space, stepY) {
+        if (space == Size.Zero) return@LaunchedEffect
+        scrollY.animateTo(follow(scrollY.value, row, stepY, space.height, seasons.size), KAI_SCROLL_SPEC)
+    }
+
+    Row(
         modifier = modifier
-            .fillMaxWidth()
-            .padding(top = if (hasTitle) 14.dp else 6.dp, bottom = NuvioTheme.spacing.sm)
+            .kaiGlass(shape)
+            .kaiRing(ringBrush, shape, visible = { if (focused) 1f else 0f })
+            .onFocusChanged {
+                focused = it.isFocused
+                onFocus(it.isFocused)
+            }
+            .onKeyEvent { event ->
+                val moved = when (event.key) {
+                    Key.DirectionRight -> if (column < current.episodes.lastIndex) row to column + 1 else null
+                    Key.DirectionLeft -> if (column > 0) row to column - 1 else null
+                    Key.DirectionDown -> seasons.getOrNull(row + 1)
+                        ?.let { row + 1 to column.coerceAtMost(it.episodes.lastIndex) }
+                    Key.DirectionUp -> seasons.getOrNull(row - 1)
+                        ?.let { row - 1 to column.coerceAtMost(it.episodes.lastIndex) }
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                        if (event.type == KeyEventType.KeyUp) {
+                            current.episodes.getOrNull(column)?.let(onEpisodeClick)
+                        }
+                        return@onKeyEvent true
+                    }
+                    else -> null
+                }
+                if (moved == null) return@onKeyEvent false
+                if (event.type == KeyEventType.KeyDown) onMove(moved.first, moved.second)
+                true
+            }
+            .focusable()
+            .semantics { contentDescription = tr("Nota de cada episodio", "Rating of each episode") }
+            .padding(GRID_PADDING)
     ) {
-        if (hasTitle) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = NuvioTheme.colors.TextPrimary,
-                modifier = Modifier.padding(start = detailStartInset, end = NuvioTheme.spacing.xxxl)
-            )
+        Canvas(Modifier.width(SEASON_LABEL).fillMaxHeight().clipToBounds()) {
+            seasons.forEachIndexed { index, season ->
+                val top = index * stepY - scrollY.value
+                if (top > size.height || top + stepY < 0f) return@forEachIndexed
+                val text = layout(tr("T${season.number}", "S${season.number}"))
+                drawText(text, ink, Offset(0f, top + (CELL_HEIGHT.toPx() - text.size.height) / 2f))
+            }
         }
-
-        when {
-            isLoading -> {
-                Text(
-                    text = stringResource(R.string.ratings_loading),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NuvioTheme.colors.TextSecondary,
-                    modifier = Modifier.padding(start = detailStartInset, end = NuvioTheme.spacing.xxxl, top = NuvioTheme.spacing.md, bottom = NuvioTheme.spacing.md)
-                )
-            }
-            error != null -> {
-                Text(
-                    text = error,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NuvioTheme.colors.TextSecondary,
-                    modifier = Modifier.padding(start = detailStartInset, end = NuvioTheme.spacing.xxxl, top = NuvioTheme.spacing.md, bottom = NuvioTheme.spacing.md)
-                )
-            }
-            seasonNumbers.isEmpty() -> {
-                Text(
-                    text = stringResource(R.string.ratings_unavailable),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NuvioTheme.colors.TextSecondary,
-                    modifier = Modifier.padding(start = detailStartInset, end = NuvioTheme.spacing.xxxl, top = NuvioTheme.spacing.md, bottom = NuvioTheme.spacing.md)
-                )
-            }
-            else -> {
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRestorer { selectedSeasonRequester }
-                        .focusGroup(),
-                    contentPadding = PaddingValues(start = detailStartInset, end = NuvioTheme.spacing.xxxl, top = 6.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(seasonNumbers, key = { it }) { season ->
-                        val isSelected = season == selectedSeason
-                        val focusRequester = if (isSelected) {
-                            selectedSeasonRequester
-                        } else {
-                            seasonFocusRequesters.getValue(season)
-                        }
-
-                        Card(
-                            onClick = { selectedSeason = season },
-                            modifier = Modifier
-                                .focusRequester(focusRequester)
-                                .focusProperties {
-                                    val upRequester = currentUpFocusRequester
-                                    if (upRequester != null) up = upRequester
-                                    down = effectiveRatingsGridFocusRequester
-                                }
-                                .onFocusChanged { state ->
-                                    if (state.isFocused && selectedSeason != season) {
-                                        selectedSeason = season
-                                    }
-                                }
-                                .semantics {
-                                    role = Role.Tab
-                                    selected = isSelected
-                                },
-                            shape = CardDefaults.shape(shape = RoundedCornerShape(14.dp)),
-                            colors = CardDefaults.colors(
-                                containerColor = if (isSelected) {
-                                    NuvioTheme.colors.FocusBackground
-                                } else {
-                                    NuvioTheme.colors.BackgroundCard
-                                },
-                                focusedContainerColor = NuvioTheme.colors.FocusBackground
-                            ),
-                            border = CardDefaults.border(
-                                focusedBorder = Border(
-                                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                                    shape = RoundedCornerShape(14.dp)
-                                )
-                            ),
-                            scale = CardDefaults.scale(focusedScale = 1f)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.ratings_season_label, season),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = NuvioTheme.colors.TextPrimary,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                            )
-                        }
+        Canvas(
+            Modifier.weight(1f).fillMaxHeight().clipToBounds()
+        ) {
+            if (space != size) space = size
+            val cell = Size(cellWidth.toPx(), CELL_HEIGHT.toPx())
+            val corner = CornerRadius(9.dp.toPx())
+            val firstColumn = (scrollX.value / stepX).toInt().coerceAtLeast(0)
+            val lastColumn = ((scrollX.value + size.width) / stepX).toInt()
+            seasons.forEachIndexed { index, season ->
+                val top = index * stepY - scrollY.value
+                if (top > size.height || top + stepY < 0f) return@forEachIndexed
+                for (n in firstColumn..minOf(lastColumn, longest - 1)) {
+                    val at = Offset(n * stepX - scrollX.value, top)
+                    val episode = season.episodes.getOrNull(n)
+                    val rating = episode?.let { ratings[season.number to (it.episode ?: 0)] }
+                    val fill = rating?.let(::ratingColor)
+                    if (fill != null) {
+                        drawRoundRect(fill, at, cell, corner)
+                    } else {
+                        drawRoundRect(
+                            color = ink.copy(alpha = if (episode != null) 0.30f else 0.12f),
+                            topLeft = at,
+                            size = cell,
+                            cornerRadius = corner,
+                            style = Stroke(1.dp.toPx())
+                        )
                     }
-                }
-
-                Text(
-                    text = stringResource(R.string.ratings_season_summary, selectedSeason, episodesForSeason.size),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = NuvioTheme.colors.TextTertiary,
-                    modifier = Modifier.padding(start = detailStartInset, end = NuvioTheme.spacing.xxxl, top = NuvioTheme.spacing.xxs, bottom = NuvioTheme.spacing.xxs)
-                )
-
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(effectiveRatingsGridFocusRequester)
-                        .focusRestorer(firstEpisodeRatingFocusRequester)
-                        .focusGroup(),
-                    contentPadding = PaddingValues(start = detailStartInset, end = NuvioTheme.spacing.xxxl, top = 6.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(seasonRatings, key = { "${it.seasonNumber}:${it.episodeNumber}" }) { episodeRating ->
-                        val isFirstEpisode = episodeRating == seasonRatings.firstOrNull()
-
-                        // These chips only display a rating and have no action, but their focus is
-                        // load-bearing: the season tabs point "down" at this row and the row's
-                        // focusRestorer resolves to the first chip, so dropping them from the D-pad
-                        // order would strand the whole ratings row. Keep the stop and name it.
-                        val ratingDescription =
-                            "S${episodeRating.seasonNumber}E${episodeRating.episodeNumber}, ${episodeRating.ratingText}"
-
-                        Card(
-                            onClick = { },
-                            modifier = Modifier
-                                .focusProperties {
-                                    up = selectedSeasonRequester
-                                    val downRequester = currentDownFocusRequester
-                                    if (downRequester != null) down = downRequester
-                                }
-                                .then(
-                                    if (isFirstEpisode) Modifier.focusRequester(firstEpisodeRatingFocusRequester) else Modifier
-                                )
-                                // (tv-material3's Card only has the clickable overload, so the
-                                // empty onClick stays; clearAndSetSemantics replaces the chip's two
-                                // Texts with one name that carries both the episode and its rating.)
-                                .clearAndSetSemantics { contentDescription = ratingDescription },
-                            shape = CardDefaults.shape(shape = RoundedCornerShape(14.dp)),
-                            colors = CardDefaults.colors(
-                                containerColor = episodeRating.chipColor,
-                                focusedContainerColor = episodeRating.chipColor
-                            ),
-                            border = CardDefaults.border(
-                                focusedBorder = Border(
-                                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                                    shape = RoundedCornerShape(14.dp)
-                                )
-                            ),
-                            scale = CardDefaults.scale(focusedScale = 1.03f)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .size(width = 72.dp, height = 46.dp)
-                                    .padding(horizontal = NuvioTheme.spacing.sm, vertical = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.ratings_episode_label, episodeRating.episodeNumber),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = episodeRating.chipTextColor
-                                )
-                                Text(
-                                    text = episodeRating.ratingText,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = episodeRating.chipTextColor
-                                )
-                            }
-                        }
+                    if (episode != null) {
+                        val text = layout(rating?.oneDecimal() ?: "–")
+                        drawText(
+                            text,
+                            if (fill == null) ink else if (fill.luminance() > 0.26f) Color(0xFF0B1020) else Color.White,
+                            Offset(at.x + (cell.width - text.size.width) / 2f, at.y + (cell.height - text.size.height) / 2f)
+                        )
+                    }
+                    if (focused && index == row && n == column) {
+                        val out = 2.dp.toPx()
+                        drawRoundRect(
+                            color = ink,
+                            topLeft = at + Offset(out / 2f, out / 2f),
+                            size = Size(cell.width - out, cell.height - out),
+                            cornerRadius = corner,
+                            style = Stroke(out)
+                        )
                     }
                 }
             }
@@ -301,30 +273,34 @@ fun EpisodeRatingsSection(
     }
 }
 
-private fun ratingColor(value: Double): androidx.compose.ui.graphics.Color {
+private fun follow(now: Float, index: Int, step: Float, space: Float, count: Int): Float {
+    val start = index * step
+    val limit = (count * step - space).coerceAtLeast(0f)
     return when {
-        value >= 9.7 -> androidx.compose.ui.graphics.Color(0xFF1DA1F3)
-        value >= 9.0 -> androidx.compose.ui.graphics.Color(0xFF186A3B)
-        value >= 8.0 -> androidx.compose.ui.graphics.Color(0xFF28B463)
-        value >= 7.5 -> androidx.compose.ui.graphics.Color(0xFFF4D03F)
-        value >= 7.0 -> androidx.compose.ui.graphics.Color(0xFFF39C12)
-        value >= 6.0 -> androidx.compose.ui.graphics.Color(0xFFE74C3C)
-        else -> androidx.compose.ui.graphics.Color(0xFF633974)
-    }
+        start - step < now -> start - step
+        start + step * 2 > now + space -> start + step * 2 - space
+        else -> now
+    }.coerceIn(0f, limit)
 }
 
-private fun ratingTextColor(value: Double): Color {
-    return when {
-        value >= 7.0 && value < 8.0 -> Color(0xFF1D1D1F)
-        else -> Color.White
-    }
+/** From violet, the lowest, to yellow, the best. */
+private fun ratingColor(value: Double): Color {
+    val stops = RATING_COLORS
+    val above = stops.indexOfFirst { value < it.first }
+    if (above == 0) return stops.first().second
+    if (above < 0) return stops.last().second
+    val (from, low) = stops[above - 1]
+    val (to, high) = stops[above]
+    return lerp(low, high, ((value - from) / (to - from)).toFloat())
 }
 
-private data class EpisodeRatingChipUi(
-    val id: String,
-    val seasonNumber: Int,
-    val episodeNumber: Int,
-    val ratingText: String,
-    val chipColor: Color,
-    val chipTextColor: Color
+private val RATING_COLORS = listOf(
+    5.0 to Color(0xFF4B2A83),
+    6.5 to Color(0xFF5A3BA6),
+    7.4 to Color(0xFF5B4BBE),
+    7.9 to Color(0xFF3B74C8),
+    8.3 to Color(0xFF1F9FAB),
+    8.8 to Color(0xFF45C28A),
+    9.2 to Color(0xFF93DD78),
+    9.6 to Color(0xFFECEE6C)
 )

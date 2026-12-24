@@ -6,14 +6,33 @@ internal object MpvStartupWatchdogPolicy {
     const val IDLE_AFTER_LOAD_MS = 4_000L
     const val STALL_TIMEOUT_MS = 20_000L
     const val ABSOLUTE_TIMEOUT_MS = 30_000L
-    const val CACHE_GROWTH_TIMEOUT_MS = 120_000L
     const val MIN_CACHE_GROWTH_SEC = 0.25
 
     val surfaceWaitTicks: Int = (SURFACE_WAIT_MS / POLL_INTERVAL_MS).toInt()
     val idleTicksLimit: Int = (IDLE_AFTER_LOAD_MS / POLL_INTERVAL_MS).toInt()
     val stallTicksLimit: Int = (STALL_TIMEOUT_MS / POLL_INTERVAL_MS).toInt()
     val absoluteTicksLimit: Int = (ABSOLUTE_TIMEOUT_MS / POLL_INTERVAL_MS).toInt()
-    val cacheGrowthTicksLimit: Int = (CACHE_GROWTH_TIMEOUT_MS / POLL_INTERVAL_MS).toInt()
+
+    // An MPEG-TS from the Usenet engine fills no demuxer cache while lavf probes it: it reads
+    // until every stream, Blu-ray PGS subtitles included, has parameters, then reads the last
+    // timestamps at the end of the file for the duration. A 76 GB disc clip took 16 s with
+    // part of it already fetched.
+    const val SLOW_PROBE_STALL_TIMEOUT_MS = 60_000L
+    const val SLOW_PROBE_ABSOLUTE_TIMEOUT_MS = 90_000L
+
+    data class Limits(val stallTicks: Int, val absoluteTicks: Int)
+
+    val defaultLimits = Limits(stallTicksLimit, absoluteTicksLimit)
+    val slowProbeLimits = Limits(
+        (SLOW_PROBE_STALL_TIMEOUT_MS / POLL_INTERVAL_MS).toInt(),
+        (SLOW_PROBE_ABSOLUTE_TIMEOUT_MS / POLL_INTERVAL_MS).toInt()
+    )
+
+    fun limitsFor(url: String, usenetSession: Boolean): Limits {
+        val path = url.substringBefore('#').substringBefore('?').lowercase()
+        val transportStream = path.endsWith(".m2ts") || path.endsWith(".mts") || path.endsWith(".ts")
+        return if (usenetSession && transportStream) slowProbeLimits else defaultLimits
+    }
 
     enum class Action {
         Continue,
@@ -28,7 +47,6 @@ internal object MpvStartupWatchdogPolicy {
         val idleTicks: Int = 0,
         val stallTicks: Int = 0,
         val absoluteTicks: Int = 0,
-        val cacheGrowthTicks: Int = 0,
     )
 
     data class Input(
@@ -37,6 +55,7 @@ internal object MpvStartupWatchdogPolicy {
         val idleActive: Boolean,
         val cacheProgressing: Boolean,
         val counters: Counters,
+        val limits: Limits = defaultLimits,
     )
 
     data class Step(
@@ -66,7 +85,7 @@ internal object MpvStartupWatchdogPolicy {
             if (idle >= idleTicksLimit) {
                 return Step(Action.IdleError, Counters())
             }
-            if (absolute >= absoluteTicksLimit) {
+            if (absolute >= input.limits.absoluteTicks) {
                 return Step(Action.AbsoluteTimeout, Counters())
             }
             return Step(
@@ -74,36 +93,21 @@ internal object MpvStartupWatchdogPolicy {
                 Counters(
                     idleTicks = idle,
                     stallTicks = input.counters.stallTicks,
-                    absoluteTicks = absolute,
-                    cacheGrowthTicks = input.counters.cacheGrowthTicks
+                    absoluteTicks = absolute
                 )
             )
         }
 
-        if (input.cacheProgressing) {
-            val growth = input.counters.cacheGrowthTicks + 1
-            if (growth >= cacheGrowthTicksLimit) {
-                return Step(Action.AbsoluteTimeout, Counters())
-            }
-            return Step(
-                Action.Continue,
-                Counters(absoluteTicks = input.counters.absoluteTicks, cacheGrowthTicks = growth)
-            )
-        }
-        if (absolute >= absoluteTicksLimit) {
+        if (absolute >= input.limits.absoluteTicks) {
             return Step(Action.AbsoluteTimeout, Counters())
         }
-        val stall = input.counters.stallTicks + 1
-        if (stall >= stallTicksLimit) {
+        val stall = if (input.cacheProgressing) 0 else input.counters.stallTicks + 1
+        if (stall >= input.limits.stallTicks) {
             return Step(Action.StallTimeout, Counters())
         }
         return Step(
             Action.Continue,
-            Counters(
-                stallTicks = stall,
-                absoluteTicks = absolute,
-                cacheGrowthTicks = input.counters.cacheGrowthTicks
-            )
+            Counters(stallTicks = stall, absoluteTicks = absolute)
         )
     }
 }

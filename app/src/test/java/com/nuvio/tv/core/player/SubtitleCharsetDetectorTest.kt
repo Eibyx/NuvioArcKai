@@ -119,6 +119,17 @@ class SubtitleCharsetDetectorTest {
     }
 
     @Test
+    fun repairsDoubleEncodedHebrewUtf8ThroughTheHotPathGuard() {
+        val gibberishLatin1Utf8Text = "46\n00:04:42,243 --> 00:04:45,387\næåäï, äçæøðå àú\n!äôðèåí. -ìà"
+
+        val repaired = SubtitleCharsetDetector.repairDoubleEncodedUtf8IfNeeded(gibberishLatin1Utf8Text, "heb")
+        assertTrue("Expected repaired Hebrew text, but got: $repaired", repaired.contains("זוהן, החזרנו את"))
+
+        val clean = "Nothing to repair here."
+        assertTrue(SubtitleCharsetDetector.repairDoubleEncodedUtf8IfNeeded(clean, "heb") === clean)
+    }
+
+    @Test
     fun decodesPortugueseWindows1252WithLanguageHint() {
         val ptText = "Eles não têm medo de nada. Não vamos desistir, eles estão lá. Você não sabe o que eles têm."
         val win1252Charset = Charset.forName("windows-1252")

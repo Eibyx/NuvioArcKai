@@ -13,16 +13,6 @@ import com.google.gson.JsonObject
 import com.google.gson.reflect.TypeToken
 import com.nuvio.tv.data.mediaserver.ServerItemRef
 import com.nuvio.tv.domain.model.WatchProgress
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -41,11 +31,6 @@ import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
-
-/** Metadata lookup treats TV and series as aliases; keep other item types distinct. */
-internal fun watchProgressMetadataType(value: String?): String = value.orEmpty().trim().lowercase().let {
-    if (it == "tv") "series" else it
-}
 
 @Singleton
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -84,66 +69,20 @@ class WatchProgressPreferences @Inject constructor(
     private val deltaCursorKey = longPreferencesKey("watch_progress_delta_cursor")
     private val deltaInitializedKey = booleanPreferencesKey("watch_progress_delta_initialized")
     private val storageMutex = Mutex()
-    private val remoteMerges = MutableSharedFlow<Int>(extraBufferCapacity = 8)
-
-    /** Profiles whose entries were just written from the account. */
-    val remoteProgressMerged: SharedFlow<Int> = remoteMerges.asSharedFlow()
-    private val initializedProfiles = mutableMapOf<Int, DataStore<Preferences>>()
+    private val initializedProfiles = mutableSetOf<Int>()
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
     @Volatile private var recentMapCache: ProgressMapCache? = null
     @Volatile private var archiveMapCache: ProgressMapCache? = null
 
-    private data class ProgressListCache(
-        val profileId: Int,
-        val recentJson: String,
-        val archiveJson: String,
-        val result: List<WatchProgress>
-    )
-
-    private val hotProgressSnapshots = ConcurrentHashMap<DataStore<Preferences>, Flow<ProgressSnapshot>>()
-    private fun emptySnapshot() = ProgressSnapshot("{}", "{}", emptyMap(), emptyMap())
+    private val hotProgressSnapshots =
+        ConcurrentHashMap<Int, kotlinx.coroutines.flow.StateFlow<ProgressSnapshot?>>()
 
     private fun progressSnapshots(profileId: Int): Flow<ProgressSnapshot> {
-        val generation = metadataStore(profileId)
-        val result = hotProgressSnapshots.computeIfAbsent(generation) {
-            val child = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
-            val retired = (generation as? ProfileStoreLifetime)?.retired ?: MutableStateFlow(false)
-            val state = MutableStateFlow<Result<ProgressSnapshot>?>(null)
-            val publicationLock = Any()
-            val observations = retired.flatMapLatest { ended ->
-                if (ended) flowOf(emptySnapshot()) else state.mapNotNull { it }.map { it.getOrThrow() }
-            }
-            child.launch {
-                try {
-                    progressSnapshotsCold(profileId).collect { snapshot ->
-                        synchronized(publicationLock) {
-                            if (!retired.value) state.value = Result.success(snapshot)
-                        }
-                    }
-                } catch (error: Exception) {
-                    if (error is CancellationException) throw error
-                    synchronized(publicationLock) {
-                        if (!retired.value) state.value = Result.failure(error)
-                    }
-                }
-            }
-            child.launch {
-                retired.first { it }
-                synchronized(publicationLock) { state.value = Result.success(emptySnapshot()) }
-                hotProgressSnapshots.remove(generation, observations)
-                storageMutex.withLock {
-                    if (initializedProfiles[profileId] === generation) initializedProfiles.remove(profileId)
-                    if (recentMapCache?.profileId == profileId) recentMapCache = null
-                    if (archiveMapCache?.profileId == profileId) archiveMapCache = null
-                    if (progressListCache?.profileId == profileId) progressListCache = null
-                    if (rawProgressListCache?.profileId == profileId) rawProgressListCache = null
-                }
-                child.cancel()
-            }
-            observations
-        }
-        if ((generation as? ProfileStoreLifetime)?.retired?.value == true) hotProgressSnapshots.remove(generation, result)
-        return result
+        return hotProgressSnapshots.computeIfAbsent(profileId) {
+            progressSnapshotsCold(profileId)
+                .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+        }.mapNotNull { it }
     }
 
     /** Persisted timestamp of the last successful push to remote. */
@@ -190,26 +129,14 @@ class WatchProgressPreferences @Inject constructor(
      * JSON parsing, grouping, and sorting are performed off the main thread.
      * Results are cached — re-parsing only happens when the raw JSON actually changes.
      */
-    @Volatile private var progressListCache: ProgressListCache? = null
+    @Volatile private var cachedProgressJson: String? = null
+    @Volatile private var cachedProgressArchiveJson: String? = null
+    @Volatile private var cachedProgressResult: List<WatchProgress>? = null
+    @Volatile private var cachedProfileId: Int = -1
 
-    private fun activeProfileLists(observe: (Int) -> Flow<List<WatchProgress>>): Flow<List<WatchProgress>> =
-        profileManager.activeProfileId.flatMapLatest { pid ->
-            val store = try { metadataStore(pid) } catch (error: CancellationException) {
-                if (!kotlinx.coroutines.currentCoroutineContext().isActive) throw error
-                null
-            }
-            val changes = (store as? ProfileStoreLifetime)?.generations
-                ?: if (store == null) factory.historyGenerationChanges else null
-            if (changes != null) changes.flatMapLatest {
-                if (factory.isProfileDeleted(pid)) flowOf(emptyList<WatchProgress>())
-                else try { observe(pid) } catch (error: CancellationException) {
-                    if (!kotlinx.coroutines.currentCoroutineContext().isActive) throw error
-                    flowOf(emptyList<WatchProgress>())
-                }
-            } else observe(pid)
-        }.distinctUntilChanged()
-
-    val allProgress: Flow<List<WatchProgress>> = activeProfileLists(::observeAllProgress)
+    val allProgress: Flow<List<WatchProgress>> = profileManager.activeProfileId.flatMapLatest { pid ->
+        observeAllProgress(pid)
+    }
 
     fun observeAllProgress(profileId: Int): Flow<List<WatchProgress>> {
         return progressSnapshots(profileId).map { snapshot ->
@@ -217,10 +144,14 @@ class WatchProgressPreferences @Inject constructor(
             val archiveJson = snapshot.archiveJson
 
             // Fast path: if JSON hasn't changed, return cached result immediately.
-            val cached = progressListCache
-            if (cached != null && cached.profileId == profileId &&
-                cached.recentJson == recentJson && cached.archiveJson == archiveJson) {
-                return@map cached.result
+            val cached = cachedProgressResult
+            if (
+                recentJson == cachedProgressJson &&
+                archiveJson == cachedProgressArchiveJson &&
+                cached != null &&
+                cachedProfileId == profileId
+            ) {
+                return@map cached
             }
 
             val allItems = mergeWatchProgressBuckets(snapshot.recent, snapshot.archive)
@@ -242,31 +173,46 @@ class WatchProgressPreferences @Inject constructor(
             val result = latestByContent.sortedByDescending { it.lastWatched }
 
             // Cache for next emission
-            progressListCache = ProgressListCache(profileId, recentJson, archiveJson, result)
+            cachedProfileId = profileId
+            cachedProgressJson = recentJson
+            cachedProgressArchiveJson = archiveJson
+            cachedProgressResult = result
             result
         }.flowOn(Dispatchers.Default)
     }
 
-    @Volatile private var rawProgressListCache: ProgressListCache? = null
+    @Volatile private var cachedRawProgressJson: String? = null
+    @Volatile private var cachedRawProgressArchiveJson: String? = null
+    @Volatile private var cachedRawProgressResult: List<WatchProgress>? = null
+    @Volatile private var cachedRawProfileId: Int = -1
 
-    val allRawProgress: Flow<List<WatchProgress>> = activeProfileLists(::observeAllRawProgress)
+    val allRawProgress: Flow<List<WatchProgress>> = profileManager.activeProfileId.flatMapLatest { pid ->
+        observeAllRawProgress(pid)
+    }
 
     fun observeAllRawProgress(profileId: Int): Flow<List<WatchProgress>> {
         return progressSnapshots(profileId).map { snapshot ->
             val recentJson = snapshot.recentJson
             val archiveJson = snapshot.archiveJson
 
-            val cached = rawProgressListCache
-            if (cached != null && cached.profileId == profileId &&
-                cached.recentJson == recentJson && cached.archiveJson == archiveJson) {
-                return@map cached.result
+            val cached = cachedRawProgressResult
+            if (
+                recentJson == cachedRawProgressJson &&
+                archiveJson == cachedRawProgressArchiveJson &&
+                cached != null &&
+                cachedRawProfileId == profileId
+            ) {
+                return@map cached
             }
 
             val result = mergeWatchProgressBuckets(snapshot.recent, snapshot.archive)
                 .values
                 .sortedByDescending { it.lastWatched }
 
-            rawProgressListCache = ProgressListCache(profileId, recentJson, archiveJson, result)
+            cachedRawProfileId = profileId
+            cachedRawProgressJson = recentJson
+            cachedRawProgressArchiveJson = archiveJson
+            cachedRawProgressResult = result
             result
         }.flowOn(Dispatchers.Default)
     }
@@ -343,58 +289,6 @@ class WatchProgressPreferences @Inject constructor(
         }
     }
 
-    /** File identities captured before optional I/O; never reacquire a recreated profile. */
-    internal data class ArtworkStorage(
-        val profileId: Int,
-        val metadata: DataStore<Preferences>,
-        val recent: DataStore<Preferences>,
-        val archive: DataStore<Preferences>
-    )
-
-    internal fun captureArtworkStorage(profileId: Int) = ArtworkStorage(
-        profileId, metadataStore(profileId), recentStore(profileId), archiveStore(profileId)
-    )
-
-    /** Patch display fields on existing entries, preserving current playback and bucket ownership. */
-    internal suspend fun updateArtworkIfPresent(
-        artwork: WatchProgress,
-        storage: ArtworkStorage,
-        isCurrent: () -> Boolean
-    ) {
-        storageMutex.withLock {
-            if (!isCurrent()) return
-            (storage.metadata as? ProfileStoreLifetime)?.checkActive()
-            if (metadataStore(storage.profileId) !== storage.metadata) return
-            ensureStorageLocked(storage.profileId)
-            for (store in listOf(storage.recent, storage.archive)) {
-                if (!isCurrent()) return
-                store.edit { preferences ->
-                    if (!isCurrent()) return@edit
-                    val entries = parseProgressMap(preferences[watchProgressEntriesKey] ?: "{}").toMutableMap()
-                    var changed = false
-                    for (key in listOf(createKey(artwork), artwork.contentId).distinct()) {
-                        val current = entries[key] ?: continue
-                        if (current.contentId != artwork.contentId ||
-                            watchProgressMetadataType(current.contentType) != watchProgressMetadataType(artwork.contentType) ||
-                            current.season != artwork.season ||
-                            current.episode != artwork.episode || current.videoId != artwork.videoId) continue
-                        val enriched = current.copy(
-                            name = current.name.takeIf { it.isNotBlank() && it != current.contentId }
-                                ?: artwork.name,
-                            poster = current.poster ?: artwork.poster,
-                            backdrop = current.backdrop ?: artwork.backdrop,
-                            logo = current.logo ?: artwork.logo,
-                            episodeTitle = current.episodeTitle ?: artwork.episodeTitle,
-                            duration = current.duration.takeIf { it > 0 } ?: artwork.duration
-                        )
-                        if (enriched != current) { entries[key] = enriched; changed = true }
-                    }
-                    if (changed && isCurrent()) preferences[watchProgressEntriesKey] = gson.toJson(entries)
-                }
-            }
-        }
-    }
-
     suspend fun saveProgressBatch(
         progressList: List<WatchProgress>,
         profileId: Int = profileManager.activeProfileId.value
@@ -405,6 +299,35 @@ class WatchProgressPreferences @Inject constructor(
             val current = readBucketsLocked(profileId)
             val entries = mergeWatchProgressBuckets(current.recent, current.archive)
             upsertProgressEntries(entries, progressList)
+            writeBucketsLocked(profileId, current, splitWatchProgressEntries(entries))
+        }
+    }
+
+    /**
+     * Completes saved entries with the pictures, names and lengths found for them, all in one write: each write
+     * stores the whole history again. What an entry already has stays, and so does its position, which may have
+     * moved while the pictures were looked up; an entry deleted meanwhile does not come back.
+     */
+    suspend fun fillDisplayMetadata(
+        found: List<WatchProgress>,
+        profileId: Int = profileManager.activeProfileId.value
+    ) {
+        if (found.isEmpty()) return
+        storageMutex.withLock {
+            ensureStorageLocked(profileId)
+            val current = readBucketsLocked(profileId)
+            val entries = mergeWatchProgressBuckets(current.recent, current.archive)
+            found.forEach { progress ->
+                val key = createKey(progress)
+                val existing = entries[key] ?: return@forEach
+                entries[key] = existing.copy(
+                    name = existing.name.takeIf { it.isNotBlank() && it != existing.contentId } ?: progress.name,
+                    poster = existing.poster ?: progress.poster,
+                    backdrop = existing.backdrop ?: progress.backdrop,
+                    logo = existing.logo ?: progress.logo,
+                    duration = existing.duration.takeIf { it > 0 } ?: progress.duration
+                )
+            }
             writeBucketsLocked(profileId, current, splitWatchProgressEntries(entries))
         }
     }
@@ -579,16 +502,13 @@ class WatchProgressPreferences @Inject constructor(
                         return@forEach
                     }
                     if (localEntry != null && isNonTraktId != null && isNonTraktId(localEntry.contentId)) {
-                        Log.d("WatchProgressPrefs", "  preserved key=$key (non-Trakt ID: ${localEntry.contentId})")
                         preservedLocalItems = true
                     } else if (key in pendingUpsertKeys) {
-                        Log.d("WatchProgressPrefs", "  preserved pending key=$key")
                         preservedLocalItems = true
                     } else if (localEntry != null && lastSuccessfulPushMs != null && localEntry.lastWatched > lastSuccessfulPushMs) {
                         preservedLocalItems = true
                     } else {
                         local.remove(key)
-                        Log.d("WatchProgressPrefs", "  removed key=$key (not in remote)")
                     }
                 }
             }
@@ -607,7 +527,6 @@ class WatchProgressPreferences @Inject constructor(
                     }
                     else -> {
                         local[key] = mergeDisplayMetadata(remote, existing)
-                        Log.d("WatchProgressPrefs", "  merged key=$key (existing=${existing != null})")
                     }
                 }
             }
@@ -616,7 +535,6 @@ class WatchProgressPreferences @Inject constructor(
             Log.d("WatchProgressPrefs", "mergeRemoteEntries: ${local.size} entries after merge, writing to DataStore")
             writeBucketsLocked(profileId, current, updated)
         }
-        remoteMerges.tryEmit(profileId)
         return preservedLocalItems
     }
 
@@ -669,7 +587,6 @@ class WatchProgressPreferences @Inject constructor(
             afterCount = local.size
             writeBucketsLocked(profileId, current, updated)
         }
-        if (upserts.isNotEmpty()) remoteMerges.tryEmit(profileId)
         Log.d(TAG, "applyRemoteChanges: profile=$profileId before=$beforeCount after=$afterCount upserts=${upserts.size} deletes=${deletes.size} preservedLocal=$preservedLocalItems")
         return preservedLocalItems
     }
@@ -766,9 +683,8 @@ class WatchProgressPreferences @Inject constructor(
     }
 
     private suspend fun ensureStorageLocked(profileId: Int) {
-        val generation = metadataStore(profileId)
-        if (initializedProfiles[profileId] === generation) return
-        val metadata = generation.data.first()
+        if (profileId in initializedProfiles) return
+        val metadata = metadataStore(profileId).data.first()
         if ((metadata[watchProgressStorageVersionKey] ?: 0) < WATCH_PROGRESS_STORAGE_VERSION) {
             val legacy = parseProgressMap(metadata[watchProgressEntriesKey] ?: "{}")
             if (legacy.isNotEmpty()) {
@@ -785,7 +701,7 @@ class WatchProgressPreferences @Inject constructor(
                 preferences[watchProgressStorageVersionKey] = WATCH_PROGRESS_STORAGE_VERSION
             }
         }
-        initializedProfiles[profileId] = generation
+        initializedProfiles += profileId
     }
 
     private suspend fun readBucketsLocked(profileId: Int): WatchProgressBuckets {
@@ -872,10 +788,9 @@ class WatchProgressPreferences @Inject constructor(
             val key = createKey(progress)
             val existing = map[key]
             // Preserve display metadata (poster, backdrop, logo, name) from the existing
-            // entry of the same item type when the incoming save has null values. This prevents a mid-playback
+            // entry when the incoming save has null values — prevents a mid-playback
             // position update from wiping artwork that was saved on first play.
-            map[key] = if (existing != null &&
-                watchProgressMetadataType(existing.contentType) == watchProgressMetadataType(progress.contentType)) {
+            map[key] = if (existing != null) {
                 progress.copy(
                     name = progress.name.takeIf { it.isNotBlank() } ?: existing.name,
                     poster = progress.poster ?: existing.poster,
@@ -899,8 +814,7 @@ class WatchProgressPreferences @Inject constructor(
     }
 
     private fun mergeDisplayMetadata(remote: WatchProgress, existing: WatchProgress?): WatchProgress {
-        if (existing == null ||
-            watchProgressMetadataType(existing.contentType) != watchProgressMetadataType(remote.contentType)) return remote
+        if (existing == null) return remote
         return remote.copy(
             name = existing.name.takeIf { it.isNotBlank() } ?: remote.name.takeIf { it.isNotBlank() } ?: existing.name,
             poster = existing.poster ?: remote.poster,

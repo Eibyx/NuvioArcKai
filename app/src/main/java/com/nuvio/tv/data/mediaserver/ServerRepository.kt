@@ -1,11 +1,8 @@
 package com.nuvio.tv.data.mediaserver
 
 import android.util.Log
-import com.nuvio.tv.core.network.ServerTrust
 import com.nuvio.tv.core.profile.ProfileScopedCredentialStore
-import com.nuvio.tv.data.mediaserver.plex.PlexProvider
-import com.nuvio.tv.data.mediaserver.silo.SiloNativeProvider
-import com.nuvio.tv.data.mediaserver.silo.SiloProvider
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -16,55 +13,28 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.random.Random
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-
-enum class AlternateAddressResult {
-    SAVED,
-    CLEARED,
-    SAME_ADDRESS,
-    OTHER_SERVER,
-    UNREACHABLE,
-    INVALID
-}
 
 data class ServersUiState(
     val connections: List<ServerConnection> = emptyList(),
     val failures: Map<String, ServerFailure> = emptyMap(),
-    val revision: Int = 0,
-    val syncEnabled: Boolean = false,
-    val fullSourceText: Boolean = false,
-    val showServerLogos: Boolean = true
+    val revision: Int = 0
 ) {
     val enabledConnections: List<ServerConnection>
         get() = connections.filter { it.enabled }
-}
-
-private fun originOf(url: String): String? {
-    val uri = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return null
-    val scheme = uri.scheme?.lowercase() ?: return null
-    val host = uri.host?.lowercase() ?: return null
-    val port = if (uri.port != -1) uri.port else if (scheme == "https") 443 else 80
-    return "$scheme://$host:$port"
 }
 
 class ServerRepository(
     private val persistence: ServerPersistence,
     val providers: List<ServerProvider>,
     private val scope: CoroutineScope,
-    initialProfileId: Int = 1,
-    private val isOnCurrentNetwork: (String) -> Boolean = { true },
-    private val clock: () -> Long = { System.nanoTime() / 1_000_000L }
+    initialProfileId: Int = 1
 ) : ProfileScopedCredentialStore {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val lock = Any()
@@ -82,19 +52,10 @@ class ServerRepository(
     private var tokens = emptyMap<String, String>()
     private var pendingPush = false
     private var syncedKeys: Set<String>? = null
-    private var syncEnabled = false
-    private var fullSourceText = false
-    private var showServerLogos = true
     private var localVersion = 0L
-    private val activeAddresses = ConcurrentHashMap<String, AddressChoice>()
-    private val addressRefreshes = ConcurrentHashMap<String, Long>()
-    private val renewLocks = ConcurrentHashMap<String, Mutex>()
-    private val trustLock = Any()
     private val mutableLocalChanges = MutableSharedFlow<Int>(extraBufferCapacity = 8)
+    private val renewals = ConcurrentHashMap<String, Mutex>()
     val localChanges: SharedFlow<Int> = mutableLocalChanges.asSharedFlow()
-
-    val currentProfileId: Int
-        get() = activeProfileId
 
     fun ensureLoaded() {
         val profileId = activeProfileId
@@ -104,6 +65,11 @@ class ServerRepository(
     fun selectProfile(profileId: Int) {
         activeProfileId = profileId
         ensureLoaded()
+    }
+
+    fun profileDeviceId(clientId: String): String {
+        val profileId = loadedProfileId ?: activeProfileId
+        return if (profileId == 1) clientId else "$clientId-p$profileId"
     }
 
     fun connection(connectionId: String): ServerConnection? {
@@ -118,97 +84,35 @@ class ServerRepository(
 
     fun provider(connection: ServerConnection): ServerProvider? = providers.firstOrNull { it.id == connection.providerId }
 
-    /**
-     * Sign-in headers for a link on one of the connected servers, for the stream tests in settings.
-     * Saved diagnostics keep server links without their token, so the token is added here at test time only.
-     */
-    fun authHeadersFor(url: String?): Map<String, String> {
-        val target = url?.let(::originOf) ?: return emptyMap()
-        val connection = mutableState.value.connections.firstOrNull { connection ->
-            connection.enabled && listOfNotNull(connection.address, connection.alternateAddress, connection.lastGoodAddress)
-                .any { originOf(it) == target }
-        } ?: return emptyMap()
-        val session = session(connection.id) ?: return emptyMap()
-        return provider(connection)?.authHeaders(session).orEmpty()
-    }
-
     fun sourceLabel(connection: ServerConnection): String =
-        "${provider(connection)?.displayName ?: connection.providerId} · ${connection.shownName}"
+        "${provider(connection)?.displayName ?: connection.providerId} · ${connection.name}"
 
     fun session(connectionId: String): ServerSession? {
         val connection = connection(connectionId)?.takeIf { it.enabled } ?: return null
         val token = synchronized(lock) { tokens[connection.credentialRef] } ?: return null
-        return ServerSession(connection, token, activeAddress(connection))
-    }
-
-    fun activeAddress(connection: ServerConnection): String {
-        val known = listOfNotNull(connection.address, connection.alternateAddress)
-        val chosen = activeAddresses[connection.id]?.address?.takeIf { it in known } ?: connection.address
-        val other = known.firstOrNull { it != chosen } ?: return chosen
-        return if (!isSafeToUse(chosen) && isSafeToUse(other)) other else chosen
-    }
-
-    /** After a network change the first address is tried first again, unless it would send the sign-in unencrypted. */
-    fun onNetworkChanged() {
-        mutableState.value.connections.forEach { connection ->
-            if (isSafeToUse(connection.address)) chooseAddress(connection.id, connection.address)
-        }
-    }
-
-    private fun chooseAddress(connectionId: String, address: String) {
-        activeAddresses[connectionId] = AddressChoice(address, clock())
-    }
-
-    /** While the second address is in use, one call every so often tries the first address again. */
-    private fun firstAddressRetry(session: ServerSession): ServerSession? {
-        val connection = session.connection
-        if (session.address == connection.address || !isSafeToUse(connection.address)) return null
-        val choice = activeAddresses[connection.id] ?: return null
-        if (clock() - choice.atMs < FIRST_ADDRESS_RETRY_MS) return null
-        chooseAddress(connection.id, choice.address)
-        return ServerSession(connection, session.token, connection.address)
-    }
-
-    /** An unencrypted address is only used while it is on the network the box is connected to. */
-    private fun isSafeToUse(address: String): Boolean {
-        val url = address.toHttpUrlOrNull() ?: return false
-        return url.isHttps || isOnCurrentNetwork(url.host)
+        return ServerSession(connection, token)
     }
 
     suspend fun <T> call(
         connectionId: String,
         block: suspend (ServerProvider, ServerSession) -> T
     ): T {
-        val connection = connection(connectionId) ?: throw ServerException(ServerFailure.NOT_FOUND)
         val startedGeneration = generation
+        val connection = connection(connectionId) ?: throw ServerException(ServerFailure.NOT_FOUND)
         if (!connection.enabled) throw ServerException(ServerFailure.UNREACHABLE)
         val session = session(connectionId) ?: throw ServerException(ServerFailure.AUTH_REQUIRED)
         val provider = provider(session.connection) ?: throw ServerException(ServerFailure.UNSUPPORTED)
-        val connectLimit = connectLimitFor(connection)
-        val first = firstAddressRetry(session)
-        suspend fun runOnce(current: ServerSession): T = withContext(connectLimit) { block(provider, current) }.also {
-            if (startedGeneration != generation) throw ServerException(ServerFailure.INCOMPLETE)
-            setFailure(connectionId, null)
-        }
-        suspend fun run(current: ServerSession): T {
-            val ready = if (provider.renewalDue(current)) renewAhead(provider, current) else current
-            return try {
-                runOnce(ready)
+        return try {
+            val current = if (provider.renewalDue(session)) renewedAhead(provider, session) else session
+            try {
+                block(provider, current)
             } catch (error: ServerException) {
                 if (error.failure != ServerFailure.AUTH_REQUIRED) throw error
-                runOnce(renew(provider, ready, error) ?: throw error)
-            }
-        }
-        return try {
-            try {
-                if (first == null) run(session) else run(first).also { chooseAddress(connectionId, first.address) }
-            } catch (error: ServerException) {
-                val switched = if (error.network) switchAddress(provider, first ?: session) else null
-                if (switched == null) {
-                    if (error.network) refreshAddresses(provider, session)
-                    throw error
-                }
-                run(switched)
+                val renewed = renewed(provider, current, error) ?: throw error
+                block(provider, renewed)
+            }.also {
+                if (startedGeneration != generation) throw CancellationException("Server scope changed")
+                setFailure(connectionId, null)
             }
         } catch (error: ServerException) {
             if (startedGeneration == generation &&
@@ -220,192 +124,97 @@ class ServerRepository(
         }
     }
 
-    private suspend fun renewAhead(provider: ServerProvider, session: ServerSession): ServerSession = try {
-        renew(provider, session, null) ?: session
+    /**
+     * For a play already running: renews like [call], but carries on when the server list changes, uses [started]
+     * when its connection is gone, and leaves the connection's failure state alone.
+     */
+    suspend fun <T> callForPlayback(
+        started: ServerSession,
+        block: suspend (ServerProvider, ServerSession) -> T
+    ): T {
+        val session = session(started.connection.id) ?: started
+        val provider = provider(session.connection) ?: throw ServerException(ServerFailure.UNSUPPORTED)
+        val current = if (provider.renewalDue(session)) renewedAhead(provider, session) else session
+        return try {
+            block(provider, current)
+        } catch (error: ServerException) {
+            if (error.failure != ServerFailure.AUTH_REQUIRED) throw error
+            val renewed = renewed(provider, current, error) ?: throw error
+            block(provider, renewed)
+        }
+    }
+
+    /** Renews ahead of time; the current token is kept when the server can't be asked right now. */
+    private suspend fun renewedAhead(provider: ServerProvider, session: ServerSession): ServerSession = try {
+        renewed(provider, session, failure = null) ?: session
     } catch (error: ServerException) {
         if (error.failure == ServerFailure.AUTH_REQUIRED) throw error
         session
     }
 
-    /** One renewal at a time per server; a call that waited uses the token the other one got. */
-    private suspend fun renew(provider: ServerProvider, session: ServerSession, failure: ServerException?): ServerSession? {
-        val connection = session.connection
-        return renewLocks.getOrPut(connection.id) { Mutex() }.withLock {
-            val stored = synchronized(lock) { tokens[connection.credentialRef] } ?: return@withLock null
-            if (stored != session.token) return@withLock ServerSession(connection, stored, session.address)
-            val renewed = provider.renewCredential(session, failure) ?: return@withLock null
-            replaceToken(connection, session.token, renewed)
-            ServerSession(connection, renewed, session.address)
+    /** One renewal at a time per connection: a call that waited gets the token the first one saved. */
+    private suspend fun renewed(provider: ServerProvider, session: ServerSession, failure: ServerException?): ServerSession? {
+        val connectionId = session.connection.id
+        return renewals.getOrPut(connectionId) { Mutex() }.withLock {
+            val latest = session(connectionId) ?: return@withLock null
+            if (latest.token != session.token) return@withLock latest
+            val profileId = loadedProfileId ?: return@withLock null
+            val token = provider.renewToken(latest, failure) ?: return@withLock null
+            if (!replaceToken(profileId, latest.connection, latest.token, token)) return@withLock null
+            ServerSession(latest.connection, token)
         }
     }
 
-    private fun replaceToken(connection: ServerConnection, previous: String, renewed: String) {
-        if (loadedProfileId == null) return
+    /** Saves [token] only while [profileId] is loaded and the connection still holds [previous]. */
+    private fun replaceToken(profileId: Int, connection: ServerConnection, previous: String, token: String): Boolean {
         val updated = synchronized(lock) {
-            if (tokens[connection.credentialRef] != previous) return
-            (tokens + (connection.credentialRef to renewed)).also { tokens = it }
+            if (loadedProfileId != profileId || tokens[connection.credentialRef] != previous) return false
+            (tokens + (connection.credentialRef to token)).also { tokens = it }
+        }
+        val changesAccount = syncsSignIn(connection) && provider(connection)?.renewalChangesAccount(previous, token) != false
+        if (changesAccount) {
+            pendingPush = true
+            localVersion++
         }
         persist(mutableState.value.connections, updated)
+        if (changesAccount) mutableLocalChanges.tryEmit(profileId)
+        return true
     }
 
-    /** With a second address set, a dead first address is given up on quickly so the switch happens sooner. */
-    private fun connectLimitFor(connection: ServerConnection): CoroutineContext =
-        if (connection.alternateAddress != null) ServerConnectTimeout(ALTERNATE_CONNECT_TIMEOUT_MS) else EmptyCoroutineContext
+    suspend fun connect(provider: ServerProvider, address: String, username: String, password: String): ServerConnection =
+        connect(provider) { provider.signIn(address, username, password) }
 
-    private suspend fun switchAddress(provider: ServerProvider, session: ServerSession): ServerSession? {
-        val connection = session.connection
-        val alternate = connection.alternateAddress ?: return null
-        val other = if (session.address == alternate) connection.address else alternate
-        if (!isSafeToUse(other)) return null
-        val location = withTimeoutOrNull(ADDRESS_PROBE_MS) { provider.locate(other) } ?: return null
-        if (location.serverId != connection.remoteServerId) return null
-        chooseAddress(connection.id, other)
-        rememberGoodAddress(connection.id, other)
-        return ServerSession(connection, session.token, other)
-    }
-
-    /** When no saved address answers, the server's account service may know where it is now; the next call uses that. */
-    private suspend fun refreshAddresses(provider: ServerProvider, session: ServerSession) {
-        val connection = session.connection
-        val now = clock()
-        if (addressRefreshes[connection.id]?.let { now - it < ADDRESS_REFRESH_MS } == true) return
-        addressRefreshes[connection.id] = now
-        val listed = try {
-            withTimeoutOrNull(ADDRESS_REFRESH_WAIT_MS) { provider.listedAddresses(session) }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            null
-        } ?: return
-        val alternate = listed.alternateAddress ?: connection.alternateAddress?.takeIf { it != listed.address }
-        if (listed.address == connection.address && alternate == connection.alternateAddress) return
-        if (!isSafeToUse(listed.address) && alternate?.let(::isSafeToUse) != true) return
-        activeAddresses.remove(connection.id)
-        updateConnection(connection.id) { it.copy(address = listed.address, alternateAddress = alternate, lastGoodAddress = null) }
-    }
-
-    private fun rememberGoodAddress(connectionId: String, address: String) {
-        val connections = mutableState.value.connections.map {
-            if (it.id == connectionId) it.copy(lastGoodAddress = address) else it
-        }
-        persist(connections, synchronized(lock) { tokens })
-        mutableState.update { it.copy(connections = connections) }
-    }
-
-    suspend fun setAlternateAddress(connectionId: String, input: String): AlternateAddressResult {
-        val connection = connection(connectionId) ?: return AlternateAddressResult.INVALID
-        if (input.isBlank()) {
-            activeAddresses.remove(connectionId)
-            updateConnection(connectionId) { it.copy(alternateAddress = null, lastGoodAddress = null) }
-            return AlternateAddressResult.CLEARED
-        }
-        val provider = provider(connection) ?: return AlternateAddressResult.INVALID
-        val location = withTimeoutOrNull(ADDRESS_PROBE_MS) { provider.locate(input) }
-            ?: return AlternateAddressResult.UNREACHABLE
-        if (location.serverId != connection.remoteServerId) return AlternateAddressResult.OTHER_SERVER
-        if (location.address == connection.address) return AlternateAddressResult.SAME_ADDRESS
-        updateConnection(connectionId) { it.copy(alternateAddress = location.address) }
-        return AlternateAddressResult.SAVED
-    }
-
-    /** Saves a second address the server's account service listed, without asking it first: from home it may not answer. */
-    fun setListedAlternateAddress(connectionId: String, address: String) {
-        val connection = connection(connectionId) ?: return
-        if (address.isBlank() || address == connection.address || address == connection.alternateAddress) return
-        updateConnection(connectionId) { it.copy(alternateAddress = address) }
-    }
-
-    suspend fun connect(
-        provider: ServerProvider,
-        address: String,
-        username: String,
-        password: String,
-        acceptedCertificate: Pair<String, String>? = null
-    ): ServerConnection {
-        acceptedCertificate?.let { (host, fingerprint) -> ServerTrust.allow(host, fingerprint) }
-        return try {
-            connect(provider, acceptedCertificate) { provider.signIn(address, username.trim(), password) }
-        } finally {
-            ServerTrust.clearPending()
-        }
-    }
-
-    suspend fun connectWithQuickConnect(
-        provider: ServerProvider,
-        ticket: ServerQuickConnect,
-        acceptedCertificate: Pair<String, String>? = null
-    ): ServerConnection = try {
-        connect(provider, acceptedCertificate) { provider.quickConnectSignIn(ticket) }
-    } finally {
-        ServerTrust.clearPending()
-    }
-
-    /**
-     * Saves a sign-in made outside this repository. With [replacing], that connection's name and choices carry over
-     * and it is removed once the new one is saved.
-     */
-    suspend fun connectWith(
-        provider: ServerProvider,
-        acceptedCertificate: Pair<String, String>? = null,
-        replacing: String? = null,
-        signInWith: suspend () -> ServerSignIn
-    ): ServerConnection = try {
-        acceptedCertificate?.let { (host, fingerprint) -> ServerTrust.allow(host, fingerprint) }
-        val previous = replacing?.let(::connection)
-        connect(provider, acceptedCertificate, previous, signInWith).also { connection ->
-            if (previous != null && previous.id != connection.id) remove(previous.id)
-        }
-    } finally {
-        ServerTrust.clearPending()
-    }
-
-    private suspend fun connect(
-        provider: ServerProvider,
-        acceptedCertificate: Pair<String, String>? = null,
-        previous: ServerConnection? = null,
-        signInWith: suspend () -> ServerSignIn
-    ): ServerConnection {
+    /** Saves the connection [signIn] returns, for servers that sign in some other way than with a password. */
+    suspend fun connect(provider: ServerProvider, signIn: suspend () -> ServerSignIn): ServerConnection {
         ensureLoaded()
         val startedGeneration = generation
         val profileId = loadedProfileId ?: activeProfileId
-        val signIn = signInWith()
-        val matching = mutableState.value.connections.firstOrNull {
+        val signIn = signIn()
+        val existing = mutableState.value.connections.firstOrNull {
             it.providerId == provider.id &&
                 it.remoteServerId == signIn.serverId &&
                 it.remoteUserId == signIn.userId
         }
-        val existing = matching ?: previous?.carriedOver()
-        val signedInOnAlternate = existing != null && existing.alternateAddress == signIn.address
         val draft = ServerConnection(
-            id = matching?.id ?: newId("c"),
+            id = existing?.id ?: newId("c"),
             providerId = provider.id,
             name = signIn.serverName,
-            address = if (signedInOnAlternate) existing!!.address else signIn.address,
+            address = signIn.address,
             remoteServerId = signIn.serverId,
             remoteUserId = signIn.userId,
             userName = signIn.userName,
             credentialRef = newId("k"),
             libraries = existing?.libraries.orEmpty(),
             enabled = true,
-            useCatalogMetadata = existing?.useCatalogMetadata ?: true,
-            importContinueWatching = existing?.importContinueWatching ?: true,
-            syncedImportWatchState = existing?.syncedImportWatchState,
-            alternateAddress = existing?.alternateAddress,
-            tlsPins = existing?.tlsPins.orEmpty() + listOfNotNull(acceptedCertificate),
-            displayName = existing?.displayName?.let { serverDisplayName(it, signIn.serverName) ?: "" }
+            useCatalogMetadata = existing?.useCatalogMetadata ?: false,
+            importWatchState = existing?.importWatchState ?: false
         )
-        val draftSession = ServerSession(draft, signIn.token, signIn.address)
-        val libraries = provider.libraries(draftSession)
-        val homeRows = homeRowsOrNull(provider, draftSession)
+        val libraries = provider.libraries(ServerSession(draft, signIn.token))
         if (startedGeneration != generation || profileId != loadedProfileId) {
             throw CancellationException("Server scope changed")
         }
-        val connection = draft.copy(
-            libraries = mergeLibraries(existing?.libraries.orEmpty(), libraries, byName = matching == null && previous != null),
-            homeRows = homeRows ?: matching?.homeRows.orEmpty(),
-            showHomeRows = existing?.showHomeRows ?: true
-        )
-        store(connection, signIn.token, replacedCredential = matching?.credentialRef)
+        val connection = draft.copy(libraries = mergeLibraries(existing?.libraries.orEmpty(), libraries))
+        store(connection, signIn.token, replacedCredential = existing?.credentialRef)
         return connection
     }
 
@@ -423,40 +232,7 @@ class ServerRepository(
 
     suspend fun refreshLibraries(connectionId: String) {
         val libraries = call(connectionId) { provider, session -> provider.libraries(session) }
-        val homeRows = call(connectionId) { provider, session -> homeRowsOrNull(provider, session) }
-        updateConnection(connectionId) { connection ->
-            connection.copy(libraries = mergeLibraries(connection.libraries, libraries), homeRows = homeRows ?: connection.homeRows)
-        }
-    }
-
-    /** Reads the server's own home rows again; they change with its settings and the profile in use. */
-    suspend fun refreshHomeRows(connectionId: String) {
-        val homeRows = call(connectionId) { provider, session -> homeRowsOrNull(provider, session) } ?: return
-        if (loadedProfileId == null) return
-        var changed = false
-        val state = mutableState.updateAndGet { state ->
-            val connections = state.connections.map { connection ->
-                if (connection.id != connectionId || connection.homeRows == homeRows) return@map connection
-                changed = true
-                connection.copy(homeRows = homeRows)
-            }
-            if (changed) state.copy(connections = connections) else state
-        }
-        if (changed) persist(state.connections, synchronized(lock) { tokens })
-    }
-
-    private suspend fun homeRowsOrNull(provider: ServerProvider, session: ServerSession): List<ServerHomeRow>? = try {
-        provider.homeRows(session)
-    } catch (error: CancellationException) {
-        throw error
-    } catch (error: ServerException) {
-        if (error.failure == ServerFailure.AUTH_REQUIRED) throw error
-        Log.w(TAG, "Home rows not read: ${error.forLog()}")
-        null
-    }
-
-    fun setShowHomeRows(connectionId: String, show: Boolean) {
-        updateConnection(connectionId) { it.copy(showHomeRows = show) }
+        updateConnection(connectionId) { it.copy(libraries = mergeLibraries(it.libraries, libraries)) }
     }
 
     fun setLibrarySelected(connectionId: String, libraryId: String, selected: Boolean) {
@@ -473,26 +249,8 @@ class ServerRepository(
         updateConnection(connectionId) { it.copy(useCatalogMetadata = enabled) }
     }
 
-    fun setImportContinueWatching(connectionId: String, enabled: Boolean) {
-        updateConnection(connectionId) { it.copy(importContinueWatching = enabled) }
-    }
-
-    fun setDisplayName(connectionId: String, input: String?) {
-        val connection = connection(connectionId) ?: return
-        val displayName = serverDisplayName(input, connection.name) ?: connection.displayName?.let { "" }
-        if (displayName == connection.displayName) return
-        updateConnection(connectionId) { it.copy(displayName = displayName) }
-    }
-
-    /** A new token for the same sign-in, for example after picking another Silo profile. */
-    fun setCredential(connectionId: String, token: String) {
-        val connection = connection(connectionId) ?: return
-        save(mutableState.value.connections, synchronized(lock) { tokens } + (connection.credentialRef to token))
-        setFailure(connectionId, null)
-    }
-
-    fun forgetCertificates(connectionId: String) {
-        updateConnection(connectionId) { it.copy(tlsPins = emptyMap()) }
+    fun setImportWatchState(connectionId: String, enabled: Boolean) {
+        updateConnection(connectionId) { it.copy(importWatchState = enabled) }
     }
 
     fun setEnabled(connectionId: String, enabled: Boolean) {
@@ -501,7 +259,6 @@ class ServerRepository(
 
     fun remove(connectionId: String) {
         val connection = connection(connectionId) ?: return
-        activeAddresses.remove(connectionId)
         val session = session(connectionId)
         save(
             mutableState.value.connections.filterNot { it.id == connectionId },
@@ -519,42 +276,18 @@ class ServerRepository(
         }
     }
 
-    fun setSyncEnabled(enabled: Boolean) {
-        ensureLoaded()
-        val profileId = loadedProfileId ?: return
-        if (syncEnabled == enabled) return
-        syncEnabled = enabled
-        if (!enabled) syncedKeys = null
-        persist(mutableState.value.connections, synchronized(lock) { tokens })
-        mutableState.update { it.copy(syncEnabled = enabled) }
-        if (enabled) mutableLocalChanges.tryEmit(profileId)
-    }
-
-    fun setFullSourceText(full: Boolean) {
-        ensureLoaded()
-        if (loadedProfileId == null || fullSourceText == full) return
-        fullSourceText = full
-        persist(mutableState.value.connections, synchronized(lock) { tokens })
-        mutableState.update { it.copy(fullSourceText = full) }
-    }
-
-    fun setShowServerLogos(show: Boolean) {
-        ensureLoaded()
-        if (loadedProfileId == null || showServerLogos == show) return
-        showServerLogos = show
-        persist(mutableState.value.connections, synchronized(lock) { tokens })
-        mutableState.update { it.copy(showServerLogos = show) }
-    }
-
     fun syncSnapshot(profileId: Int): ServerSyncSnapshot? {
         ensureLoaded()
-        if (loadedProfileId != profileId || !syncEnabled) return null
+        if (loadedProfileId != profileId) return null
         val currentTokens = synchronized(lock) { tokens }
         return ServerSyncSnapshot(
             profileId = profileId,
             version = localVersion,
-            servers = mutableState.value.connections.filter { it.syncsToAccount }.mapNotNull { connection ->
-                currentTokens[connection.credentialRef]?.let(connection::toSynced)
+            servers = mutableState.value.connections.filter(::syncsSignIn).mapNotNull { connection ->
+                currentTokens[connection.credentialRef]
+                    ?.let { token -> provider(connection)?.tokenForAccount(token) ?: token }
+                    ?.takeIf { it.length <= MAX_ACCOUNT_TOKEN_LENGTH }
+                    ?.let(connection::toSynced)
             },
             pendingPush = pendingPush,
             syncedKeys = syncedKeys
@@ -562,7 +295,7 @@ class ServerRepository(
     }
 
     fun applySync(snapshot: ServerSyncSnapshot, servers: List<SyncedServer>, keys: Set<String>): Boolean {
-        if (!syncEnabled || loadedProfileId != snapshot.profileId || localVersion != snapshot.version) return false
+        if (loadedProfileId != snapshot.profileId || localVersion != snapshot.version) return false
         val current = mutableState.value.connections
         val currentByKey = current.associateBy { serverKey(it.providerId, it.remoteServerId, it.remoteUserId) }
         val currentTokens = synchronized(lock) { tokens }
@@ -573,34 +306,37 @@ class ServerRepository(
             val credentialRef = local?.credentialRef ?: newId("k")
             val id = local?.id ?: server.id.takeUnless { id -> current.any { it.id == id } || id in usedIds } ?: newId("c")
             usedIds += id
-            updatedTokens[credentialRef] = server.token
-            if (local != null && currentTokens[credentialRef] != server.token) setFailure(local.id, null)
+            val localToken = local?.let { currentTokens[credentialRef] }
+            val token = localToken?.takeIf { provider(local)?.keepsLocalToken(it, server.token) == true } ?: server.token
+            updatedTokens[credentialRef] = token
+            if (local != null && currentTokens[credentialRef] != token) setFailure(local.id, null)
             server.toConnection(id, credentialRef)
-                .copy(
-                    importContinueWatching = local?.importContinueWatching ?: true,
-                    alternateAddress = local?.alternateAddress,
-                    lastGoodAddress = local?.lastGoodAddress,
-                    tlsPins = local?.tlsPins.orEmpty()
-                )
         }
-        val deviceOnly = current.filterNot { it.syncsToAccount || it.id in usedIds }
+        val offered = snapshot.servers.mapTo(mutableSetOf()) { it.key }
+        val deviceOnly = current.filter {
+            it.id !in usedIds &&
+                (!syncsSignIn(it) || serverKey(it.providerId, it.remoteServerId, it.remoteUserId) !in offered)
+        }
         deviceOnly.forEach { connection ->
             currentTokens[connection.credentialRef]?.let { updatedTokens[connection.credentialRef] = it }
         }
-        val allConnections = connections + deviceOnly
+        val kept = connections.toMutableList()
+        deviceOnly.forEach { connection -> kept.add(current.indexOf(connection).coerceAtMost(kept.size), connection) }
         (current.map { it.id } - usedIds - deviceOnly.map { it.id }.toSet()).forEach { setFailure(it, null) }
         pendingPush = false
         syncedKeys = keys
-        if (allConnections == current && updatedTokens == currentTokens) {
+        if (kept == current && updatedTokens == currentTokens) {
             persist(current, currentTokens)
         } else {
-            save(allConnections, updatedTokens, local = false)
+            save(kept, updatedTokens, local = false)
         }
         return true
     }
 
+    private fun syncsSignIn(connection: ServerConnection): Boolean = provider(connection)?.syncsSignIn != false
+
     fun markPushed(snapshot: ServerSyncSnapshot) {
-        if (!syncEnabled || loadedProfileId != snapshot.profileId) return
+        if (loadedProfileId != snapshot.profileId) return
         syncedKeys = snapshot.servers.mapTo(mutableSetOf()) { it.key }
         if (localVersion == snapshot.version) pendingPush = false
         persist(mutableState.value.connections, synchronized(lock) { tokens })
@@ -618,9 +354,6 @@ class ServerRepository(
         loadedProfileId = null
         pendingPush = false
         syncedKeys = null
-        syncEnabled = false
-        fullSourceText = false
-        showServerLogos = true
         runCatching { persistence.clear() }.onFailure { Log.w(TAG, "Unable to clear server storage", it) }
         mutableState.value = ServersUiState(revision = mutableState.value.revision + 1)
     }
@@ -631,31 +364,11 @@ class ServerRepository(
         synchronized(lock) { tokens = stored.tokens }
         pendingPush = stored.pendingPush
         syncedKeys = stored.syncedKeys?.toSet()
-        syncEnabled = stored.syncEnabled
-        fullSourceText = stored.fullSourceText
-        showServerLogos = stored.showServerLogos
         loadedProfileId = profileId
         mutableState.value = ServersUiState(
             connections = stored.connections,
-            revision = mutableState.value.revision + 1,
-            syncEnabled = stored.syncEnabled,
-            fullSourceText = stored.fullSourceText,
-            showServerLogos = stored.showServerLogos
+            revision = mutableState.value.revision + 1
         )
-        publishTrust()
-    }
-
-    private fun publishTrust() = synchronized(trustLock) {
-        val connections = mutableState.value.connections
-        val pins = connections
-            .flatMap { connection -> connection.tlsPins.entries }
-            .groupBy({ it.key }, { it.value })
-            .mapValues { it.value.toSet() }
-        val hosts = connections
-            .flatMap { listOfNotNull(it.address, it.alternateAddress) }
-            .mapNotNull { it.toHttpUrlOrNull()?.host }
-            .toSet()
-        ServerTrust.update(pins, hosts)
     }
 
     private fun updateConnection(connectionId: String, transform: (ServerConnection) -> ServerConnection) {
@@ -675,21 +388,12 @@ class ServerRepository(
         synchronized(lock) { tokens = retained }
         generation++
         mutableState.update { it.copy(connections = connections, revision = it.revision + 1) }
-        publishTrust()
         if (local) mutableLocalChanges.tryEmit(profileId)
     }
 
     private fun persist(connections: List<ServerConnection>, currentTokens: Map<String, String>) {
         val profileId = loadedProfileId ?: return
-        val stored = StoredServers(
-            connections,
-            currentTokens,
-            pendingPush,
-            syncedKeys?.toList(),
-            syncEnabled,
-            fullSourceText,
-            showServerLogos
-        )
+        val stored = StoredServers(connections, currentTokens, pendingPush, syncedKeys?.toList())
         runCatching {
             persistence.write(profileId, json.encodeToString(StoredServers.serializer(), stored))
         }.onFailure { Log.w(TAG, "Unable to save server connections", it) }
@@ -708,39 +412,16 @@ class ServerRepository(
             persistence.read(profileId)?.let { json.decodeFromString(StoredServers.serializer(), it) }
         }.getOrNull() ?: StoredServers()
 
-    private fun mergeLibraries(
-        previous: List<ServerLibrary>,
-        current: List<ServerLibrary>,
-        byName: Boolean = false
-    ): List<ServerLibrary> {
+    private fun mergeLibraries(previous: List<ServerLibrary>, current: List<ServerLibrary>): List<ServerLibrary> {
         val selection = previous.associate { it.id to it.selected }
-        val selectionByName = if (byName) previous.associate { it.name.lowercase() to it.selected } else emptyMap()
-        return current.map { library ->
-            library.copy(selected = selection[library.id] ?: selectionByName[library.name.lowercase()] ?: true)
-        }
+        return current.map { library -> library.copy(selected = selection[library.id] ?: true) }
     }
-
-    /** What a connection hands on to the sign-in that replaces it: its name as shown, its choices and certificates. */
-    private fun ServerConnection.carriedOver(): ServerConnection = copy(
-        displayName = shownName,
-        alternateAddress = null,
-        lastGoodAddress = null
-    )
 
     private fun newId(prefix: String): String =
         prefix + (0 until 15).joinToString("") { Random.nextInt(16).toString(16) }
 
-    private val ServerConnection.syncsToAccount: Boolean
-        get() = providerId != SiloProvider.ID && providerId != SiloNativeProvider.ID && providerId != PlexProvider.ID
-
-    private class AddressChoice(val address: String, val atMs: Long)
-
     private companion object {
         const val TAG = "ServerRepository"
-        const val ADDRESS_PROBE_MS = 5_000L
-        const val ADDRESS_REFRESH_MS = 5 * 60_000L
-        const val ADDRESS_REFRESH_WAIT_MS = 15_000L
-        const val ALTERNATE_CONNECT_TIMEOUT_MS = 4_000L
-        const val FIRST_ADDRESS_RETRY_MS = 10 * 60_000L
+        const val MAX_ACCOUNT_TOKEN_LENGTH = 1024
     }
 }

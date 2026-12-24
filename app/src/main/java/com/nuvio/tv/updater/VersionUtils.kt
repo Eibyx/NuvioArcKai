@@ -39,13 +39,6 @@ internal data class SemanticVersion(
         }
         if (leftNumeric) return -1
         if (rightNumeric) return 1
-        // Fork suffixes such as beta-nt9 / beta-nt10 are numerically ordered.
-        val forkSuffix = Regex("""^(.*-nt)([0-9]+)$""")
-        val l = forkSuffix.matchEntire(left)
-        val r = forkSuffix.matchEntire(right)
-        if (l != null && r != null && l.groupValues[1] == r.groupValues[1]) {
-            return comparePrereleaseIdentifier(l.groupValues[2], r.groupValues[2])
-        }
         return left.compareTo(right)
     }
 }
@@ -59,7 +52,15 @@ internal object VersionUtils {
 
     fun normalize(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
-        return raw.trim().removePrefix("v").removePrefix("V")
+        return raw.trim()
+            .removePrefix("v")
+            .removePrefix("V")
+            // "-lite" marks the edition, not a prerelease. Every Lite versionName and release tag
+            // carries it, so leaving it in the prerelease identifiers makes every Lite release look
+            // like a prerelease: the STABLE update channel then finds nothing eligible, ever.
+            .removeSuffix("-lite")
+            .removeSuffix("-litekai")
+            .removeSuffix("-modern")
     }
 
     fun parse(raw: String?): SemanticVersion? {
@@ -77,10 +78,7 @@ internal object VersionUtils {
 
     fun isPrerelease(raw: String?): Boolean = parse(raw)?.prerelease?.isNotEmpty() == true
 
-    fun isRemoteNewer(
-        remote: String?, local: String?, remoteCode: Long? = null, localCode: Long? = null
-    ): Boolean {
-        if (remoteCode != null && localCode != null) return remoteCode > localCode
+    fun isRemoteNewer(remote: String?, local: String?): Boolean {
         val remoteVersion = parse(remote) ?: return false
         val localVersion = parse(local) ?: return false
         return remoteVersion > localVersion

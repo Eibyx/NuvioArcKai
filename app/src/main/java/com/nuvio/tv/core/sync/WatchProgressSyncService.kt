@@ -2,7 +2,6 @@ package com.nuvio.tv.core.sync
 
 import android.util.Log
 import com.nuvio.tv.core.auth.AuthManager
-import com.nuvio.tv.core.logging.forLog
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.tracking.TrackingProgressProviderRegistry
 import com.nuvio.tv.core.tracking.providerId
@@ -143,7 +142,7 @@ class WatchProgressSyncService @Inject constructor(
             Log.d(TAG, "Deleted ${distinctKeys.size} watch progress entries from remote for profile $profileId")
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to delete watch progress from remote", e.forLog())
+            Log.e(TAG, "Failed to delete watch progress from remote", e)
             Result.failure(e)
         }
     }
@@ -168,9 +167,6 @@ class WatchProgressSyncService @Inject constructor(
                     !ServerItemRef.isServerId(progress.contentId)
             }
             Log.d(TAG, "pushToRemote: ${rawEntries.size} pending entries, ${entries.size} canonical entries to push for profile $profileId")
-            entries.forEach { (key, progress) ->
-                Log.d(TAG, "  push entry: key=$key contentId=${progress.contentId} type=${progress.contentType} pos=${progress.position} dur=${progress.duration} lastWatched=${progress.lastWatched}")
-            }
 
             if (entries.isNotEmpty()) {
                 val params = buildJsonObject {
@@ -204,7 +200,7 @@ class WatchProgressSyncService @Inject constructor(
             }
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to push watch progress to remote", e.forLog())
+            Log.e(TAG, "Failed to push watch progress to remote", e)
             Result.failure(e)
         }
     }
@@ -262,7 +258,7 @@ class WatchProgressSyncService @Inject constructor(
             // Only the full push in pushToRemote may move it.
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to push single watch progress to remote", e.forLog())
+            Log.e(TAG, "Failed to push single watch progress to remote", e)
             Result.failure(e)
         }
     }
@@ -302,18 +298,10 @@ class WatchProgressSyncService @Inject constructor(
             val remote = response.decodeList<SupabaseWatchProgress>()
 
             Log.d(TAG, "pullFromRemote: fetched ${remote.size} entries from Supabase via RPC for profile $profileId sinceLastWatched=$sinceLastWatched")
-            remote.forEach { entry ->
-                Log.d(TAG, "  pull entry: key=${entry.progressKey} contentId=${entry.contentId} type=${entry.contentType} pos=${entry.position} dur=${entry.duration} lastWatched=${entry.lastWatched}")
-            }
 
-            val pulled = remote.mapNotNull { entry ->
-            val cid: String? = entry.contentId
-            if (cid == null || cid.isBlank()) {
-                Log.w(TAG, "Dropping pulled entry with missing contentId (key=${entry.progressKey})")
-                return@mapNotNull null
-            }
+            val pulled = remote.map { entry ->
                 entry.progressKey to WatchProgress(
-                    contentId = cid,
+                    contentId = entry.contentId,
                     contentType = entry.contentType,
                     name = "",
                     poster = null,
@@ -334,7 +322,7 @@ class WatchProgressSyncService @Inject constructor(
             Log.d(TAG, "pullFromRemote: normalized ${pulled.size} -> ${normalized.size} entries")
             Result.success(normalized)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to pull watch progress from remote", e.forLog())
+            Log.e(TAG, "Failed to pull watch progress from remote", e)
             Result.failure(e)
         }
     }
@@ -359,7 +347,7 @@ class WatchProgressSyncService @Inject constructor(
                 val cursorBeforeSnapshot = try {
                     fetchDeltaCursor(profileId)
                 } catch (e: Exception) {
-                    Log.w(TAG, "syncSnapshotFromRemote: delta cursor unavailable, applying snapshot without initialized cursor for profile $profileId", e.forLog())
+                    Log.w(TAG, "syncSnapshotFromRemote: delta cursor unavailable, applying snapshot without initialized cursor for profile $profileId", e)
                     null
                 }
                 val result = pullSnapshotFromRemote(profileId, resetDeltaState = cursorBeforeSnapshot == null)
@@ -368,7 +356,7 @@ class WatchProgressSyncService @Inject constructor(
                 }
                 Result.success(result)
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to pull watch progress snapshot from remote", e.forLog())
+                Log.e(TAG, "Failed to pull watch progress snapshot from remote", e)
                 Result.failure(e)
             }
         }
@@ -395,7 +383,7 @@ class WatchProgressSyncService @Inject constructor(
                 val cursorBeforeSnapshot = try {
                     fetchDeltaCursor(profileId)
                 } catch (e: Exception) {
-                    Log.w(TAG, "syncDeltaFromRemote: delta cursor unavailable, falling back to snapshot for profile $profileId", e.forLog())
+                    Log.w(TAG, "syncDeltaFromRemote: delta cursor unavailable, falling back to snapshot for profile $profileId", e)
                     val fallbackResult = pullSnapshotFromRemote(profileId, resetDeltaState = true)
                     return Result.success(fallbackResult)
                 }
@@ -433,7 +421,7 @@ class WatchProgressSyncService @Inject constructor(
                 val events = try {
                     pullDeltaPage(profileId, cursor)
                 } catch (e: Exception) {
-                    Log.w(TAG, "syncDeltaFromRemote: delta pull unavailable, falling back to snapshot for profile $profileId", e.forLog())
+                    Log.w(TAG, "syncDeltaFromRemote: delta pull unavailable, falling back to snapshot for profile $profileId", e)
                     val fallbackResult = pullSnapshotFromRemote(profileId, resetDeltaState = true)
                     return Result.success(fallbackResult)
                 }
@@ -452,7 +440,7 @@ class WatchProgressSyncService @Inject constructor(
                         // key (contentId_s1e5), which would resurrect series entries that were
                         // explicitly deleted remotely. Only apply normalization on full snapshots.
                         val progress = event.toWatchProgress()
-                        if (progress != null) pageChanges[event.progressKey] = progress
+                        pageChanges[event.progressKey] = progress
                     }
                 }
 
@@ -492,7 +480,7 @@ class WatchProgressSyncService @Inject constructor(
                 )
             )
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to pull watch progress delta from remote", e.forLog())
+            Log.e(TAG, "Failed to pull watch progress delta from remote", e)
             Result.failure(e)
         }
     }
@@ -613,14 +601,9 @@ class WatchProgressSyncService @Inject constructor(
         return contentType.lowercase() in setOf("series", "tv")
     }
 
-    private fun SupabaseWatchProgressEvent.toWatchProgress(): WatchProgress? {
-        val cid: String? = contentId
-        if (cid == null || cid.isBlank()) {
-            Log.w(TAG, "Dropping sync event with missing contentId (progressKey=$progressKey)")
-            return null
-        }
+    private fun SupabaseWatchProgressEvent.toWatchProgress(): WatchProgress {
         return WatchProgress(
-            contentId = cid,
+            contentId = contentId,
             contentType = contentType,
             name = "",
             poster = null,

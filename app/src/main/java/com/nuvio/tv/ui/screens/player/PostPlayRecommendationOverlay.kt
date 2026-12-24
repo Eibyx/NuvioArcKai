@@ -5,6 +5,7 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.util.isRtlLayout
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.annotation.RawRes
 import androidx.compose.animation.AnimatedContent
@@ -71,7 +72,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
@@ -127,7 +128,7 @@ fun PostPlayRecommendationOverlay(
     val nextRecommendationFocusRequester = remember { FocusRequester() }
     val context = LocalContext.current
     val imageLoader = context.imageLoader
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val isRtl = isRtlLayout()
     val playPainter = rememberPostPlayRecommendationIcon(R.raw.ic_player_play)
     val detailsPainter = rememberVectorPainter(Icons.Default.Info)
     val trailerPainter = rememberPostPlayRecommendationIcon(R.raw.trailer_play_button)
@@ -202,8 +203,6 @@ fun PostPlayRecommendationOverlay(
                 ImageRequest.Builder(context)
                     .data(url)
                     .size(1280, 720)
-                    .memoryCachePolicy(coil3.request.CachePolicy.DISABLED)
-                    .decoderFactory(coil3.decode.BlackholeDecoder.Factory())
                     .build()
             )
         }
@@ -718,6 +717,7 @@ private fun PostPlayRecommendationNavigationButton(
     modifier: Modifier = Modifier
 ) {
     IconButton(
+        scale = androidx.tv.material3.IconButtonDefaults.scale(focusedScale = 1.06f, pressedScale = 1.06f),
         onClick = onClick,
         enabled = enabled,
         modifier = modifier

@@ -1,13 +1,22 @@
 package com.nuvio.tv.data.remote.api
 
+import com.nuvio.tv.core.tmdb.TRIED_KEY
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 import retrofit2.Response
 import retrofit2.http.GET
+import retrofit2.http.Header
+import retrofit2.http.Headers
 import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface TmdbApi {
+
+    /** Only tells whether TMDB knows that key. */
+    @Headers("Cache-Control: no-store")
+    @GET("authentication")
+    suspend fun checkKey(@Header(TRIED_KEY) key: String): Response<Unit>
+
     
     @GET("find/{external_id}")
     suspend fun findByExternalId(
@@ -56,6 +65,35 @@ interface TmdbApi {
         @Query("language") language: String? = null
     ): Response<TmdbDetailsResponse>
 
+    /** Title, synopsis, pictures and age rating in one answer, without the people or the videos. */
+    @GET("movie/{movie_id}")
+    suspend fun getMovieCard(
+        @Path("movie_id") movieId: Int,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String,
+        @Query("include_image_language") includeImageLanguage: String,
+        @Query("append_to_response") append: String = "images,release_dates"
+    ): Response<TmdbDetailsResponse>
+
+    @GET("tv/{tv_id}")
+    suspend fun getTvCard(
+        @Path("tv_id") tvId: Int,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String,
+        @Query("include_image_language") includeImageLanguage: String,
+        @Query("append_to_response") append: String = "images,content_ratings"
+    ): Response<TmdbDetailsResponse>
+
+    /** One episode; its season brings the whole crew and the guests of every one of them. */
+    @GET("tv/{tv_id}/season/{season_number}/episode/{episode_number}")
+    suspend fun getTvEpisode(
+        @Path("tv_id") tvId: Int,
+        @Path("season_number") seasonNumber: Int,
+        @Path("episode_number") episodeNumber: Int,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String
+    ): Response<TmdbEpisode>
+
     @GET("movie/{movie_id}/credits")
     suspend fun getMovieCredits(
         @Path("movie_id") movieId: Int,
@@ -76,6 +114,12 @@ interface TmdbApi {
         @Query("api_key") apiKey: String,
         @Query("language") language: String? = null
     ): Response<TmdbAggregateCreditsResponse>
+
+    @GET("person/{person_id}/images")
+    suspend fun getPersonImages(
+        @Path("person_id") personId: Int,
+        @Query("api_key") apiKey: String
+    ): Response<TmdbPersonImagesResponse>
 
     @GET("movie/{movie_id}/images")
     suspend fun getMovieImages(
@@ -110,47 +154,6 @@ interface TmdbApi {
         @Query("language") language: String? = null,
         @Query("page") page: Int = 1
     ): Response<TmdbRecommendationsResponse>
-
-    @GET("movie/{movie_id}?append_to_response=keywords,credits,release_dates")
-    suspend fun getMovieFacts(
-        @Path("movie_id") movieId: Int,
-        @Query("api_key") apiKey: String,
-        @Query("language") language: String? = null
-    ): Response<ScoutTitleFacts>
-
-    @GET("tv/{tv_id}?append_to_response=keywords,credits,content_ratings")
-    suspend fun getTvFacts(
-        @Path("tv_id") tvId: Int,
-        @Query("api_key") apiKey: String,
-        @Query("language") language: String? = null
-    ): Response<ScoutTitleFacts>
-
-    @GET("trending/all/week")
-    suspend fun getTrendingWeek(
-        @Query("api_key") apiKey: String,
-        @Query("language") language: String? = null,
-        @Query("page") page: Int = 1
-    ): Response<TmdbRecommendationsResponse>
-
-    @GET("discover/movie?sort_by=popularity.desc&with_release_type=4%7C5")
-    suspend fun discoverPlayableMovies(
-        @Query("api_key") apiKey: String,
-        @Query("language") language: String? = null,
-        @Query("page") page: Int = 1,
-        @Query("release_date.gte") from: String,
-        @Query("release_date.lte") to: String,
-        @Query("vote_count.gte") votes: Int
-    ): Response<TmdbDiscoverResponse>
-
-    @GET("discover/tv?sort_by=popularity.desc&without_genres=10763,10764,10766,10767")
-    suspend fun discoverAiringTv(
-        @Query("api_key") apiKey: String,
-        @Query("language") language: String? = null,
-        @Query("page") page: Int = 1,
-        @Query("air_date.gte") from: String,
-        @Query("air_date.lte") to: String,
-        @Query("vote_count.gte") votes: Int
-    ): Response<TmdbDiscoverResponse>
 
     @GET("tv/{tv_id}/recommendations")
     suspend fun getTvRecommendations(
@@ -224,12 +227,7 @@ interface TmdbApi {
         @Query("without_companies") withoutCompanies: String? = null,
         @Query("without_genres") withoutGenres: String? = null,
         @Query("without_keywords") withoutKeywords: String? = null,
-        @Query("without_watch_providers") withoutWatchProviders: String? = null,
-        @Query("vote_count.lte") voteCountLte: Int? = null,
-        @Query("with_runtime.lte") withRuntimeLte: Int? = null,
-        @Query("with_runtime.gte") withRuntimeGte: Int? = null,
-        @Query("certification_country") certificationCountry: String? = null,
-        @Query("certification.lte") certificationLte: String? = null
+        @Query("without_watch_providers") withoutWatchProviders: String? = null
     ): Response<TmdbDiscoverResponse>
 
     @GET("discover/tv")
@@ -257,13 +255,7 @@ interface TmdbApi {
         @Query("without_companies") withoutCompanies: String? = null,
         @Query("without_genres") withoutGenres: String? = null,
         @Query("without_keywords") withoutKeywords: String? = null,
-        @Query("without_watch_providers") withoutWatchProviders: String? = null,
-        @Query("vote_count.lte") voteCountLte: Int? = null,
-        @Query("with_runtime.lte") withRuntimeLte: Int? = null,
-        @Query("with_runtime.gte") withRuntimeGte: Int? = null,
-        @Query("certification_country") certificationCountry: String? = null,
-        @Query("certification.lte") certificationLte: String? = null,
-        @Query("with_type") withType: String? = null
+        @Query("without_watch_providers") withoutWatchProviders: String? = null
     ): Response<TmdbDiscoverResponse>
 
     @GET("list/{list_id}")
@@ -274,28 +266,21 @@ interface TmdbApi {
         @Query("page") page: Int = 1
     ): Response<TmdbListDetailsResponse>
 
-    @GET("search/movie")
-    suspend fun searchMovies(
-        @Query("api_key") apiKey: String,
-        @Query("query") query: String,
-        @Query("language") language: String? = null,
-        @Query("include_adult") includeAdult: Boolean = false
-    ): Response<TmdbDiscoverResponse>
-
-    @GET("search/tv")
-    suspend fun searchTv(
-        @Query("api_key") apiKey: String,
-        @Query("query") query: String,
-        @Query("language") language: String? = null,
-        @Query("include_adult") includeAdult: Boolean = false
-    ): Response<TmdbDiscoverResponse>
-
     @GET("search/company")
     suspend fun searchCompanies(
         @Query("api_key") apiKey: String,
         @Query("query") query: String,
         @Query("page") page: Int = 1
     ): Response<TmdbCompanySearchResponse>
+
+    /** Actors, directors and other people whose name matches [query], the best known first. */
+    @GET("search/person")
+    suspend fun searchPeople(
+        @Query("api_key") apiKey: String,
+        @Query("query") query: String,
+        @Query("language") language: String? = null,
+        @Query("include_adult") includeAdult: Boolean = false
+    ): Response<TmdbPersonSearchResponse>
 
     @GET("search/collection")
     suspend fun searchCollections(
@@ -336,7 +321,74 @@ interface TmdbApi {
         @Path("tv_id") tvId: Int,
         @Query("api_key") apiKey: String
     ): Response<TmdbAlternativeTitlesResponse>
+
+    /** A movie's title and year with every other name it goes by, in one request. */
+    @GET("movie/{movie_id}?append_to_response=alternative_titles,translations")
+    suspend fun getMovieNames(
+        @Path("movie_id") movieId: Int,
+        @Query("api_key") apiKey: String
+    ): Response<TmdbMovieNamesResponse>
+
+    /** Shows whose names match [query]: other shows of a show's name. */
+    @GET("search/tv")
+    suspend fun searchTv(
+        @Query("api_key") apiKey: String,
+        @Query("query") query: String
+    ): Response<TmdbTvSearchResponse>
 }
+
+@JsonClass(generateAdapter = true)
+data class TmdbPersonSearchResponse(
+    @Json(name = "results") val results: List<TmdbPersonSearchResult>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbPersonSearchResult(
+    @Json(name = "id") val id: Int,
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "profile_path") val profilePath: String? = null,
+    @Json(name = "known_for_department") val department: String? = null,
+    @Json(name = "popularity") val popularity: Double? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbTvSearchResponse(
+    @Json(name = "results") val results: List<TmdbTvSearchResult>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbTvSearchResult(
+    @Json(name = "id") val id: Int,
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "original_name") val originalName: String? = null,
+    @Json(name = "first_air_date") val firstAirDate: String? = null,
+    @Json(name = "origin_country") val originCountry: List<String>? = null,
+    @Json(name = "vote_count") val voteCount: Int? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbMovieNamesResponse(
+    @Json(name = "title") val title: String? = null,
+    @Json(name = "original_title") val originalTitle: String? = null,
+    @Json(name = "release_date") val releaseDate: String? = null,
+    @Json(name = "alternative_titles") val alternativeTitles: TmdbAlternativeTitlesResponse? = null,
+    @Json(name = "translations") val translations: TmdbTranslationsResponse? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbTranslationsResponse(
+    @Json(name = "translations") val translations: List<TmdbTranslation>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbTranslation(
+    @Json(name = "data") val data: TmdbTranslationData? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbTranslationData(
+    @Json(name = "title") val title: String? = null
+)
 
 @JsonClass(generateAdapter = true)
 data class TmdbAlternativeTitlesResponse(
@@ -409,6 +461,7 @@ data class TmdbDetailsResponse(
     @Json(name = "runtime") val runtime: Int? = null,
     @Json(name = "episode_run_time") val episodeRunTime: List<Int>? = null,
     @Json(name = "vote_average") val voteAverage: Double? = null,
+    @Json(name = "vote_count") val voteCount: Int? = null,
     @Json(name = "production_companies") val productionCompanies: List<TmdbCompany>? = null,
     @Json(name = "networks") val networks: List<TmdbNetwork>? = null,
     @Json(name = "production_countries") val productionCountries: List<TmdbCountry>? = null,
@@ -419,25 +472,18 @@ data class TmdbDetailsResponse(
     @Json(name = "last_air_date") val lastAirDate: String? = null,
     @Json(name = "status") val status: String? = null,
     @Json(name = "belongs_to_collection") val belongsToCollection: TmdbCollectionSummary? = null,
-    @Json(name = "next_episode_to_air") val nextEpisodeToAir: TmdbEpisodeToAir? = null,
-    @Json(name = "last_episode_to_air") val lastEpisodeToAir: TmdbEpisodeToAir? = null,
-    @Json(name = "seasons") val seasons: List<TmdbSeasonSummary>? = null
+    @Json(name = "seasons") val seasons: List<TmdbSeasonSummary>? = null,
+    // Only in the answers of getMovieCard and getTvCard.
+    @Json(name = "images") val images: TmdbImagesResponse? = null,
+    @Json(name = "release_dates") val releaseDates: TmdbMovieReleaseDatesResponse? = null,
+    @Json(name = "content_ratings") val contentRatings: TmdbTvContentRatingsResponse? = null
 )
 
 @JsonClass(generateAdapter = true)
 data class TmdbSeasonSummary(
     @Json(name = "season_number") val seasonNumber: Int? = null,
-    @Json(name = "episode_count") val episodeCount: Int? = null
-)
-
-@JsonClass(generateAdapter = true)
-data class TmdbEpisodeToAir(
-    @Json(name = "name") val name: String? = null,
-    @Json(name = "air_date") val airDate: String? = null,
-    @Json(name = "season_number") val seasonNumber: Int? = null,
-    @Json(name = "episode_number") val episodeNumber: Int? = null,
-    @Json(name = "episode_type") val episodeType: String? = null,
-    @Json(name = "runtime") val runtime: Int? = null
+    @Json(name = "episode_count") val episodeCount: Int? = null,
+    @Json(name = "air_date") val airDate: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -535,7 +581,8 @@ data class TmdbCrewMember(
 @JsonClass(generateAdapter = true)
 data class TmdbImagesResponse(
     @Json(name = "logos") val logos: List<TmdbImage>? = null,
-    @Json(name = "backdrops") val backdrops: List<TmdbImage>? = null
+    @Json(name = "backdrops") val backdrops: List<TmdbImage>? = null,
+    @Json(name = "posters") val posters: List<TmdbImage>? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -551,9 +598,7 @@ data class TmdbMovieReleaseDateCountry(
 
 @JsonClass(generateAdapter = true)
 data class TmdbMovieReleaseDateItem(
-    @Json(name = "certification") val certification: String? = null,
-    @Json(name = "type") val type: Int? = null,
-    @Json(name = "release_date") val releaseDate: String? = null
+    @Json(name = "certification") val certification: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -583,7 +628,8 @@ data class TmdbCountry(
 @JsonClass(generateAdapter = true)
 data class TmdbSeasonResponse(
     @Json(name = "season_number") val seasonNumber: Int? = null,
-    @Json(name = "episodes") val episodes: List<TmdbEpisode>? = null
+    @Json(name = "episodes") val episodes: List<TmdbEpisode>? = null,
+    @Json(name = "poster_path") val posterPath: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -594,8 +640,6 @@ data class TmdbEpisode(
     @Json(name = "still_path") val stillPath: String? = null,
     @Json(name = "air_date") val airDate: String? = null,
     @Json(name = "runtime") val runtime: Int? = null,
-    @Json(name = "season_number") val seasonNumber: Int? = null,
-    @Json(name = "episode_type") val episodeType: String? = null,
     @Json(name = "id") val id: Long? = null
 )
 
@@ -704,7 +748,6 @@ data class TmdbDiscoverResult(
     @Json(name = "first_air_date") val firstAirDate: String? = null,
     @Json(name = "vote_average") val voteAverage: Double? = null,
     @Json(name = "vote_count") val voteCount: Int? = null,
-    @Json(name = "genre_ids") val genreIds: List<Int>? = null,
     @Json(name = "popularity") val popularity: Double? = null
 )
 
@@ -723,7 +766,6 @@ data class TmdbRecommendationResult(
     @Json(name = "release_date") val releaseDate: String? = null,
     @Json(name = "first_air_date") val firstAirDate: String? = null,
     @Json(name = "vote_average") val voteAverage: Double? = null,
-    @Json(name = "genre_ids") val genreIds: List<Int>? = null,
     @Json(name = "vote_count") val voteCount: Int? = null
 )
 
@@ -745,6 +787,17 @@ data class TmdbPersonResponse(
 )
 
 @JsonClass(generateAdapter = true)
+data class TmdbPersonImagesResponse(
+    @Json(name = "profiles") val profiles: List<TmdbPersonImage>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbPersonImage(
+    @Json(name = "file_path") val filePath: String? = null,
+    @Json(name = "vote_average") val voteAverage: Double? = null
+)
+
+@JsonClass(generateAdapter = true)
 data class TmdbPersonCreditsResponse(
     @Json(name = "cast") val cast: List<TmdbPersonCreditCast>? = null,
     @Json(name = "crew") val crew: List<TmdbPersonCreditCrew>? = null
@@ -763,6 +816,7 @@ data class TmdbPersonCreditCast(
     @Json(name = "release_date") val releaseDate: String? = null,
     @Json(name = "first_air_date") val firstAirDate: String? = null,
     @Json(name = "character") val character: String? = null,
+    @Json(name = "popularity") val popularity: Double? = null,
     @Json(name = "vote_average") val voteAverage: Double? = null,
     @Json(name = "vote_count") val voteCount: Int? = null,
     @Json(name = "overview") val overview: String? = null,
@@ -782,6 +836,8 @@ data class TmdbPersonCreditCrew(
     @Json(name = "release_date") val releaseDate: String? = null,
     @Json(name = "first_air_date") val firstAirDate: String? = null,
     @Json(name = "job") val job: String? = null,
+    @Json(name = "department") val department: String? = null,
+    @Json(name = "popularity") val popularity: Double? = null,
     @Json(name = "vote_average") val voteAverage: Double? = null,
     @Json(name = "vote_count") val voteCount: Int? = null,
     @Json(name = "overview") val overview: String? = null,

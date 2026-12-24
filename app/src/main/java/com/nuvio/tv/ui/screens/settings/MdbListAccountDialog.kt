@@ -40,8 +40,6 @@ internal fun MdbListAccountDialog(
                 logo = logo,
                 logoContentDescription = stringResource(R.string.mdblist_name),
                 logoLabel = stringResource(R.string.mdblist_name),
-                qrContentDescription = stringResource(R.string.mdblist_qr_description),
-                instruction = stringResource(R.string.mdblist_awaiting_instruction),
                 userCode = state.session?.userCode,
                 displayUrl = state.session?.verificationUri,
                 qrUrl = state.session?.verificationUriComplete,

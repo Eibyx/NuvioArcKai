@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -32,10 +30,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,7 +49,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -67,19 +63,18 @@ import com.nuvio.tv.core.poster.CustomPosterScreen
 import com.nuvio.tv.domain.model.CardDepthStyle
 import com.nuvio.tv.domain.model.CardDepthSurface
 import com.nuvio.tv.domain.model.ContinueWatchingCardStyle
+import com.nuvio.tv.domain.model.ContinueWatchingClickAction
 import com.nuvio.tv.domain.model.ContinueWatchingSortMode
 import com.nuvio.tv.domain.model.DEFAULT_CARD_DEPTH_EDGE_COVERAGE
 import com.nuvio.tv.domain.model.DEFAULT_CARD_DEPTH_EDGE_STRENGTH
 import com.nuvio.tv.domain.model.DEFAULT_CARD_DEPTH_SHEEN_STRENGTH
 import com.nuvio.tv.domain.model.FocusedPosterTrailerPlaybackTarget
 import com.nuvio.tv.domain.model.HomeLayout
-import com.nuvio.tv.domain.model.LandscapePosterScope
 import com.nuvio.tv.ui.components.CardCwStylePreview
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.components.PosterCwStylePreview
 import com.nuvio.tv.ui.components.WideCwStylePreview
 import com.nuvio.tv.ui.components.cardDepthVisual
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun LayoutContinueWatchingSection(
@@ -87,6 +82,7 @@ internal fun LayoutContinueWatchingSection(
     onEvent: (LayoutSettingsEvent) -> Unit
 ) {
     var showSortModeDialog by rememberSaveable { mutableStateOf(false) }
+    var showClickActionDialog by rememberSaveable { mutableStateOf(false) }
 
     SettingsToggleRow(
         title = stringResource(R.string.layout_cw_enabled),
@@ -120,28 +116,28 @@ internal fun LayoutContinueWatchingSection(
         }
 
         val episodeThumbnailsApply = uiState.continueWatchingCardStyle != ContinueWatchingCardStyle.POSTER
-        if (episodeThumbnailsApply) {
+        SettingsToggleRow(
+            title = stringResource(
+                if (episodeThumbnailsApply) R.string.layout_use_episode_thumbnails_cw else R.string.layout_use_episode_thumbnails_calendar
+            ),
+            subtitle = stringResource(
+                if (episodeThumbnailsApply) R.string.layout_use_episode_thumbnails_cw_sub else R.string.layout_use_episode_thumbnails_calendar_sub
+            ),
+            checked = uiState.useEpisodeThumbnailsInCw,
+            onToggle = { onEvent(LayoutSettingsEvent.SetUseEpisodeThumbnailsInCw(!uiState.useEpisodeThumbnailsInCw)) }
+        )
+        if (uiState.useEpisodeThumbnailsInCw) {
             SettingsToggleRow(
-                title = stringResource(R.string.layout_use_episode_thumbnails_cw),
-                subtitle = stringResource(R.string.layout_use_episode_thumbnails_cw_sub),
-                checked = uiState.useEpisodeThumbnailsInCw,
-                onToggle = { onEvent(LayoutSettingsEvent.SetUseEpisodeThumbnailsInCw(!uiState.useEpisodeThumbnailsInCw)) }
-            )
-        }
-        if (episodeThumbnailsApply && uiState.useEpisodeThumbnailsInCw) {
-            SettingsToggleRow(
-                title = stringResource(R.string.layout_blur_cw_next_up),
-                subtitle = stringResource(R.string.layout_blur_cw_next_up_sub),
+                title = stringResource(
+                    if (episodeThumbnailsApply) R.string.layout_blur_cw_next_up else R.string.layout_blur_calendar
+                ),
+                subtitle = stringResource(
+                    if (episodeThumbnailsApply) R.string.layout_blur_cw_next_up_sub else R.string.layout_blur_calendar_sub
+                ),
                 checked = uiState.blurContinueWatchingNextUp,
                 onToggle = { onEvent(LayoutSettingsEvent.SetBlurContinueWatchingNextUp(!uiState.blurContinueWatchingNextUp)) }
             )
         }
-        SettingsToggleRow(
-            title = stringResource(R.string.layout_cw_episodes_left),
-            subtitle = stringResource(R.string.layout_cw_episodes_left_sub),
-            checked = uiState.cwEpisodesLeftEnabled,
-            onToggle = { onEvent(LayoutSettingsEvent.SetCwEpisodesLeftEnabled(!uiState.cwEpisodesLeftEnabled)) }
-        )
         SettingsToggleRow(
             title = stringResource(R.string.layout_next_up_furthest_episode),
             subtitle = stringResource(R.string.layout_next_up_furthest_episode_sub),
@@ -154,40 +150,36 @@ internal fun LayoutContinueWatchingSection(
             checked = uiState.showUnairedNextUp,
             onToggle = { onEvent(LayoutSettingsEvent.SetShowUnairedNextUp(!uiState.showUnairedNextUp)) }
         )
-        val sortSubtitle = stringResource(R.string.layout_cw_sort_mode_sub)
-        val comingUpNote = stringResource(R.string.calendar_coming_up_takes_upcoming)
-        val showComingUpNote = uiState.continueWatchingSortMode == ContinueWatchingSortMode.SPLIT_UPCOMING &&
-            calendarComingUpRowOn()
+        SettingsActionRow(
+            title = stringResource(R.string.layout_cw_click_action),
+            subtitle = stringResource(R.string.layout_cw_click_action_sub),
+            value = when (uiState.continueWatchingClickAction) {
+                ContinueWatchingClickAction.STREAM -> stringResource(R.string.layout_cw_click_stream)
+                ContinueWatchingClickAction.DETAILS -> stringResource(R.string.layout_cw_click_details)
+                ContinueWatchingClickAction.DETAILS_FOR_UPCOMING -> stringResource(R.string.layout_cw_click_details_upcoming)
+            },
+            onClick = { showClickActionDialog = true }
+        )
         SettingsActionRow(
             title = stringResource(R.string.layout_cw_sort_mode),
-            subtitle = sortSubtitle,
-            subtitleContent = if (showComingUpNote) {
-                { _, alpha ->
-                    Text(
-                        text = sortSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NuvioTheme.colors.TextSecondary.copy(alpha = alpha),
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
-                    Text(
-                        text = comingUpNote,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NuvioTheme.colors.Secondary.copy(alpha = alpha),
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            } else {
-                null
-            },
+            subtitle = stringResource(R.string.layout_cw_sort_mode_sub),
             value = when (uiState.continueWatchingSortMode) {
                 ContinueWatchingSortMode.DEFAULT -> stringResource(R.string.layout_cw_sort_default)
                 ContinueWatchingSortMode.STREAMING_STYLE -> stringResource(R.string.layout_cw_sort_streaming)
                 ContinueWatchingSortMode.SPLIT_UPCOMING -> stringResource(R.string.layout_cw_sort_split_upcoming)
             },
             onClick = { showSortModeDialog = true }
+        )
+    }
+
+    if (showClickActionDialog) {
+        ContinueWatchingClickActionDialog(
+            currentAction = uiState.continueWatchingClickAction,
+            onActionSelected = { action ->
+                onEvent(LayoutSettingsEvent.SetContinueWatchingClickAction(action))
+                showClickActionDialog = false
+            },
+            onDismiss = { showClickActionDialog = false }
         )
     }
 
@@ -208,11 +200,6 @@ internal fun LayoutSettingsUiState.focusedPosterHasOptions(): Boolean {
     return selectedLayout != HomeLayout.GRID && (!modernLandscape || AppFeaturePolicy.inAppTrailerPlaybackEnabled)
 }
 
-/** On Modern Home the card itself plays the trailer only when that is the chosen trailer location. */
-internal fun LayoutSettingsUiState.showsTrailerLogoRow(): Boolean =
-    selectedLayout != HomeLayout.MODERN ||
-        focusedPosterBackdropTrailerPlaybackTarget == FocusedPosterTrailerPlaybackTarget.EXPANDED_CARD
-
 @Composable
 internal fun LayoutFocusedPosterSection(
     uiState: LayoutSettingsUiState,
@@ -222,7 +209,7 @@ internal fun LayoutFocusedPosterSection(
     val isLandscapeActive = uiState.modernLandscapePostersEnabled
     val isModernLandscape = isModern && isLandscapeActive
     val showAutoplayRow = AppFeaturePolicy.inAppTrailerPlaybackEnabled &&
-        (isV2Settings() || uiState.focusedPosterBackdropExpandEnabled || isModernLandscape)
+        (uiState.focusedPosterBackdropExpandEnabled || isModernLandscape)
 
     if (!isModernLandscape) {
         SettingsToggleRow(
@@ -273,25 +260,19 @@ internal fun LayoutFocusedPosterSection(
                     onEvent(LayoutSettingsEvent.SetFocusedPosterBackdropTrailerMuted(!uiState.focusedPosterBackdropTrailerMuted))
                 }
             )
+            SettingsToggleRow(
+                title = stringResource(R.string.layout_trailer_continue_in_details),
+                subtitle = stringResource(R.string.layout_trailer_continue_in_details_sub),
+                checked = uiState.focusedPosterTrailerContinueInDetails,
+                onToggle = {
+                    onEvent(LayoutSettingsEvent.SetFocusedPosterTrailerContinueInDetails(!uiState.focusedPosterTrailerContinueInDetails))
+                }
+            )
             if (isModern) {
                 ModernTrailerPlaybackTargetRow(
                     selectedTarget = uiState.focusedPosterBackdropTrailerPlaybackTarget,
                     onTargetSelected = { target ->
                         onEvent(LayoutSettingsEvent.SetFocusedPosterBackdropTrailerPlaybackTarget(target))
-                    }
-                )
-            }
-            if (uiState.showsTrailerLogoRow()) {
-                SettingsToggleRow(
-                    title = stringResource(R.string.layout_trailer_logo),
-                    subtitle = stringResource(R.string.layout_trailer_logo_sub),
-                    checked = uiState.focusedPosterBackdropTrailerLogoEnabled,
-                    onToggle = {
-                        onEvent(
-                            LayoutSettingsEvent.SetFocusedPosterBackdropTrailerLogoEnabled(
-                                !uiState.focusedPosterBackdropTrailerLogoEnabled
-                            )
-                        )
                     }
                 )
             }
@@ -310,8 +291,7 @@ internal fun LayoutPosterCardSection(
         PresetOption(stringResource(R.string.layout_preset_standard), 120),
         PresetOption(stringResource(R.string.layout_preset_balanced), 126),
         PresetOption(stringResource(R.string.layout_preset_comfort), 134),
-        PresetOption(stringResource(R.string.layout_preset_large), 140),
-        PresetOption(stringResource(R.string.layout_preset_extra_large), 176)
+        PresetOption(stringResource(R.string.layout_preset_large), 140)
     )
     val radiusOptions = listOf(
         PresetOption(stringResource(R.string.layout_preset_sharp), 0),
@@ -333,21 +313,19 @@ internal fun LayoutPosterCardSection(
         options = radiusOptions,
         onSelected = { radius -> onEvent(LayoutSettingsEvent.SetPosterCardCornerRadius(radius)) }
     )
-    LandscapePosterScopeRow(
-        selectedScope = uiState.landscapePosterScope,
-        onScopeSelected = { scope -> onEvent(LayoutSettingsEvent.SetLandscapePosterScope(scope)) }
+    SettingsToggleRow(
+        title = stringResource(R.string.layout_landscape_posters),
+        subtitle = stringResource(R.string.layout_landscape_posters_sub),
+        checked = uiState.modernLandscapePostersEnabled,
+        onToggle = {
+            onEvent(LayoutSettingsEvent.SetModernLandscapePostersEnabled(!uiState.modernLandscapePostersEnabled))
+        }
     )
     SettingsToggleRow(
         title = stringResource(R.string.layout_always_show_landscape_clearlogo),
         subtitle = stringResource(R.string.layout_always_show_landscape_clearlogo_sub),
         checked = uiState.alwaysShowLandscapeClearlogo,
         onToggle = { onEvent(LayoutSettingsEvent.SetAlwaysShowLandscapeClearlogo(!uiState.alwaysShowLandscapeClearlogo)) }
-    )
-    SettingsToggleRow(
-        title = stringResource(R.string.layout_addon_landscape_backdrop_logo),
-        subtitle = stringResource(R.string.layout_addon_landscape_backdrop_logo_sub),
-        checked = uiState.addonLandscapeBackdropLogo,
-        onToggle = { onEvent(LayoutSettingsEvent.SetAddonLandscapeBackdropLogo(!uiState.addonLandscapeBackdropLogo)) }
     )
     SettingsResetButton(
         text = stringResource(R.string.layout_reset_default),
@@ -536,6 +514,41 @@ private fun CwStyleCard(
 }
 
 @Composable
+private fun ContinueWatchingClickActionDialog(
+    currentAction: ContinueWatchingClickAction,
+    onActionSelected: (ContinueWatchingClickAction) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val options = listOf(
+        SettingsPickerOption(
+            ContinueWatchingClickAction.STREAM,
+            stringResource(R.string.layout_cw_click_stream),
+            stringResource(R.string.layout_cw_click_stream_desc)
+        ),
+        SettingsPickerOption(
+            ContinueWatchingClickAction.DETAILS,
+            stringResource(R.string.layout_cw_click_details),
+            stringResource(R.string.layout_cw_click_details_desc)
+        ),
+        SettingsPickerOption(
+            ContinueWatchingClickAction.DETAILS_FOR_UPCOMING,
+            stringResource(R.string.layout_cw_click_details_upcoming),
+            stringResource(R.string.layout_cw_click_details_upcoming_desc)
+        )
+    )
+
+    SettingsSingleChoiceDialog(
+        title = stringResource(R.string.layout_cw_click_action),
+        options = options,
+        selectedValue = currentAction,
+        onOptionSelected = onActionSelected,
+        onDismiss = onDismiss,
+        width = 420.dp,
+        maxHeight = 320.dp
+    )
+}
+
+@Composable
 private fun ContinueWatchingSortModeDialog(
     currentMode: ContinueWatchingSortMode,
     onModeSelected: (ContinueWatchingSortMode) -> Unit,
@@ -555,8 +568,7 @@ private fun ContinueWatchingSortModeDialog(
         SettingsPickerOption(
             ContinueWatchingSortMode.SPLIT_UPCOMING,
             stringResource(R.string.layout_cw_sort_split_upcoming),
-            stringResource(R.string.layout_cw_sort_split_upcoming_desc),
-            note = stringResource(R.string.calendar_coming_up_takes_upcoming)
+            stringResource(R.string.layout_cw_sort_split_upcoming_desc)
         )
     )
 
@@ -572,95 +584,54 @@ private fun ContinueWatchingSortModeDialog(
 }
 
 @Composable
-private fun LandscapePosterScopeRow(
-    selectedScope: LandscapePosterScope,
-    onScopeSelected: (LandscapePosterScope) -> Unit
-) {
-    var open by remember { mutableStateOf(false) }
-    val rowFocus = remember { FocusRequester() }
-    val rowVisibility = remember { BringIntoViewRequester() }
-    val scope = rememberCoroutineScope()
-    val options = listOf(
-        SettingsPickerOption(
-            LandscapePosterScope.OFF,
-            stringResource(R.string.layout_landscape_posters_off),
-            stringResource(R.string.layout_landscape_posters_off_desc)
-        ),
-        SettingsPickerOption(
-            LandscapePosterScope.HOME_ONLY,
-            stringResource(R.string.layout_landscape_posters_home_only),
-            stringResource(R.string.layout_landscape_posters_home_only_desc)
-        ),
-        SettingsPickerOption(
-            LandscapePosterScope.EVERYWHERE,
-            stringResource(R.string.layout_landscape_posters_everywhere),
-            stringResource(R.string.layout_landscape_posters_everywhere_desc)
-        )
-    )
-    val dismiss: () -> Unit = {
-        open = false
-        scope.launch {
-            repeat(2) { withFrameNanos { } }
-            rowFocus.requestFocus()
-            rowVisibility.bringIntoView()
-        }
-    }
-    SettingsActionRow(
-        title = stringResource(R.string.layout_landscape_posters),
-        subtitle = stringResource(R.string.layout_landscape_posters_sub),
-        value = options.first { it.value == selectedScope }.title,
-        modifier = Modifier.focusRequester(rowFocus).bringIntoViewRequester(rowVisibility),
-        onClick = { open = true }
-    )
-    if (open) {
-        SettingsSingleChoiceDialog(
-            title = stringResource(R.string.layout_landscape_posters),
-            options = options,
-            selectedValue = selectedScope,
-            onOptionSelected = { onScopeSelected(it); dismiss() },
-            onDismiss = dismiss,
-            width = 480.dp
-        )
-    }
-}
-
-@Composable
 private fun ModernTrailerPlaybackTargetRow(
     selectedTarget: FocusedPosterTrailerPlaybackTarget,
     onTargetSelected: (FocusedPosterTrailerPlaybackTarget) -> Unit
 ) {
-    var open by remember { mutableStateOf(false) }
-    val rowFocus = remember { FocusRequester() }
-    val rowVisibility = remember { BringIntoViewRequester() }
-    val scope = rememberCoroutineScope()
-    val options = listOf(
-        SettingsPickerOption(FocusedPosterTrailerPlaybackTarget.EXPANDED_CARD, stringResource(R.string.layout_trailer_expanded_card)),
-        SettingsPickerOption(FocusedPosterTrailerPlaybackTarget.HERO_MEDIA, stringResource(R.string.layout_trailer_hero_media)),
-        SettingsPickerOption(FocusedPosterTrailerPlaybackTarget.FEATHERED_WINDOW, stringResource(R.string.layout_trailer_feathered))
+    Text(
+        text = stringResource(R.string.layout_trailer_location),
+        style = MaterialTheme.typography.labelLarge,
+        color = NuvioTheme.colors.TextSecondary
     )
-    val dismiss: () -> Unit = {
-        open = false
-        scope.launch {
-            repeat(2) { withFrameNanos { } }
-            rowFocus.requestFocus()
-            rowVisibility.bringIntoView()
+    Text(
+        text = stringResource(R.string.layout_trailer_location_sub),
+        style = MaterialTheme.typography.bodySmall,
+        color = NuvioTheme.colors.TextTertiary
+    )
+    val firstTrailerTargetFocusRequester = remember { FocusRequester() }
+    LazyRow(
+        modifier = Modifier.settingsOptionRow(firstTrailerTargetFocusRequester),
+        contentPadding = PaddingValues(end = NuvioTheme.spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+    ) {
+        item(key = "trailer_target_expanded_card") {
+            SettingsChoiceChip(
+                modifier = Modifier.focusRequester(firstTrailerTargetFocusRequester),
+                label = stringResource(R.string.layout_trailer_expanded_card),
+                selected = selectedTarget == FocusedPosterTrailerPlaybackTarget.EXPANDED_CARD,
+                onClick = {
+                    onTargetSelected(FocusedPosterTrailerPlaybackTarget.EXPANDED_CARD)
+                }
+            )
         }
-    }
-    SettingsActionRow(
-        title = stringResource(R.string.layout_trailer_location),
-        subtitle = stringResource(R.string.layout_trailer_location_sub),
-        value = options.first { it.value == selectedTarget }.title,
-        modifier = Modifier.focusRequester(rowFocus).bringIntoViewRequester(rowVisibility),
-        onClick = { open = true }
-    )
-    if (open) {
-        SettingsSingleChoiceDialog(
-            title = stringResource(R.string.layout_trailer_location),
-            options = options,
-            selectedValue = selectedTarget,
-            onOptionSelected = { onTargetSelected(it); dismiss() },
-            onDismiss = dismiss
-        )
+        item(key = "trailer_target_hero_media") {
+            SettingsChoiceChip(
+                label = stringResource(R.string.layout_trailer_hero_media),
+                selected = selectedTarget == FocusedPosterTrailerPlaybackTarget.HERO_MEDIA,
+                onClick = {
+                    onTargetSelected(FocusedPosterTrailerPlaybackTarget.HERO_MEDIA)
+                }
+            )
+        }
+        item(key = "trailer_target_hero_media_no_expand") {
+            SettingsChoiceChip(
+                label = stringResource(R.string.layout_trailer_hero_media_no_expand),
+                selected = selectedTarget == FocusedPosterTrailerPlaybackTarget.HERO_MEDIA_NO_EXPAND,
+                onClick = {
+                    onTargetSelected(FocusedPosterTrailerPlaybackTarget.HERO_MEDIA_NO_EXPAND)
+                }
+            )
+        }
     }
 }
 

@@ -1,250 +1,199 @@
 package com.nuvio.tv.ui.screens.detail
 
-import com.nuvio.tv.ui.theme.NuvioTheme
-
+import com.nuvio.tv.core.util.tr
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.relocation.BringIntoViewResponder
-import androidx.compose.foundation.relocation.bringIntoViewResponder
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
-import com.nuvio.tv.R
-import com.nuvio.tv.domain.model.ContentType
-import com.nuvio.tv.domain.model.CardDepthSurface
-import com.nuvio.tv.domain.model.MetaPreview
+import androidx.tv.material3.Icon
 import com.nuvio.tv.domain.model.MetaTrailer
-import com.nuvio.tv.domain.model.PosterShape
-import com.nuvio.tv.ui.components.GridContentCard
-import com.nuvio.tv.ui.components.PosterCardStyle
-import com.nuvio.tv.ui.components.rememberScaledPosterCardStyle
+import com.nuvio.tv.ui.kai.KaiCoverCard
+import com.nuvio.tv.ui.kai.KaiMargin
+import com.nuvio.tv.ui.kai.KaiSection
+import com.nuvio.tv.ui.kai.rememberKaiRowSpec
+import java.util.Locale
 
-private data class TrailerListItem(
-    val trailer: MetaTrailer,
-    val preview: MetaPreview
-)
+private val TRAILER_WIDTH = 240.dp
+private val TRAILER_HEIGHT = 135.dp
 
+private class TrailerEntry(val id: String, val name: String, val note: String?, val trailer: MetaTrailer)
+
+/** Trailers, teasers and behind the scenes. */
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun TrailerSection(
     trailers: List<MetaTrailer>,
     listState: LazyListState,
-    posterCardCornerRadius: Dp = NuvioTheme.spacing.md,
-    upFocusRequester: FocusRequester? = null,
-    downFocusRequester: FocusRequester? = null,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 14.dp,
     sectionFocusRequester: FocusRequester? = null,
     restoreTrailerId: String? = null,
     restoreFocusToken: Int = 0,
     lastFocusedTrailerId: String? = null,
     onLastFocusedTrailerIdChange: (String) -> Unit = {},
     onRestoreFocusHandled: () -> Unit = {},
-    onTrailerFocused: (MetaTrailer) -> Unit = {},
     onTrailerClick: (MetaTrailer) -> Unit,
     windowResetKey: String? = null
 ) {
-    if (trailers.isEmpty()) return
-
-    val trailerFallbackTitle = stringResource(R.string.detail_tab_trailer)
-    val trailerItems = remember(trailers, trailerFallbackTitle) {
+    val entries = remember(trailers) {
         trailers.mapNotNull { trailer ->
-            val ytId = trailer.ytId?.trim().orEmpty()
-            if (ytId.isBlank()) return@mapNotNull null
-            val title = trailer.name?.takeIf { it.isNotBlank() }
-                ?: trailer.type?.takeIf { it.isNotBlank() }
-                ?: trailerFallbackTitle
-            val subtitle = buildList {
-                trailer.type?.takeIf { it.isNotBlank() }?.let(::add)
-                trailer.lang?.takeIf { it.isNotBlank() }?.uppercase()?.let(::add)
-            }.joinToString(" • ")
-
-            TrailerListItem(
-                trailer = trailer,
-                preview = MetaPreview(
-                    id = ytId,
-                    type = ContentType.MOVIE,
-                    name = title,
-                    poster = "https://img.youtube.com/vi/$ytId/hqdefault.jpg",
-                    posterShape = PosterShape.LANDSCAPE,
-                    background = null,
-                    logo = null,
-                    description = null,
-                    releaseInfo = subtitle.ifBlank { null },
-                    imdbRating = null,
-                    genres = emptyList(),
-                    trailerYtIds = listOf(ytId),
-                    trailers = listOf(trailer)
-                )
+            val id = trailer.ytId?.trim().orEmpty()
+            if (id.isEmpty()) return@mapNotNull null
+            val kind = trailerKind(trailer.type)
+            val name = trailer.name?.takeIf { it.isNotBlank() } ?: kind
+            TrailerEntry(
+                id = id,
+                name = name,
+                // Without a name of its own the kind is already the title.
+                note = listOfNotNull(kind.takeIf { it != name }, languageName(trailer.lang)).joinToString(", ").ifBlank { null },
+                trailer = trailer
             )
         }
     }
+    if (entries.isEmpty()) return
 
-    if (trailerItems.isEmpty()) return
-
-    val trailerIds = remember(trailerItems) { trailerItems.map { it.preview.id } }
     listState.keepDetailRowWindow(
-        itemIds = trailerIds,
-        lazyKeyAt = { index ->
-            trailerItems.getOrNull(index)?.let { previewRowLazyKey(index, it.preview.id, it.preview.name) }
-        },
+        itemIds = remember(entries) { entries.map { it.id } },
+        lazyKeyAt = { index -> entries.getOrNull(index)?.let { previewRowLazyKey(index, it.id, it.name) } },
         resetKey = windowResetKey
     )
 
-    val firstItemFocusRequester = remember { FocusRequester() }
-    val restoreFocusRequester = remember { FocusRequester() }
-    val itemFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
-    val lastFocusedRequester = remember(lastFocusedTrailerId, trailerItems, restoreTrailerId) {
-        when {
-            lastFocusedTrailerId == null -> firstItemFocusRequester
-            lastFocusedTrailerId == restoreTrailerId -> restoreFocusRequester
-            lastFocusedTrailerId == trailerItems.firstOrNull()?.preview?.id -> firstItemFocusRequester
-            else -> itemFocusRequesters.getOrPut(lastFocusedTrailerId) { FocusRequester() }
-        }
-    }
+    val firstRequester = remember { FocusRequester() }
+    val requesters = remember { mutableMapOf<String, FocusRequester>() }
+    fun requesterOf(id: String): FocusRequester =
+        if (id == entries.first().id) firstRequester else requesters.getOrPut(id) { FocusRequester() }
 
-    LaunchedEffect(trailerItems) {
-        val validIds = trailerItems.mapTo(mutableSetOf()) { it.preview.id }
-        itemFocusRequesters.keys.retainAll(validIds)
-    }
-
-    val suppressRestoreScroll = !restoreTrailerId.isNullOrBlank() && restoreFocusToken > 0
-    var restorePending by remember(restoreTrailerId, restoreFocusToken) {
-        mutableStateOf(suppressRestoreScroll)
-    }
+    val restoring = !restoreTrailerId.isNullOrBlank() && restoreFocusToken > 0 &&
+        entries.any { it.id == restoreTrailerId }
+    var restorePending by remember(restoreTrailerId, restoreFocusToken) { mutableStateOf(restoring) }
     var placedFocused by remember(restoreTrailerId, restoreFocusToken) { mutableStateOf(false) }
-    LaunchedEffect(restoreFocusToken, restoreTrailerId, trailerItems) {
-        if (restoreFocusToken <= 0 || restoreTrailerId.isNullOrBlank()) return@LaunchedEffect
-        if (trailerItems.none { it.preview.id == restoreTrailerId }) return@LaunchedEffect
-        restoreFocusRequester.requestFocusAfterFrames(frames = 0)
-    }
-    val restoreNoScrollResponder = remember {
-        object : BringIntoViewResponder {
-            override fun calculateRectForParent(localRect: Rect): Rect = Rect.Zero
-            override suspend fun bringChildIntoView(localRect: () -> Rect?) {}
-        }
-    }
-    val restoreItemModifier = if (suppressRestoreScroll) {
-        Modifier.bringIntoViewResponder(restoreNoScrollResponder)
-    } else {
-        Modifier
+    LaunchedEffect(restoreFocusToken, restoreTrailerId, entries) {
+        if (restoring) requesterOf(restoreTrailerId.orEmpty()).requestFocusAfterFrames(frames = 0)
     }
 
-    val landscapeStyle = rememberScaledPosterCardStyle(remember(posterCardCornerRadius) {
-        PosterCardStyle(
-            width = 260.dp,
-            height = 146.dp,
-            cornerRadius = posterCardCornerRadius,
-            focusedBorderWidth = NuvioTheme.spacing.xxs,
-            focusedScale = 1.02f
-        )
-    })
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = NuvioTheme.spacing.sm, bottom = NuvioTheme.spacing.sm)
-    ) {
-        LazyRow(
-            state = listState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (sectionFocusRequester != null) Modifier.focusRequester(sectionFocusRequester) else Modifier)
-                .focusRestorer {
-                    when {
-                        restorePending -> restoreFocusRequester
-                        else -> lastFocusedRequester
+    KaiSection(title = tr("Tráilers", "Trailers"), modifier = modifier) {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides rememberKaiRowSpec()) {
+            LazyRow(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (sectionFocusRequester != null) Modifier.focusRequester(sectionFocusRequester) else Modifier)
+                    .focusRestorer {
+                        val id = if (restorePending) restoreTrailerId else lastFocusedTrailerId
+                        entries.firstOrNull { it.id == id }?.let { requesterOf(it.id) } ?: firstRequester
                     }
-                }
-                .focusGroup(),
-            contentPadding = PaddingValues(start = detailStartInset, end = NuvioTheme.spacing.xxxl, top = 6.dp, bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-        ) {
-            itemsIndexed(
-                items = trailerItems,
-                key = { index, item -> previewRowLazyKey(index, item.preview.id, item.preview.name) }
-            ) { index, item ->
-                val isRestoreTarget = item.preview.id == restoreTrailerId
-                val isFirstItem = index == 0
-                val focusRequester = when {
-                    isRestoreTarget && restoreFocusToken > 0 -> restoreFocusRequester
-                    isFirstItem -> firstItemFocusRequester
-                    else -> remember(item.preview.id) {
-                        itemFocusRequesters.getOrPut(item.preview.id) { FocusRequester() }
-                    }
-                }
-
-                Column(
-                    modifier = restoreItemModifier.then(
-                        if (isRestoreTarget && suppressRestoreScroll) {
-                            Modifier.onPlaced {
-                                if (placedFocused) return@onPlaced
-                                placedFocused = true
-                                runCatching { focusRequester.requestFocus() }
+                    .focusGroup(),
+                contentPadding = PaddingValues(start = KaiMargin, end = KaiMargin, top = 14.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(17.dp)
+            ) {
+                itemsIndexed(
+                    items = entries,
+                    key = { index, entry -> previewRowLazyKey(index, entry.id, entry.name) },
+                    contentType = { _, _ -> "trailer" }
+                ) { _, entry ->
+                    val isRestoreTarget = restoring && entry.id == restoreTrailerId
+                    val requester = requesterOf(entry.id)
+                    Box(
+                        Modifier.stillWhile(restoring).then(
+                            if (isRestoreTarget) {
+                                Modifier.onPlaced {
+                                    if (placedFocused) return@onPlaced
+                                    placedFocused = true
+                                    runCatching { requester.requestFocus() }
+                                }
+                            } else {
+                                Modifier
                             }
-                        } else {
-                            Modifier
-                        }
-                    )
-                ) {
-                    GridContentCard(
-                        item = item.preview,
-                        onClick = { onTrailerClick(item.trailer) },
-                        posterCardStyle = landscapeStyle,
-                        showLabel = true,
-                        imageCrossfade = true,
-                        focusRequester = focusRequester,
-                        upFocusRequester = upFocusRequester,
-                        downFocusRequester = downFocusRequester,
-                        depthSurface = CardDepthSurface.TRAILERS,
-                        onFocused = {
-                            onLastFocusedTrailerIdChange(item.preview.id)
-                            onTrailerFocused(item.trailer)
-                            if (isRestoreTarget && restoreFocusToken > 0) {
-                                restorePending = false
-                                onRestoreFocusHandled()
-                            }
-                        }
-                    )
-
-                    val subtitle = item.preview.releaseInfo
-                    if (!subtitle.isNullOrBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NuvioTheme.colors.TextTertiary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .width(landscapeStyle.width)
-                                .padding(start = NuvioTheme.spacing.xxs, end = NuvioTheme.spacing.xxs, top = NuvioTheme.spacing.xxs)
+                        )
+                    ) {
+                        KaiCoverCard(
+                            image = "https://img.youtube.com/vi/${entry.id}/hqdefault.jpg",
+                            name = entry.name,
+                            note = entry.note,
+                            width = TRAILER_WIDTH,
+                            height = TRAILER_HEIGHT,
+                            cornerRadius = cornerRadius,
+                            growth = 1.05f,
+                            onClick = { onTrailerClick(entry.trailer) },
+                            focusModifier = Modifier.focusRequester(requester),
+                            onFocus = { focused ->
+                                if (focused) {
+                                    onLastFocusedTrailerIdChange(entry.id)
+                                    if (isRestoreTarget && restorePending) {
+                                        restorePending = false
+                                        onRestoreFocusHandled()
+                                    }
+                                }
+                            },
+                            over = { PlayDisc(Modifier.align(Alignment.Center)) }
                         )
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun PlayDisc(modifier: Modifier) {
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .background(Color.Black.copy(alpha = 0.42f), CircleShape)
+            .border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.PlayArrow,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(26.dp)
+        )
+    }
+}
+
+private fun trailerKind(type: String?): String = when (type?.trim()?.lowercase()) {
+    null, "", "trailer" -> tr("Tráiler", "Trailer")
+    "teaser" -> tr("Avance", "Teaser")
+    "clip" -> tr("Escena", "Clip")
+    "featurette", "behind the scenes" -> tr("Detrás de cámaras", "Behind the scenes")
+    "bloopers" -> tr("Tomas falsas", "Bloopers")
+    "opening credits" -> tr("Apertura", "Opening")
+    "recap" -> tr("Resumen", "Summary")
+    else -> type
+}
+
+private fun languageName(lang: String?): String? {
+    val code = lang?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return Locale.forLanguageTag(code).getDisplayLanguage(Locale.forLanguageTag(tr("es", "en")))
+        .takeIf { it.isNotBlank() && !it.equals(code, ignoreCase = true) }
 }

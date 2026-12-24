@@ -1,7 +1,6 @@
 package com.nuvio.tv.ui.screens.player
 
 import android.util.Log
-import com.nuvio.tv.core.logging.redactLinksForLog
 import androidx.media3.common.C
 import com.nuvio.tv.R
 import com.nuvio.tv.data.local.InternalPlayerEngine
@@ -18,26 +17,24 @@ internal fun PlayerRuntimeController.maybeAutoSwitchInternalPlayerOnStartupError
     if (startupEngineFailoverTriggered) return false
     if (!isStartupPhaseForEngineFailover()) return false
 
-    // Automatic engine failover is one-directional. Only
-    // an active MPV session (manual switch, or the MPV/AUTO engine settings)
-    // may fail back to ExoPlayer. ExoPlayer startup failures are handled by
-    // the retry ladders and next-source failover instead of silently dropping
-    // into MPV, which loses this fork's passthrough/DV pipeline behaviour.
-    val mpvActive = currentInternalPlayerEngine == InternalPlayerEngine.MVP_PLAYER ||
-        (currentInternalPlayerEngine == InternalPlayerEngine.AUTO && mpvView != null)
-    if (!mpvActive) return false
-    val targetEngine = InternalPlayerEngine.EXOPLAYER
+    val targetEngine = when (currentInternalPlayerEngine) {
+        InternalPlayerEngine.EXOPLAYER -> InternalPlayerEngine.MVP_PLAYER
+        InternalPlayerEngine.MVP_PLAYER -> InternalPlayerEngine.EXOPLAYER
+        InternalPlayerEngine.AUTO -> if (mpvView != null) InternalPlayerEngine.EXOPLAYER else InternalPlayerEngine.MVP_PLAYER
+    }
+    if (targetEngine == InternalPlayerEngine.MVP_PLAYER && clearKeysNeedExoPlayer) return false
     beginSwitchTraceSession(reason = "startup-failover", targetEngine = targetEngine)
     logSwitchTrace(
         stage = "startup-failover-trigger",
         message = "allowEngineFailover=$allowEngineFailover detailedError=${detailedError.take(220)}"
     )
     rememberCurrentTrackPreferenceForEngineSwitch()
-    Log.w(PlayerRuntimeController.TAG, "Startup playback error; auto-switching engine: ${detailedError.redactLinksForLog()}")
+    Log.w(PlayerRuntimeController.TAG, "Startup playback error; auto-switching engine: $detailedError")
     startupEngineFailoverTriggered = true
 
     val targetEngineLabel = targetEngineLabel(targetEngine)
     val switchMessage = context.getString(R.string.player_engine_switching_message, targetEngineLabel)
+    noteKaiEngineSwitch(context.getString(R.string.kai_engine_reason_failover, com.nuvio.tv.core.subtitlelibrary.LibraryRedaction.text(detailedError).take(120)))
 
     hidePlayerEngineSwitchInfoJob?.cancel()
     showRecoveryOverlay()
@@ -76,11 +73,17 @@ internal fun PlayerRuntimeController.switchToInternalPlayerEngine(
     reason: String = "manual-switch"
 ) {
     if (currentStreamUrl.isBlank()) return
+    if (targetEngine == InternalPlayerEngine.MVP_PLAYER && clearKeysNeedExoPlayer) {
+        Log.i(PlayerRuntimeController.TAG, "Engine switch to libmpv skipped: ClearKey HLS stream")
+        return
+    }
 
     beginSwitchTraceSession(reason = reason, targetEngine = targetEngine)
     val targetEngineLabel = targetEngineLabel(targetEngine)
     val switchMessage = context.getString(R.string.player_engine_switching_manual_message, targetEngineLabel)
-    val currentPosition = currentPlaybackPositionMs()?.coerceAtLeast(0L) ?: 0L
+    // An extra of a disc gives way to its feature, where it was left: libmpv plays only the stream.
+    val discFeaturePosition = discFeaturePositionMs.takeIf { isPlayingDiscExtra() }
+    val currentPosition = discFeaturePosition ?: currentPlaybackPositionMs()?.coerceAtLeast(0L) ?: 0L
     logSwitchTrace(
         stage = "manual-switch-trigger",
         message = "targetEngine=$targetEngine positionMs=$currentPosition " +
@@ -88,6 +91,10 @@ internal fun PlayerRuntimeController.switchToInternalPlayerEngine(
     )
 
     rememberCurrentTrackPreferenceForEngineSwitch()
+    // Kai: say why. Only presses of the player's switch are "by hand"; a format ExoPlayer cannot play is named.
+    val kaiReason = kaiEngineSwitchReason(reason)
+    noteKaiEngineSwitch(kaiReason)
+    val automaticFormatSwitch = reason.startsWith("unsupported-format:")
 
     if (currentPosition > 0L) {
         pendingResumeProgress = null
@@ -115,7 +122,7 @@ internal fun PlayerRuntimeController.switchToInternalPlayerEngine(
             showChaptersPanel = false,
             internalPlayerEngine = targetEngine,
             showPlayerEngineSwitchInfo = true,
-            playerEngineSwitchInfoText = switchMessage
+            playerEngineSwitchInfoText = if (automaticFormatSwitch) kaiReason else switchMessage
         )
     }
     clearChapterSkipState()
@@ -126,6 +133,8 @@ internal fun PlayerRuntimeController.switchToInternalPlayerEngine(
     delayMpvResumeSeekUntilVideoTrack = switchingToMpv
 
     releasePlayer(flushPlaybackState = true, keepTorrentStream = true)
+    // Only once released: while the extra plays, the release saves no progress for the item.
+    returnToDiscFeature()
     initializePlayer(
         url = currentStreamUrl,
         headers = currentHeaders,
@@ -134,8 +143,27 @@ internal fun PlayerRuntimeController.switchToInternalPlayerEngine(
     )
 
     hidePlayerEngineSwitchInfoJob = scope.launch {
-        delay(2200)
+        // The reason for an automatic switch stays long enough to be read.
+        delay(if (automaticFormatSwitch) 6_000 else 2200)
         _uiState.update { state -> state.copy(showPlayerEngineSwitchInfo = false) }
+    }
+}
+
+/** Kai: the reason behind a switch, in words (diagnostics and the on-screen notice). */
+internal fun PlayerRuntimeController.kaiEngineSwitchReason(reason: String): String {
+    val format = reason.removePrefix("unsupported-format:").takeIf { reason.startsWith("unsupported-format:") }
+    return when {
+        format == "h264-high-bit-depth" -> context.getString(R.string.kai_engine_reason_format_hi10p)
+        format == "no-decoder" -> context.getString(R.string.kai_engine_reason_format_no_decoder)
+        format == "no-video-track" -> context.getString(R.string.kai_engine_reason_format_no_video)
+        format?.startsWith("ERROR_CODE_DECOD") == true -> com.nuvio.tv.core.util.tr(
+            "Tu TV no puede decodificar este video; se abre con mpv",
+            "Your TV cannot decode this video; it opens with mpv"
+        )
+        format == "vc1-decoder-failure" -> context.getString(R.string.kai_engine_reason_format_vc1)
+        format != null -> context.getString(R.string.kai_engine_reason_format_other, format)
+        reason == "user-error-dialog-switch-to-mpv" -> context.getString(R.string.kai_engine_reason_error_dialog)
+        else -> context.getString(R.string.kai_engine_reason_manual)
     }
 }
 
@@ -214,6 +242,7 @@ private fun PlayerRuntimeController.rememberCurrentTrackPreferenceForEngineSwitc
     subtitleDisabledByPersistedPreference = false
     subtitleAddonRestoredByPersistedPreference = false
     pendingRestoredAddonSubtitle = null
+    deferredAutoAddonSubtitle = null
 }
 
 private fun PlayerRuntimeController.captureCurrentAudioSelectionForEngineSwitch(

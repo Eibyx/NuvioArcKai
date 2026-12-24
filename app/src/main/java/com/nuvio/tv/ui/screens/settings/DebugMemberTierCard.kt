@@ -87,7 +87,7 @@ internal fun DebugMemberTierCard(
                         )
                     ),
                     shape = CardDefaults.shape(shape),
-                    scale = CardDefaults.scale(focusedScale = 1.04f)
+                    scale = CardDefaults.scale(focusedScale = 1.04f, pressedScale = 1.04f)
                 ) {
                     Text(
                         text = label,

@@ -2,20 +2,13 @@
 
 package com.nuvio.tv.ui.screens.player
 
-import com.nuvio.tv.data.local.SubtitleOutlineSize
-import com.nuvio.tv.data.local.next
-import com.nuvio.tv.ui.screens.settings.SubtitleFontDialog
-import com.nuvio.tv.ui.screens.settings.subtitleFontName
-import com.nuvio.tv.ui.screens.settings.subtitleOutlineSizeName
-import com.nuvio.tv.ui.components.PanelEyebrow
-import com.nuvio.tv.ui.components.PanelActionRow
-import com.nuvio.tv.ui.components.PlayerPanelRow
-import com.nuvio.tv.ui.v2.player.v2PlayerPanel
-import com.nuvio.tv.ui.v2.appearance.LocalV2Appearance
+import com.nuvio.tv.core.util.tr
+import com.nuvio.tv.ui.kai.PillShape
+import androidx.compose.ui.unit.sp
+import com.nuvio.tv.ui.util.isRtlLayout
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.util.Log
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
@@ -27,11 +20,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,7 +46,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -74,6 +68,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
 import com.nuvio.tv.ui.util.keepLtr
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import kotlin.math.roundToInt
 import androidx.tv.material3.Card
@@ -91,13 +87,12 @@ import com.nuvio.tv.data.local.SubtitleStyleSettings
 import com.nuvio.tv.domain.model.Subtitle
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
+import com.nuvio.tv.ui.screens.player.autosync.AutoSyncStatusIndicator
 import com.nuvio.tv.ui.screens.player.autosync.AutoSyncedChip
 
 private const val SubtitleOffLanguageKey = "__off__"
 private const val SubtitleUnknownLanguageKey = "__unknown__"
 private const val SubtitleFocusTag = "SubtitleFocus"
-
-
 
 private const val RailFadeDurationMs = 120
 
@@ -115,6 +110,7 @@ internal fun SubtitleSelectionOverlay(
     isLoadingAddons: Boolean,
     useLibass: Boolean = false,
     isUsingMpv: Boolean = false,
+    libraryMenu: SubtitleLibraryMenuState = SubtitleLibraryMenuState(),
     onInternalTrackSelected: (Int) -> Unit,
     onAddonSubtitleSelected: (Subtitle) -> Unit,
     onDisableSubtitles: () -> Unit,
@@ -126,151 +122,289 @@ internal fun SubtitleSelectionOverlay(
     val unknownLabel = stringResource(R.string.subtitle_language_unknown)
     val builtInLabel = stringResource(R.string.subtitle_built_in)
     val forcedLabel = stringResource(R.string.sub_forced_lang)
-
-    // Session snapshots: the open panel works from the state at open time,
-    // so mid-session addon arrivals don't reshuffle focus.
+    var persistedStyleFocusKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val sessionPreferredLanguage = remember(visible) { subtitleStyle.preferredLanguage }
+    val sessionSecondaryPreferredLanguage = remember(visible) { subtitleStyle.secondaryPreferredLanguage }
+    val sessionShowOnlyPreferredLanguages = remember(visible) { subtitleStyle.filtersToPreferredLanguages }
+    val sessionSelectedInternalIndex = remember(visible) { selectedInternalIndex }
     val sessionInternalTracks = remember(visible) { internalTracks.map(TrackInfo::copy) }
-    // Live keys: addon subtitles arrive progressively (sidecar
-    // pipeline), so the snapshot re-takes when the list grows; the selection id
-    // and open-time scroll position stay frozen so focus does not reshuffle.
     val sessionAddonSubtitles = remember(visible, addonSubtitles) { addonSubtitles.map(Subtitle::copy) }
-    val sessionInstalledOrder = remember(visible) { installedSubtitleAddonOrder.toList() }
+    val sessionSelectedAddonSubtitle = remember(visible) { selectedAddonSubtitle?.copy() }
+    val sessionInstalledSubtitleAddonOrder = remember(visible) { installedSubtitleAddonOrder.toList() }
     val sessionIsLoadingAddons = isLoadingAddons
-    val sessionSelectedOptionId = remember(visible) {
-        selectedSubtitleOptionId(
-            internalTracks = sessionInternalTracks,
-            selectedInternalIndex = selectedInternalIndex,
-            selectedAddonSubtitle = selectedAddonSubtitle
-        )
-    }
-    // Language first: the panel lists the languages (preferred ones first, showOnlyPreferredLanguages
-    // honoured, alphabetical after), then the subtitles of the one picked. Recomputes when addon
-    // subtitles arrive (sessionAddonSubtitles key).
-    val openLanguageKey = remember(visible) {
+    val sessionSelectedSubtitleLanguageKey = remember(visible) {
         selectedSubtitleLanguageKey(
             internalTracks = sessionInternalTracks,
-            selectedInternalIndex = selectedInternalIndex,
-            selectedAddonSubtitle = selectedAddonSubtitle
+            selectedInternalIndex = sessionSelectedInternalIndex,
+            selectedAddonSubtitle = sessionSelectedAddonSubtitle
         )
     }
-    val languageItems = remember(visible, sessionSelectedOptionId, sessionAddonSubtitles) {
+    val languageItems = remember(visible, sessionAddonSubtitles) {
         buildSubtitleLanguageRailItems(
             internalTracks = sessionInternalTracks,
             addonSubtitles = sessionAddonSubtitles,
-            preferredLanguage = subtitleStyle.preferredLanguage,
-            secondaryPreferredLanguage = subtitleStyle.secondaryPreferredLanguage,
-            tertiaryPreferredLanguage = subtitleStyle.tertiaryPreferredLanguage,
-            preferredLanguageBeforeOff = subtitleStyle.preferredLanguageBeforeOff,
-            showOnlyPreferredLanguages = subtitleStyle.showOnlyPreferredLanguages,
-            currentLanguageKey = openLanguageKey,
+            preferredLanguage = sessionPreferredLanguage,
+            secondaryPreferredLanguage = sessionSecondaryPreferredLanguage,
+            showOnlyPreferredLanguages = sessionShowOnlyPreferredLanguages,
+            currentLanguageKey = sessionSelectedSubtitleLanguageKey,
             noneLabel = noneLabel,
             unknownLabel = unknownLabel
-        ).filter { it.key != SubtitleOffLanguageKey }
+        )
     }
-    val optionsByLanguage = remember(languageItems, sessionAddonSubtitles) {
-        languageItems.associate { language ->
-            language.key to buildSubtitleOptionRailItems(
-                selectedLanguageKey = language.key,
-                internalTracks = sessionInternalTracks,
-                addonSubtitles = sessionAddonSubtitles,
-                installedAddonOrder = sessionInstalledOrder,
-                selectedOptionId = sessionSelectedOptionId,
-                builtInLabel = builtInLabel,
-                forcedLabel = forcedLabel
-            )
-        }
+    val sessionInitialLanguageKey = remember(visible, languageItems, sessionSelectedSubtitleLanguageKey) {
+        sessionSelectedSubtitleLanguageKey.takeIf { key -> languageItems.any { it.key == key } }
+            ?: languageItems.firstOrNull { it.key != SubtitleOffLanguageKey }?.key
+            ?: SubtitleOffLanguageKey
     }
-    val flatOptions = remember(optionsByLanguage) { optionsByLanguage.values.flatten() }
+    val sessionInitialSelectedOptionId = remember(
+        visible,
+        sessionInitialLanguageKey,
+        sessionSelectedSubtitleLanguageKey
+    ) {
+        val optionId = selectedSubtitleOptionId(
+            internalTracks = sessionInternalTracks,
+            selectedInternalIndex = sessionSelectedInternalIndex,
+            selectedAddonSubtitle = sessionSelectedAddonSubtitle
+        )
+        optionId.takeIf { sessionInitialLanguageKey == sessionSelectedSubtitleLanguageKey }
+    }
+    fun buildSessionOptions(languageKey: String, activeSelectedOptionId: String?): List<SubtitleOptionRailItem> {
+        return buildSubtitleOptionRailItems(
+            selectedLanguageKey = languageKey,
+            internalTracks = sessionInternalTracks,
+            addonSubtitles = sessionAddonSubtitles,
+            installedAddonOrder = sessionInstalledSubtitleAddonOrder,
+            selectedOptionId = activeSelectedOptionId,
+            builtInLabel = builtInLabel,
+            forcedLabel = forcedLabel,
+            unknownLabel = unknownLabel,
+            libraryDetails = libraryMenu.details
+        )
+    }
 
-    var editorOpen by remember(visible) { mutableStateOf(false) }
-    var currentSelectedOptionId by remember(visible) { mutableStateOf(sessionSelectedOptionId) }
-    // null = the language list is showing; otherwise the subtitles of that language.
-    var shownLanguageKey by remember(visible) {
-        mutableStateOf(openLanguageKey.takeUnless { it == SubtitleOffLanguageKey })
+    val sessionInitialSubtitleOptions = remember(
+        visible,
+        sessionInitialLanguageKey,
+        sessionInitialSelectedOptionId,
+        sessionInternalTracks,
+        sessionAddonSubtitles,
+        sessionInstalledSubtitleAddonOrder
+    ) {
+        buildSessionOptions(sessionInitialLanguageKey, sessionInitialSelectedOptionId)
     }
-    // The language row that takes focus when the language list comes up.
-    var languageFocusKey by remember(visible) { mutableStateOf(shownLanguageKey) }
-    val shownLanguage = languageItems.firstOrNull { it.key == shownLanguageKey }
-    val shownOptions = shownLanguage?.let { optionsByLanguage[it.key] }.orEmpty()
-    BackHandler(enabled = visible && !editorOpen && shownLanguage != null && languageItems.size > 1) {
-        languageFocusKey = shownLanguageKey
-        shownLanguageKey = null
+    val sessionInitialOptionTargetId = remember(visible) {
+        sessionInitialSelectedOptionId
+            ?.takeIf { id -> sessionInitialSubtitleOptions.any { it.id == id } }
+            ?: sessionInitialSubtitleOptions.firstOrNull()?.id
     }
-    fun select(item: SubtitleOptionRailItem) {
-        when (item.kind) {
-            SubtitleOptionKind.INTERNAL -> item.internalTrackIndex?.let { trackIndex ->
-                currentSelectedOptionId = item.id
-                onInternalTrackSelected(trackIndex)
-            }
-            SubtitleOptionKind.ADDON -> item.addonSubtitle?.let { subtitle ->
-                currentSelectedOptionId = item.id
-                onAddonSubtitleSelected(subtitle)
-            }
+    var selectedLanguageKey by remember(visible) {
+        mutableStateOf(sessionInitialLanguageKey)
+    }
+    var selectedOptionId by remember(visible) {
+        mutableStateOf(sessionInitialSelectedOptionId)
+    }
+    val subtitleOptions = remember(
+        selectedLanguageKey,
+        selectedOptionId,
+        sessionInternalTracks,
+        sessionAddonSubtitles,
+        sessionInstalledSubtitleAddonOrder
+    ) {
+        if (selectedLanguageKey == sessionInitialLanguageKey && selectedOptionId == sessionInitialSelectedOptionId) {
+            sessionInitialSubtitleOptions
+        } else {
+            buildSessionOptions(selectedLanguageKey, selectedOptionId)
         }
     }
-    // Style controls are disabled while an ASS/SSA track is
-    // selected under libass or MPV (they render the embedded styling themselves).
-    val isStyleDisabledByLibass = remember(
+    var lastFocusedLanguageKey by remember(visible) {
+        mutableStateOf(sessionInitialLanguageKey.takeIf { key -> languageItems.any { it.key == key } })
+    }
+    var optionFocusMemory by remember(visible) {
+        mutableStateOf<Map<String, String>>(
+            sessionInitialOptionTargetId
+                ?.let { mapOf(sessionInitialLanguageKey to it) }
+                ?: emptyMap()
+        )
+    }
+    var optionEntryLanguageKey by remember(visible) { mutableStateOf(sessionInitialLanguageKey) }
+    var styleEntryOptionId by remember(visible) { mutableStateOf(sessionInitialOptionTargetId) }
+    var activeRail by remember(visible) { mutableStateOf<OverlayFocusRail?>(null) }
+    var activeOptionFocusId by remember(visible) { mutableStateOf<String?>(sessionInitialOptionTargetId) }
+    var activeStyleFocusKey by remember(visible) { mutableStateOf<String?>(null) }
+    var lastStyleFocusKey by remember(visible) { mutableStateOf(persistedStyleFocusKey) }
+    var revealStyleRail by remember(visible) {
+        mutableStateOf(sessionInitialSelectedOptionId != null)
+    }
+    var languageFocusToken by remember(visible) { mutableStateOf(0) }
+    var optionFocusToken by remember(visible) { mutableStateOf(0) }
+    var styleFocusToken by remember(visible) { mutableStateOf(0) }
+    var pendingLanguageFocusKey by remember(visible) { mutableStateOf<String?>(null) }
+    var pendingOptionFocusId by remember(visible) { mutableStateOf<String?>(null) }
+    var pendingOptionFocusLanguageKey by remember(visible) { mutableStateOf<String?>(null) }
+    var pendingStyleFocusKey by remember(visible) { mutableStateOf<String?>(null) }
+    val overlaySessionKey = remember(visible) { Any() }
+    val languageInitialVisibleIndex = remember(visible, languageItems, sessionInitialLanguageKey) {
+        preferredVisibleStartIndex(languageItems.indexOfFirst { it.key == sessionInitialLanguageKey })
+    }
+    val optionInitialVisibleIndex = remember(visible, sessionInitialSubtitleOptions, sessionInitialSelectedOptionId) {
+        preferredVisibleStartIndex(sessionInitialSubtitleOptions.indexOfFirst { it.id == sessionInitialSelectedOptionId })
+    }
+    val languageListState = remember(overlaySessionKey) {
+        LazyListState(firstVisibleItemIndex = languageInitialVisibleIndex)
+    }
+    val optionListState = remember(overlaySessionKey) {
+        LazyListState(firstVisibleItemIndex = optionInitialVisibleIndex)
+    }
+    val styleListState = remember(overlaySessionKey) {
+        LazyListState(firstVisibleItemIndex = 0)
+    }
+    val languageItemRequesters = rememberFocusRequesterMap(languageItems.map { it.key })
+    val optionItemRequesters = rememberFocusRequesterMap(subtitleOptions.map { it.id })
+    val styleRequesters = rememberStyleFocusRequesters()
+    val optionRailVisible = selectedLanguageKey != SubtitleOffLanguageKey
+    val styleRailVisible = optionRailVisible && (revealStyleRail || subtitleOptions.any { it.isSelected })
+    val languageTargetKey: String? = remember(languageItems, lastFocusedLanguageKey, selectedLanguageKey) {
+        lastFocusedLanguageKey?.takeIf { key -> languageItems.any { it.key == key } }
+            ?: selectedLanguageKey.takeIf { key -> languageItems.any { it.key == key } }
+            ?: languageItems.firstOrNull()?.key
+    }
+    val optionTargetId: String? = remember(subtitleOptions, optionFocusMemory, selectedLanguageKey, selectedOptionId) {
+        selectedOptionId?.takeIf { id -> subtitleOptions.any { it.id == id } }
+            ?: optionFocusMemory[selectedLanguageKey]?.takeIf { id -> subtitleOptions.any { it.id == id } }
+            ?: subtitleOptions.firstOrNull()?.id
+    }
+    val styleTargetKey = remember(lastStyleFocusKey) {
+        lastStyleFocusKey ?: StyleFocusKey.DelaySet
+    }
+    val isAssTrackActive = remember(
         useLibass,
         isUsingMpv,
-        flatOptions,
-        currentSelectedOptionId,
+        subtitleOptions,
+        selectedOptionId,
         sessionInternalTracks,
-        selectedInternalIndex,
-        selectedAddonSubtitle
+        sessionSelectedInternalIndex,
+        sessionSelectedAddonSubtitle
     ) {
         if (!useLibass && !isUsingMpv) return@remember false
-        val selectedOption = flatOptions.firstOrNull { it.id == currentSelectedOptionId }
+        val selectedOption = subtitleOptions.firstOrNull { it.id == selectedOptionId }
         val isAss = when (selectedOption?.kind) {
-            SubtitleOptionKind.INTERNAL -> {
-                val track = selectedOption.internalTrackIndex?.let { sessionInternalTracks.getOrNull(it) }
-                val codec = track?.codec?.lowercase(java.util.Locale.US).orEmpty()
-                codec.contains("ass") || codec.contains("ssa") || track?.name?.contains("ASS", ignoreCase = true) == true
-            }
-            SubtitleOptionKind.ADDON -> {
-                val url = selectedOption.addonSubtitle?.url?.lowercase(java.util.Locale.US).orEmpty()
-                url.contains(".ass") || url.contains(".ssa")
-            }
-            null -> {
-                val currentInternalTrack = sessionInternalTracks.getOrNull(selectedInternalIndex)
-                val internalCodec = currentInternalTrack?.codec?.lowercase(java.util.Locale.US).orEmpty()
-                val addonUrl = selectedAddonSubtitle?.url?.lowercase(java.util.Locale.US).orEmpty()
-                internalCodec.contains("ass") || internalCodec.contains("ssa") ||
-                    currentInternalTrack?.name?.contains("ASS", ignoreCase = true) == true ||
-                    addonUrl.contains(".ass") || addonUrl.contains(".ssa")
-            }
+            SubtitleOptionKind.INTERNAL, SubtitleOptionKind.ADDON -> selectedOption.formatBadge == "ASS"
+            null -> sessionSelectedAddonSubtitle?.subtitleFormatBadge()?.let { it == "ASS" }
+                ?: (sessionInternalTracks.getOrNull(sessionSelectedInternalIndex)?.subtitleFormatBadge() == "ASS")
         }
-        isAss
+        isAss && (isUsingMpv || useLibass)
     }
-    val listFocusRequester = remember { FocusRequester() }
-    // Row 0 is "None" on the language list and "Languages" on a language's list.
-    val focusOptionId = shownOptions.firstOrNull { it.id == currentSelectedOptionId }?.id
-        ?: shownOptions.firstOrNull()?.id
-    val listState = remember(visible, shownLanguage?.key) {
-        val index = if (shownLanguage == null) {
-            languageItems.indexOfFirst { it.key == languageFocusKey } + 1
-        } else {
-            shownOptions.indexOfFirst { it.id == focusOptionId } + 1
-        }
-        LazyListState(firstVisibleItemIndex = (index - 1).coerceAtLeast(0))
-    }
-    val styleListState = remember(visible) { LazyListState() }
-    val styleRequesters = rememberStyleFocusRequesters()
+    val supportsAssStyleCustomization = isAssTrackActive && isUsingMpv
+    val isStyleDisabledByLibass = isAssTrackActive && !(supportsAssStyleCustomization && subtitleStyle.customizeAss)
 
-    LaunchedEffect(shownLanguage?.key) {
-        if (!visible || editorOpen) return@LaunchedEffect
-        kotlinx.coroutines.delay(80)
-        runCatching { listFocusRequester.requestFocus() }
+    fun requestLanguageFocus(targetKey: String?) {
+        val resolvedKey = targetKey
+            ?.takeIf { key -> languageItems.any { it.key == key } }
+            ?: languageItems.firstOrNull()?.key
+            ?: return
+        pendingLanguageFocusKey = resolvedKey
+        languageFocusToken += 1
     }
 
-    LaunchedEffect(visible, editorOpen) {
-        if (!visible) return@LaunchedEffect
-        kotlinx.coroutines.delay(120)
-        if (!editorOpen) {
-            runCatching { listFocusRequester.requestFocus() }
-        } else {
-            runCatching { styleRequesters[StyleFocusKey.DelaySet]?.requestFocus() }
+    fun requestOptionFocus(
+        targetId: String?,
+        languageKey: String = selectedLanguageKey,
+        reason: String
+    ) {
+        val resolvedId = targetId ?: subtitleOptions.firstOrNull()?.id
+            ?: return
+        if (pendingOptionFocusId == resolvedId && pendingOptionFocusLanguageKey == languageKey) {
+            Log.d(
+                SubtitleFocusTag,
+                "option_restore_skip reason=duplicate_pending source=$reason language=$languageKey id=$resolvedId"
+            )
+            return
         }
+        if (
+            activeRail == OverlayFocusRail.OPTION &&
+            languageKey == selectedLanguageKey &&
+            activeOptionFocusId == resolvedId
+        ) {
+            Log.d(
+                SubtitleFocusTag,
+                "option_restore_skip reason=already_focused source=$reason language=$languageKey id=$resolvedId"
+            )
+            return
+        }
+        pendingOptionFocusId = resolvedId
+        pendingOptionFocusLanguageKey = languageKey
+        Log.d(
+            SubtitleFocusTag,
+            "option_restore_schedule source=$reason language=$languageKey id=$resolvedId"
+        )
+        optionFocusToken += 1
+    }
+
+    fun requestStyleFocus(targetKey: String?, reason: String) {
+        val requestedKey = targetKey ?: StyleFocusKey.DelaySet
+        val resolvedKey = when {
+            requestedKey == StyleFocusKey.CustomizeAss && !supportsAssStyleCustomization -> {
+                StyleFocusKey.FontSizeDecrease
+            }
+            isStyleDisabledByLibass && !requestedKey.isAssAlwaysEnabledFocusKey(supportsAssStyleCustomization) -> {
+                if (supportsAssStyleCustomization) StyleFocusKey.CustomizeAss else StyleFocusKey.FontSizeDecrease
+            }
+            requestedKey.startsWith("${StyleFocusKey.OutlineColorPrefix}:") && !subtitleStyle.outlineEnabled -> {
+                StyleFocusKey.OutlineToggle
+            }
+            requestedKey.isHdrBrightnessFocusKey() && !isEditingHdrStyle -> StyleFocusKey.OpacityDecrease
+            else -> requestedKey
+        }.takeIf { key -> styleRequesters.containsKey(key) } ?: StyleFocusKey.DelaySet
+        if (
+            pendingStyleFocusKey == resolvedKey &&
+            activeRail == OverlayFocusRail.STYLE &&
+            activeStyleFocusKey == resolvedKey
+        ) {
+            Log.d(
+                SubtitleFocusTag,
+                "style_focus_skip reason=already_focused source=$reason key=$resolvedKey"
+            )
+            return
+        }
+        pendingStyleFocusKey = resolvedKey
+        Log.d(
+            SubtitleFocusTag,
+            "style_focus_schedule source=$reason key=$resolvedKey"
+        )
+        styleFocusToken += 1
+    }
+
+    fun moveFocusToLanguageRail() {
+        requestLanguageFocus(optionEntryLanguageKey)
+    }
+
+    fun moveFocusToOptionRail() {
+        optionEntryLanguageKey = lastFocusedLanguageKey ?: selectedLanguageKey
+        requestOptionFocus(
+            targetId = optionTargetId,
+            languageKey = selectedLanguageKey,
+            reason = "language_to_option"
+        )
+    }
+
+    fun moveFocusBackToOptionRail() {
+        val targetId = styleEntryOptionId?.takeIf { id -> subtitleOptions.any { it.id == id } }
+            ?: optionTargetId
+        requestOptionFocus(
+            targetId = targetId,
+            languageKey = selectedLanguageKey,
+            reason = "style_to_option"
+        )
+    }
+
+    fun moveFocusToStyleRail() {
+        styleEntryOptionId = optionFocusMemory[selectedLanguageKey]?.takeIf { id ->
+            subtitleOptions.any { it.id == id }
+        } ?: selectedOptionId?.takeIf { id ->
+            subtitleOptions.any { it.id == id }
+        } ?: subtitleOptions.firstOrNull()?.id
+        revealStyleRail = true
+        requestStyleFocus(targetKey = styleTargetKey, reason = "option_to_style")
     }
 
     PlayerOverlayScaffold(
@@ -278,137 +412,421 @@ internal fun SubtitleSelectionOverlay(
         onDismiss = onDismiss,
         modifier = modifier,
         captureKeys = false,
-        contentPadding = PaddingValues(start = 44.dp, end = 44.dp, top = 28.dp, bottom = 28.dp)
+        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 28.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .width(if (LocalV2Appearance.current != null) 400.dp else 320.dp)
-                .align(Alignment.BottomEnd)
-                .heightIn(max = 620.dp)
-                .v2PlayerPanel()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-        ) {
-            PanelEyebrow(text = stringResource(R.string.subtitle_dialog_title))
-
-            PanelActionRow(
-                label = if (editorOpen) {
-                    stringResource(R.string.panel_audio_back_to_tracks)
-                } else {
-                    stringResource(R.string.subtitle_style_title)
-                },
-                onClick = { editorOpen = !editorOpen }
-            )
-
-            Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
-
-            if (editorOpen) {
-                val codec = sessionInternalTracks.getOrNull(selectedInternalIndex)?.codec.orEmpty().lowercase(java.util.Locale.US)
-                val bitmapTrack = selectedAddonSubtitle == null && isBitmapSubtitleCodec(codec)
-                if (bitmapTrack) {
-                    Text(stringResource(if (isUsingMpv) R.string.subtitle_bitmap_mpv_note else R.string.subtitle_bitmap_style_note), style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = .7f), modifier = Modifier.padding(bottom = 8.dp))
-                }
-                SubtitleStyleRail(
-                    subtitleStyle = subtitleStyle,
-                    isEditingHdrStyle = isEditingHdrStyle,
-                    subtitleDelayMs = subtitleDelayMs,
-                    listState = styleListState,
-                    onMoveLeft = {},
-                    focusRequesters = styleRequesters,
-                    onStyleFocused = {},
-                    onEvent = onEvent,
-                    isStyleDisabledByLibass = isStyleDisabledByLibass,
-                    bitmapTrack = bitmapTrack,
-                    bitmapScaleAvailable = !isUsingMpv
+        LaunchedEffect(visible) {
+            if (!visible) return@LaunchedEffect
+            if (sessionInitialLanguageKey != SubtitleOffLanguageKey && sessionInitialSelectedOptionId != null) {
+                Log.d(
+                    SubtitleFocusTag,
+                    "overlay_open focus=option selectedLanguage=$sessionInitialLanguageKey selectedOption=$sessionInitialSelectedOptionId showStyle=true"
                 )
-            } else if (flatOptions.isEmpty() && sessionIsLoadingAddons) {
-                OverlayLoadingCard(text = stringResource(R.string.subtitle_loading_addon))
+                requestOptionFocus(
+                    targetId = sessionInitialSelectedOptionId,
+                    languageKey = sessionInitialLanguageKey,
+                    reason = "overlay_open"
+                )
             } else {
+                Log.d(
+                    SubtitleFocusTag,
+                    "overlay_open focus=language selectedLanguage=$sessionInitialLanguageKey showOption=${sessionInitialLanguageKey != SubtitleOffLanguageKey} showStyle=${sessionInitialSelectedOptionId != null}"
+                )
+                requestLanguageFocus(sessionInitialLanguageKey)
+            }
+        }
+
+        LaunchedEffect(visible, sessionInitialLanguageKey, languageItems) {
+            if (!visible) return@LaunchedEffect
+            val targetIndex = languageItems.indexOfFirst { it.key == sessionInitialLanguageKey }
+            if (targetIndex >= 0) {
+                languageListState.scrollItemIntoView(targetIndex)
+            }
+        }
+
+        LaunchedEffect(visible, selectedOptionId) {
+            if (visible && selectedOptionId != null) {
+                revealStyleRail = true
+            }
+        }
+
+        LaunchedEffect(visible, styleRailVisible, styleFocusToken) {
+            if (!visible || !styleRailVisible || styleFocusToken <= 0) return@LaunchedEffect
+            val targetKey = pendingStyleFocusKey ?: return@LaunchedEffect
+            val requester = styleRequesters[targetKey] ?: run {
+                pendingStyleFocusKey = null
+                return@LaunchedEffect
+            }
+            val targetIndex = styleListIndexForFocusKey(
+                focusKey = targetKey,
+                hasHdrBrightnessItem = isEditingHdrStyle,
+                hasCustomizeAssItem = supportsAssStyleCustomization
+            )
+            repeat(8) { attempt ->
+                styleListState.scrollItemIntoView(targetIndex)
+                Log.d(
+                    SubtitleFocusTag,
+                    "style_focus_request attempt=$attempt key=$targetKey activeRail=$activeRail activeStyleKey=$activeStyleFocusKey"
+                )
+                requester.requestFocusAfterFrames(frames = if (attempt == 0) 2 else 1)
+                if (activeRail == OverlayFocusRail.STYLE && activeStyleFocusKey == targetKey) {
+                    Log.d(
+                        SubtitleFocusTag,
+                        "style_focus_complete attempt=$attempt key=$targetKey"
+                    )
+                    pendingStyleFocusKey = null
+                    return@LaunchedEffect
+                }
+            }
+            Log.d(
+                SubtitleFocusTag,
+                "style_focus_timeout key=$targetKey activeStyleKey=$activeStyleFocusKey"
+            )
+            pendingStyleFocusKey = null
+        }
+
+        KaiPlayerPanel(title = tr("Subtítulos", "Subtitles"), width = 852.dp, height = 440.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                SubtitleLanguageRail(
+                    items = languageItems,
+                    selectedLanguageKey = selectedLanguageKey,
+                    listState = languageListState,
+                    itemFocusRequesters = languageItemRequesters,
+                    focusTargetKey = pendingLanguageFocusKey,
+                    focusToken = languageFocusToken,
+                    onFocusRequestConsumed = {
+                        pendingLanguageFocusKey = null
+                    },
+                    onMoveRight = if (optionRailVisible && subtitleOptions.isNotEmpty()) ::moveFocusToOptionRail else null,
+                    onLanguageSelected = { languageKey ->
+                        Log.d(
+                            SubtitleFocusTag,
+                            "language_select key=$languageKey previous=$selectedLanguageKey"
+                        )
+                        selectedLanguageKey = languageKey
+                        lastFocusedLanguageKey = languageKey
+                        optionEntryLanguageKey = languageKey
+                        activeRail = OverlayFocusRail.LANGUAGE
+                        if (languageKey == SubtitleOffLanguageKey) {
+                            selectedOptionId = null
+                            revealStyleRail = false
+                            onDisableSubtitles()
+                        } else {
+                            val nextOptions = buildSessionOptions(languageKey, selectedOptionId)
+                            val nextSelectedId = selectedOptionId?.takeIf { id ->
+                                nextOptions.any { it.id == id }
+                            }
+                            val nextTargetId = nextSelectedId
+                                ?: optionFocusMemory[languageKey]?.takeIf { id ->
+                                    nextOptions.any { it.id == id }
+                                }
+                                ?: nextOptions.firstOrNull()?.id
+                            if (nextTargetId != null) {
+                                optionFocusMemory = optionFocusMemory + (languageKey to nextTargetId)
+                            }
+                            revealStyleRail = nextSelectedId != null
+                            requestOptionFocus(
+                                targetId = nextTargetId,
+                                languageKey = languageKey,
+                                reason = "language_select"
+                            )
+                        }
+                    },
+                    onLanguageFocused = { key ->
+                        lastFocusedLanguageKey = key
+                        optionEntryLanguageKey = key
+                        activeRail = OverlayFocusRail.LANGUAGE
+                        activeStyleFocusKey = null
+                    },
+                    // Kai: "Mis carpetas de subtítulos" under the languages.
+                    extraRows = if (libraryMenu.configured) {
+                        { subtitleLibraryMenuRows(libraryMenu, onEvent) }
+                    } else null
+                )
+
+                RailFadeIn(visible = optionRailVisible) {
+                    SubtitleOptionsRail(
+                        selectedLanguageKey = selectedLanguageKey,
+                        options = subtitleOptions,
+                        hasAvailableLanguages = languageItems.size > 1,
+                        isLoadingAddons = sessionIsLoadingAddons,
+                        listState = optionListState,
+                        itemFocusRequesters = optionItemRequesters,
+                        focusTargetId = pendingOptionFocusId,
+                        focusLanguageKey = pendingOptionFocusLanguageKey,
+                        focusToken = optionFocusToken,
+                        onFocusRequestConsumed = {
+                            pendingOptionFocusId = null
+                            pendingOptionFocusLanguageKey = null
+                        },
+                        onOptionFocused = {
+                            optionFocusMemory = optionFocusMemory + (selectedLanguageKey to it)
+                            styleEntryOptionId = it
+                            activeOptionFocusId = it
+                            activeRail = OverlayFocusRail.OPTION
+                            activeStyleFocusKey = null
+                        },
+                        onMoveLeft = ::moveFocusToLanguageRail,
+                        onMoveRight = ::moveFocusToStyleRail,
+                        onInternalTrackSelected = { optionId, trackIndex ->
+                            selectedOptionId = optionId
+                            optionFocusMemory = optionFocusMemory + (selectedLanguageKey to optionId)
+                            styleEntryOptionId = optionId
+                            activeOptionFocusId = optionId
+                            activeRail = OverlayFocusRail.OPTION
+                            onInternalTrackSelected(trackIndex)
+                            revealStyleRail = true
+                        },
+                        onAddonSubtitleSelected = { optionId, subtitle ->
+                            selectedOptionId = optionId
+                            optionFocusMemory = optionFocusMemory + (selectedLanguageKey to optionId)
+                            styleEntryOptionId = optionId
+                            activeOptionFocusId = optionId
+                            activeRail = OverlayFocusRail.OPTION
+                            onAddonSubtitleSelected(subtitle)
+                            revealStyleRail = true
+                        },
+                        onOptionLongPressed = { optionId ->
+                            activeOptionFocusId = optionId
+                            activeRail = OverlayFocusRail.OPTION
+                            if (optionId == selectedOptionId) {
+                                selectedOptionId = null
+                                revealStyleRail = false
+                                onDisableSubtitles()
+                            }
+                        }
+                    )
+                }
+
+                RailFadeIn(visible = styleRailVisible) {
+                    SubtitleStyleRail(
+                        subtitleStyle = subtitleStyle,
+                        isEditingHdrStyle = isEditingHdrStyle,
+                        subtitleDelayMs = subtitleDelayMs,
+                        listState = styleListState,
+                        onMoveLeft = ::moveFocusBackToOptionRail,
+                        focusRequesters = styleRequesters,
+                        onStyleFocused = {
+                            activeRail = OverlayFocusRail.STYLE
+                            activeStyleFocusKey = it
+                            pendingStyleFocusKey = null
+                            lastStyleFocusKey = it
+                            persistedStyleFocusKey = it
+                        },
+                        onEvent = onEvent,
+                        isStyleDisabledByLibass = isStyleDisabledByLibass,
+                        supportsAssStyleCustomization = supportsAssStyleCustomization
+                    )
+                }
+            }
+        }
+
+        AutoSyncStatusIndicator(
+            subtitleUrl = selectedAddonSubtitle?.url,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .offset(y = 20.dp)
+        )
+    }
+}
+
+@Composable
+private fun RailFadeIn(
+    visible: Boolean,
+    content: @Composable () -> Unit
+) {
+    if (!visible) return
+
+    val alpha = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        alpha.snapTo(0f)
+        alpha.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = RailFadeDurationMs,
+                easing = FastOutLinearInEasing
+            )
+        )
+    }
+
+    Box(modifier = Modifier.graphicsLayer(alpha = alpha.value)) {
+        content()
+    }
+}
+
+@Composable
+private fun SubtitleLanguageRail(
+    items: List<SubtitleLanguageRailItem>,
+    selectedLanguageKey: String,
+    listState: LazyListState,
+    itemFocusRequesters: Map<String, FocusRequester>,
+    focusTargetKey: String?,
+    focusToken: Int,
+    onFocusRequestConsumed: () -> Unit,
+    onMoveRight: (() -> Unit)?,
+    onLanguageSelected: (String) -> Unit,
+    onLanguageFocused: (String) -> Unit,
+    extraRows: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null
+) {
+    LaunchedEffect(focusToken) {
+        if (focusToken <= 0) return@LaunchedEffect
+        val targetKey = focusTargetKey ?: return@LaunchedEffect
+        val targetIndex = items.indexOfFirst { it.key == targetKey }
+            .takeIf { it >= 0 }
+            ?: run {
+                onFocusRequestConsumed()
+                return@LaunchedEffect
+            }
+        Log.d(
+            SubtitleFocusTag,
+            "language_restore_request key=$targetKey index=$targetIndex selected=$selectedLanguageKey firstVisible=${listState.firstVisibleItemIndex}"
+        )
+        listState.scrollItemIntoView(targetIndex)
+        itemFocusRequesters[targetKey]?.requestFocusAfterFrames()
+        Log.d(
+            SubtitleFocusTag,
+            "language_restore_complete key=$targetKey index=$targetIndex firstVisible=${listState.firstVisibleItemIndex}"
+        )
+        onFocusRequestConsumed()
+    }
+
+    RailColumn(width = 196.dp, title = tr("Idioma", "Language")) {
+        LazyColumn(
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
+            contentPadding = PaddingValues(top = NuvioTheme.spacing.sm, bottom = NuvioTheme.spacing.sm),
+            modifier = Modifier
+                .heightIn(max = 720.dp)
+        ) {
+            items(items = items, key = { item -> item.key }) { item ->
+                SubtitleLanguageCard(
+                    item = item,
+                    isSelected = item.key == selectedLanguageKey,
+                    onClick = { onLanguageSelected(item.key) },
+                    focusRequester = itemFocusRequesters[item.key],
+                    onMoveRight = onMoveRight,
+                    onFocused = { onLanguageFocused(item.key) }
+                )
+            }
+            extraRows?.invoke(this)
+        }
+    }
+}
+
+@Composable
+private fun SubtitleOptionsRail(
+    selectedLanguageKey: String,
+    options: List<SubtitleOptionRailItem>,
+    hasAvailableLanguages: Boolean,
+    isLoadingAddons: Boolean,
+    listState: LazyListState,
+    itemFocusRequesters: Map<String, FocusRequester>,
+    focusTargetId: String?,
+    focusLanguageKey: String?,
+    focusToken: Int,
+    onFocusRequestConsumed: () -> Unit,
+    onOptionFocused: (String) -> Unit,
+    onMoveLeft: () -> Unit,
+    onMoveRight: () -> Unit,
+    onInternalTrackSelected: (String, Int) -> Unit,
+    onAddonSubtitleSelected: (String, Subtitle) -> Unit,
+    onOptionLongPressed: (String) -> Unit
+) {
+    LaunchedEffect(focusToken) {
+        if (focusToken <= 0) return@LaunchedEffect
+        val requestLanguageKey = focusLanguageKey
+            ?: run {
+                onFocusRequestConsumed()
+                return@LaunchedEffect
+            }
+        if (requestLanguageKey != selectedLanguageKey) {
+            Log.d(
+                SubtitleFocusTag,
+                "option_restore_drop reason=language_mismatch requestLanguage=$requestLanguageKey selectedLanguage=$selectedLanguageKey target=$focusTargetId"
+            )
+            onFocusRequestConsumed()
+            return@LaunchedEffect
+        }
+        val targetId = focusTargetId
+            ?.takeIf { id -> options.any { it.id == id } }
+            ?: run {
+                onFocusRequestConsumed()
+                return@LaunchedEffect
+            }
+        val targetIndex = options.indexOfFirst { it.id == targetId }
+            .takeIf { it >= 0 }
+            ?: run {
+                onFocusRequestConsumed()
+                return@LaunchedEffect
+            }
+        Log.d(
+            SubtitleFocusTag,
+            "option_restore_request language=$selectedLanguageKey id=$targetId index=$targetIndex firstVisible=${listState.firstVisibleItemIndex}"
+        )
+        listState.scrollItemIntoView(targetIndex)
+        itemFocusRequesters[targetId]?.requestFocusAfterFrames()
+        Log.d(
+            SubtitleFocusTag,
+            "option_restore_complete language=$selectedLanguageKey id=$targetId index=$targetIndex firstVisible=${listState.firstVisibleItemIndex}"
+        )
+        onFocusRequestConsumed()
+    }
+
+    RailColumn(width = 308.dp, title = tr("Cuál", "Which one")) {
+        when {
+            selectedLanguageKey == SubtitleOffLanguageKey && hasAvailableLanguages -> {
+                OverlayEmptyCard(text = stringResource(R.string.subtitle_none))
+            }
+
+            options.isEmpty() && isLoadingAddons -> {
+                OverlayLoadingCard()
+            }
+
+            options.isEmpty() -> {
+                OverlayEmptyCard(text = stringResource(R.string.subtitle_no_subtitles_found))
+            }
+
+            else -> {
                 LazyColumn(
                     state = listState,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
                     contentPadding = PaddingValues(top = NuvioTheme.spacing.sm, bottom = NuvioTheme.spacing.sm),
                     modifier = Modifier
-                        .heightIn(max = 500.dp)
-                        .fillMaxWidth()
+                        .heightIn(max = 720.dp)
                 ) {
-                    if (shownLanguage == null) {
-                        val focusLanguage = languageItems.firstOrNull { it.key == languageFocusKey }?.key
-                        item(key = "subtitle_off") {
-                            PlayerPanelRow(
-                                title = noneLabel,
-                                selected = currentSelectedOptionId == null,
-                                onClick = {
-                                    currentSelectedOptionId = null
-                                    onDisableSubtitles()
-                                },
-                                focusRequester = if (focusLanguage == null) listFocusRequester else null,
-                                modifier = Modifier.panelRadioSemantics(currentSelectedOptionId == null)
-                            )
-                        }
-                        items(items = languageItems, key = { "language:${it.key}" }) { language ->
-                            val options = optionsByLanguage[language.key].orEmpty()
-                            PlayerPanelRow(
-                                title = language.label,
-                                titleEnd = options.size.toString(),
-                                selected = options.any { it.id == currentSelectedOptionId },
-                                onClick = {
-                                    // A language with one subtitle needs no second step.
-                                    if (options.size == 1) {
-                                        select(options.first())
-                                    } else {
-                                        shownLanguageKey = language.key
+                    items(items = options, key = { option -> option.id }) { option ->
+                        SubtitleOptionCard(
+                            item = option,
+                            focusRequester = itemFocusRequesters[option.id],
+                            onMoveLeft = onMoveLeft,
+                            onMoveRight = onMoveRight,
+                            onFocused = { onOptionFocused(option.id) },
+                            onClick = {
+                                when (option.kind) {
+                                    SubtitleOptionKind.INTERNAL -> {
+                                        option.internalTrackIndex?.let { trackIndex ->
+                                            onInternalTrackSelected(option.id, trackIndex)
+                                        }
                                     }
-                                },
-                                focusRequester = if (language.key == focusLanguage) listFocusRequester else null
-                            )
-                        }
-                    } else {
-                        item(key = "subtitle_languages") {
-                            PlayerPanelRow(
-                                title = "\u2039 ${stringResource(R.string.subtitle_panel_languages)}",
-                                titleEnd = "${shownLanguage.label} \u00b7 ${shownOptions.size}",
-                                selected = false,
-                                onClick = {
-                                    languageFocusKey = shownLanguage.key
-                                    shownLanguageKey = null
-                                },
-                                focusRequester = if (focusOptionId == null) listFocusRequester else null
-                            )
-                        }
-                        items(items = shownOptions, key = { it.id }) { item ->
-                            // The language is the heading; keep the track's own name only when it adds something.
-                            val variant = item.title.takeIf { title ->
-                                title.isNotBlank() &&
-                                    !title.equals(shownLanguage.label, ignoreCase = true) &&
-                                    !title.equals(shownLanguage.key, ignoreCase = true)
-                            }
-                            PlayerPanelRow(
-                                title = if (variant != null) "$variant - ${item.sourceLabel}" else item.sourceLabel,
-                                subtitle = item.meta,
-                                titleMaxLines = 2,
-                                selected = item.id == currentSelectedOptionId,
-                                onClick = { select(item) },
-                                onLongClick = {
-                                    if (item.id == currentSelectedOptionId) {
-                                        currentSelectedOptionId = null
-                                        onDisableSubtitles()
+
+                                    SubtitleOptionKind.ADDON -> {
+                                        option.addonSubtitle?.let { subtitle ->
+                                            onAddonSubtitleSelected(option.id, subtitle)
+                                        }
                                     }
-                                },
-                                focusRequester = if (item.id == focusOptionId) listFocusRequester else null,
-                                modifier = Modifier.panelRadioSemantics(item.id == currentSelectedOptionId),
-                                trailing = item.addonSubtitle?.let { subtitle ->
-                                    @Composable { _: Boolean -> AutoSyncedChip(subtitle.url, item.id == currentSelectedOptionId) }
                                 }
-                            )
-                        }
+                            },
+                            onLongClick = { onOptionLongPressed(option.id) }
+                        )
                     }
                 }
             }
         }
     }
 }
-
 
 @Composable
 private fun SubtitleStyleRail(
@@ -421,36 +839,43 @@ private fun SubtitleStyleRail(
     onStyleFocused: (String) -> Unit,
     onEvent: (PlayerEvent) -> Unit,
     isStyleDisabledByLibass: Boolean = false,
-    bitmapTrack: Boolean = false,
-    bitmapScaleAvailable: Boolean = true
+    supportsAssStyleCustomization: Boolean = false
 ) {
-    var showFontPicker by remember { mutableStateOf(false) }
-    val displayedSize = if (bitmapTrack) subtitleStyle.bitmapSize else subtitleStyle.size
-    fun sizeEvent(value: Int): PlayerEvent = if (bitmapTrack) PlayerEvent.OnSetSubtitleBitmapSize(value) else PlayerEvent.OnSetSubtitleSize(value)
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val isRtl = isRtlLayout()
     val moveLeftKey = if (isRtl) android.view.KeyEvent.KEYCODE_DPAD_RIGHT else android.view.KeyEvent.KEYCODE_DPAD_LEFT
-    // libass and MPV render ASS/SSA styling themselves, so the user style controls
-    // are inert for those tracks: events are dropped and cards dimmed. Cards stay
-    // focusable so D-pad can still leave the editor. The delay still applies to them.
     val dispatchStyleEvent: (PlayerEvent) -> Unit = { event ->
         if (!isStyleDisabledByLibass) {
             onEvent(event)
         }
     }
-    val styleCardModifier = if (isStyleDisabledByLibass) Modifier.alpha(0.35f) else Modifier
-    Column(modifier = Modifier.fillMaxWidth()) {
+    val styleCardModifier = if (isStyleDisabledByLibass) {
+        Modifier
+            .alpha(0.35f)
+            .focusGroup()
+            .focusProperties {
+                canFocus = false
+                onEnter = { cancelFocusChange() }
+            }
+    } else {
+        Modifier
+    }
+    RailColumn(
+        width = 272.dp,
+        title = tr("Cómo se ve", "How it looks")
+    ) {
         LazyColumn(
             state = listState,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(bottom = NuvioTheme.spacing.sm),
             modifier = Modifier
-                .heightIn(max = 420.dp)
+                .heightIn(max = 720.dp)
         ) {
             item {
                 Card(
                     onClick = { onEvent(PlayerEvent.OnShowSubtitleDelayOverlay) },
                     colors = overlayCardColors(selected = false),
-                    shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+                    shape = CardDefaults.shape(OverlayRowShape),
+                    border = overlayCardBorder(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(requireNotNull(focusRequesters[StyleFocusKey.DelaySet]))
@@ -477,7 +902,7 @@ private fun SubtitleStyleRail(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = NuvioTheme.spacing.md, vertical = 8.dp),
+                            .padding(horizontal = NuvioTheme.spacing.md, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -494,15 +919,31 @@ private fun SubtitleStyleRail(
                     }
                 }
             }
+            if (supportsAssStyleCustomization) {
+                item {
+                    OverlaySectionCard(
+                        title = stringResource(R.string.subtitle_style_customize_ass)
+                    ) {
+                        ToggleChip(
+                            label = if (subtitleStyle.customizeAss) stringResource(R.string.subtitle_style_on) else stringResource(R.string.subtitle_style_off),
+                            isEnabled = subtitleStyle.customizeAss,
+                            onMoveLeft = onMoveLeft,
+                            focusRequester = focusRequesters[StyleFocusKey.CustomizeAss],
+                            focusKey = StyleFocusKey.CustomizeAss,
+                            onFocused = onStyleFocused,
+                            onClick = { onEvent(PlayerEvent.OnSetSubtitleCustomizeAss(!subtitleStyle.customizeAss)) }
+                        )
+                    }
+                }
+            }
             item {
                 OverlaySectionCard(
-                    title = stringResource(if (bitmapTrack) R.string.subtitle_style_image_size else R.string.subtitle_style_font_size),
-                    modifier = if (bitmapTrack && !bitmapScaleAvailable) Modifier.alpha(.35f) else styleCardModifier
+                    title = stringResource(R.string.subtitle_style_font_size)
                 ) {
                     StepperRow(
-                        value = "${displayedSize}%",
-                        onDecrease = { if (!bitmapTrack || bitmapScaleAvailable) dispatchStyleEvent(sizeEvent(displayedSize - 5)) },
-                        onIncrease = { if (!bitmapTrack || bitmapScaleAvailable) dispatchStyleEvent(sizeEvent(displayedSize + 5)) },
+                        value = "${subtitleStyle.size}%",
+                        onDecrease = { onEvent(PlayerEvent.OnSetSubtitleSize(subtitleStyle.size - 10)) },
+                        onIncrease = { onEvent(PlayerEvent.OnSetSubtitleSize(subtitleStyle.size + 10)) },
                         onMoveLeft = onMoveLeft,
                         decrementFocusRequester = focusRequesters[StyleFocusKey.FontSizeDecrease],
                         incrementFocusRequester = focusRequesters[StyleFocusKey.FontSizeIncrease],
@@ -512,180 +953,158 @@ private fun SubtitleStyleRail(
                     )
                 }
             }
-            if (!bitmapTrack) {
-                item {
-                    OverlaySectionCard(title = stringResource(R.string.subtitle_font_family), modifier = styleCardModifier) {
-                        SubtitleAppearanceButton(subtitleFontName(subtitleStyle.font), { showFontPicker = true },
-                            Modifier.focusRequester(requireNotNull(focusRequesters[StyleFocusKey.FontFamily]))
-                                .onFocusChanged { if (it.isFocused) onStyleFocused(StyleFocusKey.FontFamily) }
-                                .onPreviewKeyEvent { event ->
-                                    if (event.nativeKeyEvent.keyCode == moveLeftKey) {
-                                        if (event.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) onMoveLeft()
-                                        true
-                                    } else false
-                                })
-                    }
+            item {
+                SubtitleFontStyleCard(
+                    subtitleStyle = subtitleStyle,
+                    focusRequesters = focusRequesters,
+                    onMoveLeft = onMoveLeft,
+                    onFocused = onStyleFocused,
+                    onEvent = dispatchStyleEvent,
+                    modifier = styleCardModifier
+                )
+            }
+            item {
+                OverlaySectionCard(
+                    title = stringResource(R.string.subtitle_style_bold),
+                    modifier = styleCardModifier
+                ) {
+                    ToggleChip(
+                        label = if (subtitleStyle.bold) stringResource(R.string.subtitle_style_on) else stringResource(R.string.subtitle_style_off),
+                        isEnabled = subtitleStyle.bold,
+                        onMoveLeft = onMoveLeft,
+                        focusRequester = focusRequesters[StyleFocusKey.Bold],
+                        focusKey = StyleFocusKey.Bold,
+                        onFocused = onStyleFocused,
+                        onClick = { dispatchStyleEvent(PlayerEvent.OnSetSubtitleBold(!subtitleStyle.bold)) }
+                    )
                 }
-                item {
-                    OverlaySectionCard(
-                        title = stringResource(R.string.subtitle_style_bold),
-                        modifier = styleCardModifier
-                    ) {
-                        ToggleChip(
-                            label = if (subtitleStyle.bold) stringResource(R.string.subtitle_style_on) else stringResource(R.string.subtitle_style_off),
-                            isEnabled = subtitleStyle.bold,
-                            onMoveLeft = onMoveLeft,
-                            focusRequester = focusRequesters[StyleFocusKey.Bold],
-                            focusKey = StyleFocusKey.Bold,
-                            onFocused = onStyleFocused,
-                            onClick = { dispatchStyleEvent(PlayerEvent.OnSetSubtitleBold(!subtitleStyle.bold)) }
-                        )
-                    }
+            }
+            item {
+                OverlaySectionCard(
+                    title = if (isEditingHdrStyle) {
+                        stringResource(R.string.subtitle_style_text_color_hdr)
+                    } else {
+                        stringResource(R.string.subtitle_style_text_color)
+                    },
+                    modifier = styleCardModifier
+                ) {
+                    ColorChipRow(
+                        colors = SubtitleTextColorPresets,
+                        selectedColor = subtitleStyle.textColor,
+                        onMoveLeft = onMoveLeft,
+                        focusRequesters = focusRequesters,
+                        focusKeyPrefix = StyleFocusKey.TextColorPrefix,
+                        onFocused = onStyleFocused,
+                        onColorSelected = { color -> dispatchStyleEvent(PlayerEvent.OnSetSubtitleTextColor(color)) }
+                    )
                 }
-                item {
-                    OverlaySectionCard(
-                        title = if (isEditingHdrStyle) {
-                            stringResource(R.string.subtitle_style_text_color_hdr)
-                        } else {
-                            stringResource(R.string.subtitle_style_text_color)
+            }
+            item {
+                OverlaySectionCard(
+                    title = if (isEditingHdrStyle) {
+                        stringResource(R.string.subtitle_style_text_opacity_hdr)
+                    } else {
+                        stringResource(R.string.subtitle_style_text_opacity)
+                    },
+                    modifier = styleCardModifier
+                ) {
+                    val currentColor = Color(subtitleStyle.textColor)
+                    val currentAlphaPercent = (currentColor.alpha * 100f).roundToInt().coerceIn(0, 100)
+                    StepperRow(
+                        value = "$currentAlphaPercent%",
+                        onDecrease = {
+                            val newAlpha = (currentAlphaPercent - 10).coerceAtLeast(0) / 100f
+                            dispatchStyleEvent(PlayerEvent.OnSetSubtitleTextColor(currentColor.copy(alpha = newAlpha).toArgb()))
                         },
-                        modifier = styleCardModifier
-                    ) {
-                        ColorChipRow(
-                            colors = SubtitleTextColors,
-                            selectedColor = subtitleStyle.textColor,
-                            onMoveLeft = onMoveLeft,
-                            focusRequesters = focusRequesters,
-                            focusKeyPrefix = StyleFocusKey.TextColorPrefix,
-                            onFocused = onStyleFocused,
-                            onColorSelected = { color -> dispatchStyleEvent(PlayerEvent.OnSetSubtitleTextColor(color)) }
-                        )
-                    }
+                        onIncrease = {
+                            val newAlpha = (currentAlphaPercent + 10).coerceAtMost(100) / 100f
+                            dispatchStyleEvent(PlayerEvent.OnSetSubtitleTextColor(currentColor.copy(alpha = newAlpha).toArgb()))
+                        },
+                        onMoveLeft = onMoveLeft,
+                        decrementFocusRequester = focusRequesters[StyleFocusKey.OpacityDecrease],
+                        incrementFocusRequester = focusRequesters[StyleFocusKey.OpacityIncrease],
+                        decrementFocusKey = StyleFocusKey.OpacityDecrease,
+                        incrementFocusKey = StyleFocusKey.OpacityIncrease,
+                        onFocusChanged = onStyleFocused
+                    )
                 }
+            }
+            if (isEditingHdrStyle) {
                 item {
                     OverlaySectionCard(
-                        title = if (isEditingHdrStyle) {
-                            stringResource(R.string.subtitle_style_text_opacity_hdr)
-                        } else {
-                            stringResource(R.string.subtitle_style_text_opacity)
-                        },
+                        title = stringResource(R.string.subtitle_style_brightness_hdr),
                         modifier = styleCardModifier
                     ) {
-                        val currentColor = Color(subtitleStyle.textColor)
-                        val currentAlphaPercent = (currentColor.alpha * 100f).roundToInt().coerceIn(0, 100)
                         StepperRow(
-                            value = "$currentAlphaPercent%",
+                            value = "${subtitleStyle.hdrBrightness}%",
                             onDecrease = {
-                                val newAlpha = (currentAlphaPercent - 10).coerceAtLeast(0) / 100f
-                                dispatchStyleEvent(PlayerEvent.OnSetSubtitleTextColor(currentColor.copy(alpha = newAlpha).toArgb()))
+                                dispatchStyleEvent(PlayerEvent.OnSetSubtitleHdrBrightness(subtitleStyle.hdrBrightness - 10))
                             },
                             onIncrease = {
-                                val newAlpha = (currentAlphaPercent + 10).coerceAtMost(100) / 100f
-                                dispatchStyleEvent(PlayerEvent.OnSetSubtitleTextColor(currentColor.copy(alpha = newAlpha).toArgb()))
+                                dispatchStyleEvent(PlayerEvent.OnSetSubtitleHdrBrightness(subtitleStyle.hdrBrightness + 10))
                             },
                             onMoveLeft = onMoveLeft,
-                            decrementFocusRequester = focusRequesters[StyleFocusKey.OpacityDecrease],
-                            incrementFocusRequester = focusRequesters[StyleFocusKey.OpacityIncrease],
-                            decrementFocusKey = StyleFocusKey.OpacityDecrease,
-                            incrementFocusKey = StyleFocusKey.OpacityIncrease,
+                            decrementFocusRequester = focusRequesters[StyleFocusKey.HdrBrightnessDecrease],
+                            incrementFocusRequester = focusRequesters[StyleFocusKey.HdrBrightnessIncrease],
+                            decrementFocusKey = StyleFocusKey.HdrBrightnessDecrease,
+                            incrementFocusKey = StyleFocusKey.HdrBrightnessIncrease,
                             onFocusChanged = onStyleFocused
                         )
                     }
                 }
-                if (isEditingHdrStyle) {
-                    item {
-                        OverlaySectionCard(
-                            title = stringResource(R.string.subtitle_style_brightness_hdr),
-                            modifier = styleCardModifier
-                        ) {
-                            StepperRow(
-                                value = "${subtitleStyle.hdrBrightness}%",
-                                onDecrease = {
-                                    dispatchStyleEvent(PlayerEvent.OnSetSubtitleHdrBrightness(subtitleStyle.hdrBrightness - 10))
-                                },
-                                onIncrease = {
-                                    dispatchStyleEvent(PlayerEvent.OnSetSubtitleHdrBrightness(subtitleStyle.hdrBrightness + 10))
-                                },
-                                onMoveLeft = onMoveLeft,
-                                decrementFocusRequester = focusRequesters[StyleFocusKey.HdrBrightnessDecrease],
-                                incrementFocusRequester = focusRequesters[StyleFocusKey.HdrBrightnessIncrease],
-                                decrementFocusKey = StyleFocusKey.HdrBrightnessDecrease,
-                                incrementFocusKey = StyleFocusKey.HdrBrightnessIncrease,
-                                onFocusChanged = onStyleFocused
-                            )
-                        }
-                    }
-                }
-                item {
-                    val outlineSize = subtitleStyle.effectiveOutlineSize
-                    OverlaySectionCard(
-                        title = stringResource(R.string.subtitle_style_outline),
-                        modifier = styleCardModifier
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
-                            ToggleChip(
-                                label = subtitleOutlineSizeName(outlineSize),
-                                isEnabled = outlineSize != SubtitleOutlineSize.OFF,
-                                onMoveLeft = onMoveLeft,
-                                focusRequester = focusRequesters[StyleFocusKey.OutlineToggle],
-                                focusKey = StyleFocusKey.OutlineToggle,
-                                onFocused = onStyleFocused,
-                                onClick = { dispatchStyleEvent(PlayerEvent.OnSetSubtitleOutlineSize(outlineSize.next())) }
-                            )
-                            ColorChipRow(
-                                colors = SubtitleOutlineColors,
-                                selectedColor = subtitleStyle.outlineColor,
-                                enabled = outlineSize != SubtitleOutlineSize.OFF,
-                                onMoveLeft = onMoveLeft,
-                                focusRequesters = focusRequesters,
-                                focusKeyPrefix = StyleFocusKey.OutlineColorPrefix,
-                                onFocused = onStyleFocused,
-                                onColorSelected = { color ->
-                                    if (outlineSize == SubtitleOutlineSize.OFF) {
-                                        dispatchStyleEvent(PlayerEvent.OnSetSubtitleOutlineSize(SubtitleOutlineSize.NORMAL))
-                                    }
-                                    dispatchStyleEvent(PlayerEvent.OnSetSubtitleOutlineColor(color))
+            }
+            item {
+                SubtitleBackgroundStyleCard(
+                    subtitleStyle = subtitleStyle,
+                    focusRequesters = focusRequesters,
+                    onMoveLeft = onMoveLeft,
+                    onFocused = onStyleFocused,
+                    onEvent = dispatchStyleEvent,
+                    modifier = styleCardModifier
+                )
+            }
+            item {
+                OverlaySectionCard(
+                    title = stringResource(R.string.subtitle_style_outline),
+                    modifier = styleCardModifier
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
+                        ToggleChip(
+                            label = if (subtitleStyle.outlineEnabled) stringResource(R.string.subtitle_style_on) else stringResource(R.string.subtitle_style_off),
+                            isEnabled = subtitleStyle.outlineEnabled,
+                            onMoveLeft = onMoveLeft,
+                            focusRequester = focusRequesters[StyleFocusKey.OutlineToggle],
+                            focusKey = StyleFocusKey.OutlineToggle,
+                            onFocused = onStyleFocused,
+                            onClick = { dispatchStyleEvent(PlayerEvent.OnSetSubtitleOutlineEnabled(!subtitleStyle.outlineEnabled)) }
+                        )
+                        ColorChipRow(
+                            colors = SubtitleOutlineColorPresets,
+                            selectedColor = subtitleStyle.outlineColor,
+                            enabled = subtitleStyle.outlineEnabled,
+                            onMoveLeft = onMoveLeft,
+                            focusRequesters = focusRequesters,
+                            focusKeyPrefix = StyleFocusKey.OutlineColorPrefix,
+                            onFocused = onStyleFocused,
+                            onColorSelected = { color ->
+                                if (!subtitleStyle.outlineEnabled) {
+                                    dispatchStyleEvent(PlayerEvent.OnSetSubtitleOutlineEnabled(true))
                                 }
-                            )
-                        }
-                    }
-                }
-                item {
-                    val shadow = subtitleStyle.effectiveShadowEnabled
-                    OverlaySectionCard(
-                        title = stringResource(R.string.subtitle_shadow),
-                        modifier = styleCardModifier
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
-                            ToggleChip(
-                                label = stringResource(if (shadow) R.string.subtitle_style_on else R.string.subtitle_style_off),
-                                isEnabled = shadow,
-                                onMoveLeft = onMoveLeft,
-                                focusRequester = focusRequesters[StyleFocusKey.ShadowToggle],
-                                focusKey = StyleFocusKey.ShadowToggle,
-                                onFocused = onStyleFocused,
-                                onClick = { dispatchStyleEvent(PlayerEvent.OnSetSubtitleShadowEnabled(!shadow)) }
-                            )
-                            Box(modifier = if (shadow) Modifier else Modifier.alpha(0.35f)) {
-                                StepperRow(
-                                    value = "${subtitleStyle.shadowOpacity}%",
-                                    onDecrease = {
-                                        dispatchStyleEvent(PlayerEvent.OnSetSubtitleShadowOpacity(subtitleStyle.shadowOpacity - 10))
-                                    },
-                                    onIncrease = {
-                                        dispatchStyleEvent(PlayerEvent.OnSetSubtitleShadowOpacity(subtitleStyle.shadowOpacity + 10))
-                                    },
-                                    onMoveLeft = onMoveLeft,
-                                    decrementFocusRequester = focusRequesters[StyleFocusKey.ShadowOpacityDecrease],
-                                    incrementFocusRequester = focusRequesters[StyleFocusKey.ShadowOpacityIncrease],
-                                    decrementFocusKey = StyleFocusKey.ShadowOpacityDecrease,
-                                    incrementFocusKey = StyleFocusKey.ShadowOpacityIncrease,
-                                    onFocusChanged = onStyleFocused
-                                )
+                                dispatchStyleEvent(PlayerEvent.OnSetSubtitleOutlineColor(color))
                             }
-                        }
+                        )
                     }
                 }
+            }
+            item {
+                SubtitleShadowStyleCard(
+                    subtitleStyle = subtitleStyle,
+                    focusRequesters = focusRequesters,
+                    onMoveLeft = onMoveLeft,
+                    onFocused = onStyleFocused,
+                    onEvent = dispatchStyleEvent,
+                    modifier = styleCardModifier
+                )
             }
             item {
                 OverlaySectionCard(
@@ -694,8 +1113,8 @@ private fun SubtitleStyleRail(
                 ) {
                     StepperRow(
                         value = subtitleStyle.verticalOffset.toString(),
-                        onDecrease = { dispatchStyleEvent(PlayerEvent.OnSetSubtitleVerticalOffset(subtitleStyle.verticalOffset - 1)) },
-                        onIncrease = { dispatchStyleEvent(PlayerEvent.OnSetSubtitleVerticalOffset(subtitleStyle.verticalOffset + 1)) },
+                        onDecrease = { dispatchStyleEvent(PlayerEvent.OnSetSubtitleVerticalOffset(subtitleStyle.verticalOffset - 5)) },
+                        onIncrease = { dispatchStyleEvent(PlayerEvent.OnSetSubtitleVerticalOffset(subtitleStyle.verticalOffset + 5)) },
                         onMoveLeft = onMoveLeft,
                         decrementFocusRequester = focusRequesters[StyleFocusKey.OffsetDecrease],
                         incrementFocusRequester = focusRequesters[StyleFocusKey.OffsetIncrease],
@@ -709,7 +1128,8 @@ private fun SubtitleStyleRail(
                 Card(
                     onClick = { dispatchStyleEvent(PlayerEvent.OnResetSubtitleDefaults) },
                     colors = overlayCardColors(selected = false),
-                    shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+                    shape = CardDefaults.shape(OverlayRowShape),
+                    border = overlayCardBorder(),
                     modifier = Modifier
                         .then(styleCardModifier)
                         .focusRequester(requireNotNull(focusRequesters[StyleFocusKey.Reset]))
@@ -737,35 +1157,347 @@ private fun SubtitleStyleRail(
                         text = stringResource(R.string.subtitle_reset_defaults),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White,
-                        modifier = Modifier.padding(horizontal = NuvioTheme.spacing.md, vertical = 8.dp)
+                        modifier = Modifier.padding(horizontal = NuvioTheme.spacing.md, vertical = 10.dp)
                     )
                 }
             }
         }
     }
-    if (showFontPicker && !bitmapTrack && !isStyleDisabledByLibass) SubtitleFontDialog(subtitleStyle.font,
-        { dispatchStyleEvent(PlayerEvent.OnSetSubtitleFont(it)) }) { showFontPicker = false }
 }
 
 @Composable
-private fun OverlayLoadingCard(text: String) {
+private fun RailColumn(
+    width: androidx.compose.ui.unit.Dp,
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = modifier.width(width),
+        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+            color = Color.White.copy(alpha = 0.62f),
+            modifier = Modifier.padding(start = 4.dp)
+        )
+        content()
+    }
+}
+
+@Composable
+private fun SubtitleLanguageCard(
+    item: SubtitleLanguageRailItem,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    focusRequester: FocusRequester?,
+    onMoveRight: (() -> Unit)?,
+    onFocused: () -> Unit
+) {
+    val textColor = if (isSelected) NuvioTheme.colors.OnSecondary else Color.White
+    val isRtl = isRtlLayout()
+    val moveToOptionsKey = if (isRtl) android.view.KeyEvent.KEYCODE_DPAD_LEFT else android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+
+    Card(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics {
+                role = Role.RadioButton
+                this.selected = isSelected
+            }
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .onPreviewKeyEvent { event ->
+                when (event.nativeKeyEvent.keyCode) {
+                    moveToOptionsKey -> {
+                        val moveRight = onMoveRight ?: return@onPreviewKeyEvent false
+                        when (event.nativeKeyEvent.action) {
+                            android.view.KeyEvent.ACTION_DOWN -> {
+                                moveRight()
+                                true
+                            }
+
+                            android.view.KeyEvent.ACTION_UP -> true
+                            else -> false
+                        }
+                    }
+
+                    else -> false
+                }
+            }
+            .onFocusChanged {
+                if (it.isFocused) {
+                    Log.d(
+                        SubtitleFocusTag,
+                        "language_focused key=${item.key} label=${item.label}"
+                    )
+                    onFocused()
+                }
+            },
+        colors = overlayCardColors(selected = isSelected),
+        shape = CardDefaults.shape(OverlayRowShape),
+        border = overlayCardBorder(),
+        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .overlayChosen(isSelected)
+                .padding(horizontal = 13.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = item.label,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp),
+                color = textColor,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (item.count > 0) {
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(6.dp))
+                CountBadge(count = item.count, selected = isSelected)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubtitleOptionCard(
+    item: SubtitleOptionRailItem,
+    focusRequester: FocusRequester?,
+    onMoveLeft: () -> Unit,
+    onMoveRight: () -> Unit,
+    onFocused: () -> Unit,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    val titleColor = if (item.isSelected) NuvioTheme.colors.OnSecondary else Color.White
+    val metaColor = if (item.isSelected) {
+        NuvioTheme.colors.OnSecondary.copy(alpha = 0.72f)
+    } else {
+        NuvioTheme.colors.TextTertiary
+    }
+    val isRtl = isRtlLayout()
+    val moveLeftKey = if (isRtl) android.view.KeyEvent.KEYCODE_DPAD_RIGHT else android.view.KeyEvent.KEYCODE_DPAD_LEFT
+    val moveRightKey = if (isRtl) android.view.KeyEvent.KEYCODE_DPAD_LEFT else android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+
+    Card(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics {
+                role = Role.RadioButton
+                this.selected = item.isSelected
+            }
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .onPreviewKeyEvent { event ->
+                when (event.nativeKeyEvent.keyCode) {
+                    moveLeftKey -> {
+                        when (event.nativeKeyEvent.action) {
+                            android.view.KeyEvent.ACTION_DOWN -> {
+                                onMoveLeft()
+                                true
+                            }
+
+                            android.view.KeyEvent.ACTION_UP -> true
+                            else -> false
+                        }
+                    }
+
+                    moveRightKey -> {
+                        when (event.nativeKeyEvent.action) {
+                            android.view.KeyEvent.ACTION_DOWN -> {
+                                onMoveRight()
+                                true
+                            }
+
+                            android.view.KeyEvent.ACTION_UP -> true
+                            else -> false
+                        }
+                    }
+
+                    else -> false
+                }
+            }
+            .onFocusChanged {
+                if (it.isFocused) {
+                    Log.d(
+                        SubtitleFocusTag,
+                        "option_focused id=${item.id} title=${item.title} selected=${item.isSelected}"
+                    )
+                    onFocused()
+                }
+            },
+        colors = overlayCardColors(selected = item.isSelected),
+        shape = CardDefaults.shape(OverlayRowShape),
+        border = overlayCardBorder(),
+        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .overlayChosen(item.isSelected)
+                .padding(horizontal = 13.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row( // AutoSync hook: room for the "Auto synced" chip beside the source
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SourceChip(
+                        label = item.sourceLabel,
+                        selected = item.isSelected,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    item.addonSubtitle?.let { AutoSyncedChip(it.url, item.isSelected) } // AutoSync hook
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = titleColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    item.formatBadge?.let { badge ->
+                        SubtitleFormatBadge(label = badge, selected = item.isSelected)
+                    }
+                }
+                if (!item.meta.isNullOrBlank()) {
+                    Text(
+                        text = item.meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = metaColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (item.isSelected) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = NuvioTheme.colors.OnSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CountBadge(
+    count: Int,
+    selected: Boolean
+) {
+    Box(
+        modifier = Modifier
+            .background(
+                color = if (selected) {
+                    NuvioTheme.colors.OnSecondary.copy(alpha = 0.16f)
+                } else {
+                    Color.White.copy(alpha = 0.16f)
+                },
+                shape = RoundedCornerShape(999.dp)
+            )
+            .padding(horizontal = NuvioTheme.spacing.sm, vertical = 3.dp)
+    ) {
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) NuvioTheme.colors.OnSecondary else Color.White
+        )
+    }
+}
+
+@Composable
+private fun SourceChip(label: String, selected: Boolean = false, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .background(
+                if (selected) {
+                    NuvioTheme.colors.OnSecondary.copy(alpha = 0.14f)
+                } else {
+                    Color.White.copy(alpha = 0.08f)
+                },
+                RoundedCornerShape(999.dp)
+            )
+            .then(
+                if (selected) {
+                    Modifier.border(
+                        width = NuvioTheme.spacing.hairline,
+                        color = NuvioTheme.colors.OnSecondary.copy(alpha = 0.22f),
+                        shape = RoundedCornerShape(999.dp)
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .padding(horizontal = NuvioTheme.spacing.sm, vertical = 3.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) {
+                NuvioTheme.colors.OnSecondary.copy(alpha = 0.9f)
+            } else {
+                Color.White.copy(alpha = 0.78f)
+            },
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun SubtitleFormatBadge(label: String, selected: Boolean) {
+    Box(
+        modifier = Modifier
+            .background(
+                if (selected) {
+                    NuvioTheme.colors.OnSecondary.copy(alpha = 0.14f)
+                } else {
+                    Color.White.copy(alpha = 0.08f)
+                },
+                RoundedCornerShape(999.dp)
+            )
+            .padding(horizontal = NuvioTheme.spacing.sm, vertical = 3.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) {
+                NuvioTheme.colors.OnSecondary.copy(alpha = 0.9f)
+            } else {
+                Color.White.copy(alpha = 0.78f)
+            },
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+private fun OverlayLoadingCard() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 6.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            LoadingIndicator(modifier = Modifier.size(NuvioTheme.spacing.xl))
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = NuvioTheme.colors.TextTertiary
-            )
-        }
+        LoadingIndicator(modifier = Modifier.size(NuvioTheme.spacing.xl))
     }
 }
 
@@ -785,15 +1517,18 @@ private fun OverlayEmptyCard(text: String) {
 }
 
 @Composable
-private fun OverlaySectionCard(
+internal fun OverlaySectionCard(
     title: String,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = Color.White
         )
         content()
@@ -801,11 +1536,12 @@ private fun OverlaySectionCard(
 }
 
 @Composable
-private fun StepperRow(
+internal fun StepperRow(
     value: String,
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
     valueWidth: Dp = 84.dp,
+    valueFontFamily: FontFamily? = null,
     onMoveLeft: (() -> Unit)? = null,
     decrementFocusRequester: FocusRequester? = null,
     incrementFocusRequester: FocusRequester? = null,
@@ -829,14 +1565,17 @@ private fun StepperRow(
         Box(
             modifier = Modifier
                 .width(valueWidth)
-                .background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(NuvioTheme.radii.md))
+                .background(Color.White.copy(alpha = 0.08f), PillShape)
                 .padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = value,
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White
+                color = Color.White,
+                fontFamily = valueFontFamily,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         StepperButton(
@@ -861,13 +1600,13 @@ private fun StepperButton(
     onFocused: ((String) -> Unit)? = null
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val isRtl = isRtlLayout()
     val moveLeftKey = if (isRtl) android.view.KeyEvent.KEYCODE_DPAD_RIGHT else android.view.KeyEvent.KEYCODE_DPAD_LEFT
 
     IconButton(
         onClick = onClick,
         modifier = Modifier
-            .size(32.dp)
+            .size(36.dp)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onPreviewKeyEvent { event ->
                 when (event.nativeKeyEvent.keyCode) {
@@ -889,7 +1628,7 @@ private fun StepperButton(
             }
             .then(
                 if (isFocused) {
-                    Modifier.border(NuvioTheme.spacing.xxs, Color.White, RoundedCornerShape(NuvioTheme.radii.md))
+                    Modifier.border(NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), CircleShape)
                 } else {
                     Modifier
                 }
@@ -901,12 +1640,12 @@ private fun StepperButton(
                 }
             },
         colors = IconButtonDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.08f),
-            focusedContainerColor = Color.White.copy(alpha = 0.14f),
+            containerColor = Color.White.copy(alpha = 0.15f),
+            focusedContainerColor = Color.White,
             contentColor = Color.White,
-            focusedContentColor = Color.White
+            focusedContentColor = Color(0xFF0B0A12)
         ),
-        shape = IconButtonDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.md)),
+        shape = IconButtonDefaults.shape(shape = CircleShape),
         scale = IconButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
         Icon(imageVector = icon, contentDescription = contentDescription)
@@ -914,7 +1653,7 @@ private fun StepperButton(
 }
 
 @Composable
-private fun ToggleChip(
+internal fun ToggleChip(
     label: String,
     isEnabled: Boolean,
     onMoveLeft: (() -> Unit)? = null,
@@ -923,7 +1662,7 @@ private fun ToggleChip(
     onFocused: ((String) -> Unit)? = null,
     onClick: () -> Unit
 ) {
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val isRtl = isRtlLayout()
     val moveLeftKey = if (isRtl) android.view.KeyEvent.KEYCODE_DPAD_RIGHT else android.view.KeyEvent.KEYCODE_DPAD_LEFT
     val switchSemantics = Modifier.semantics {
         role = Role.Switch
@@ -982,20 +1721,23 @@ private fun ToggleChip(
                 .then(switchSemantics)
         },
         colors = overlayCardColors(selected = isEnabled),
-        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+        shape = CardDefaults.shape(PillShape),
+        border = overlayCardBorder(PillShape),
         scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (isEnabled) Color.White else Color.White,
-            modifier = Modifier.padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.xs)
+            color = if (isEnabled) NuvioTheme.colors.OnSecondary else Color.White,
+            modifier = Modifier
+                .overlayChosen(isEnabled)
+                .padding(horizontal = 16.dp, vertical = NuvioTheme.spacing.sm)
         )
     }
 }
 
 @Composable
-private fun ColorChipRow(
+internal fun ColorChipRow(
     colors: List<Color>,
     selectedColor: Int,
     enabled: Boolean = true,
@@ -1034,7 +1776,7 @@ private fun ColorChip(
     onClick: () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val isRtl = isRtlLayout()
     val moveLeftKey = if (isRtl) android.view.KeyEvent.KEYCODE_DPAD_RIGHT else android.view.KeyEvent.KEYCODE_DPAD_LEFT
 
     val swatchLabel = stringResource(R.string.cd_color_swatch, overlaySwatchColorLabel(color))
@@ -1045,7 +1787,7 @@ private fun ColorChip(
             focusedContainerColor = color
         ),
         modifier = Modifier
-            .size(NuvioTheme.spacing.xl)
+            .size(NuvioTheme.spacing.xxl)
             .clearAndSetSemantics {
                 contentDescription = swatchLabel
                 role = Role.RadioButton
@@ -1073,7 +1815,7 @@ private fun ColorChip(
             .then(
                 when {
                     isSelected -> Modifier.border(NuvioTheme.spacing.xxs, Color.White, CircleShape)
-                    isFocused -> Modifier.border(NuvioTheme.spacing.xxs, Color.White, CircleShape)
+                    isFocused -> Modifier.border(NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), CircleShape)
                     else -> Modifier
                 }
             )
@@ -1089,41 +1831,43 @@ private fun ColorChip(
     ) {}
 }
 
+internal val OverlayRowShape = RoundedCornerShape(14.dp)
+
+/** A thin sheet of glass. What is chosen lets the colours of the theme through, see [overlayChosen]. */
 @Composable
-private fun overlayCardColors(selected: Boolean) = CardDefaults.colors(
-    containerColor = if (selected) Color.White.copy(alpha = 0.16f) else Color.Transparent,
-    focusedContainerColor = if (selected) Color.White.copy(alpha = 0.16f) else Color.Transparent
+internal fun overlayCardColors(selected: Boolean) = CardDefaults.colors(
+    containerColor = if (selected) Color.Transparent else Color.White.copy(alpha = 0.075f),
+    focusedContainerColor = if (selected) Color.Transparent else Color.White.copy(alpha = 0.22f)
 )
 
 @Composable
-private fun overlayCardBorder() = CardDefaults.border(
+internal fun Modifier.overlayChosen(selected: Boolean): Modifier =
+    if (selected) background(rememberKaiPlayerColors().fill) else this
+
+@Composable
+internal fun overlayCardBorder(shape: androidx.compose.ui.graphics.Shape = OverlayRowShape) = CardDefaults.border(
     border = Border(
-        border = BorderStroke(NuvioTheme.spacing.xxs, Color.Transparent),
-        shape = RoundedCornerShape(NuvioTheme.radii.md)
+        border = BorderStroke(NuvioTheme.spacing.hairline, Color.White.copy(alpha = 0.10f)),
+        shape = shape
     ),
     focusedBorder = Border(
-        border = BorderStroke(NuvioTheme.spacing.xxs, Color.White),
-        shape = RoundedCornerShape(NuvioTheme.radii.md)
+        border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+        shape = shape
     )
 )
 
 /** Accessible name for a colour swatch: its own RGB value, as that is the only colour
  *  description available on this screen (there are no per-colour name resources). */
-private fun Modifier.panelRadioSemantics(isSelected: Boolean): Modifier = semantics {
-    role = Role.RadioButton
-    selected = isSelected
-}
-
 private fun overlaySwatchColorLabel(color: Color): String {
     val rgb = color.toArgb() and 0xFFFFFF
     return "#" + rgb.toString(16).padStart(6, '0').uppercase()
 }
 
-private object StyleFocusKey {
+internal object StyleFocusKey {
+    const val CustomizeAss = "customize_ass"
     const val FontSizeDecrease = "font_size_decrease"
     const val FontSizeIncrease = "font_size_increase"
     const val Bold = "bold"
-    const val FontFamily = "font_family"
     const val OutlineToggle = "outline_toggle"
     const val OffsetDecrease = "offset_decrease"
     const val OffsetIncrease = "offset_increase"
@@ -1135,9 +1879,18 @@ private object StyleFocusKey {
     const val HdrBrightnessDecrease = "hdr_brightness_decrease"
     const val HdrBrightnessIncrease = "hdr_brightness_increase"
     const val OutlineColorPrefix = "outline_color"
+    const val FontDecrease = "font_decrease"
+    const val FontIncrease = "font_increase"
+    const val BackgroundColorPrefix = "background_color"
+    const val BackgroundOpacityDecrease = "background_opacity_decrease"
+    const val BackgroundOpacityIncrease = "background_opacity_increase"
+    const val RoundnessDecrease = "roundness_decrease"
+    const val RoundnessIncrease = "roundness_increase"
     const val ShadowToggle = "shadow_toggle"
     const val ShadowOpacityDecrease = "shadow_opacity_decrease"
     const val ShadowOpacityIncrease = "shadow_opacity_increase"
+    const val ShadowSizeDecrease = "shadow_size_decrease"
+    const val ShadowSizeIncrease = "shadow_size_increase"
 }
 
 private enum class OverlayFocusRail {
@@ -1146,19 +1899,47 @@ private enum class OverlayFocusRail {
     STYLE
 }
 
+private fun String.isHdrBrightnessFocusKey(): Boolean =
+    this == StyleFocusKey.HdrBrightnessDecrease || this == StyleFocusKey.HdrBrightnessIncrease
+
+private fun String.isAssAlwaysEnabledFocusKey(supportsAssStyleCustomization: Boolean): Boolean =
+    this == StyleFocusKey.DelaySet ||
+        this == StyleFocusKey.FontSizeDecrease ||
+        this == StyleFocusKey.FontSizeIncrease ||
+        (supportsAssStyleCustomization && this == StyleFocusKey.CustomizeAss)
+
+/** Optional ASS toggle sits after delay, and HDR brightness sits right after opacity. */
+private fun styleListIndexForFocusKey(
+    focusKey: String,
+    hasHdrBrightnessItem: Boolean,
+    hasCustomizeAssItem: Boolean
+): Int {
+    if (focusKey == StyleFocusKey.DelaySet) return 0
+    if (focusKey == StyleFocusKey.CustomizeAss) return if (hasCustomizeAssItem) 1 else 0
+    val customizeOffset = if (hasCustomizeAssItem) 1 else 0
+    if (focusKey.isHdrBrightnessFocusKey()) return 6 + customizeOffset
+    val index = styleListIndexForFocusKey(focusKey)
+    val hdrOffset = if (hasHdrBrightnessItem && index >= 6) 1 else 0
+    return index + customizeOffset + hdrOffset
+}
+
 private fun styleListIndexForFocusKey(focusKey: String): Int {
     return when {
         focusKey == StyleFocusKey.DelaySet -> 0
         focusKey == StyleFocusKey.FontSizeDecrease || focusKey == StyleFocusKey.FontSizeIncrease -> 1
-        focusKey == StyleFocusKey.FontFamily -> 2
+        focusKey == StyleFocusKey.FontDecrease || focusKey == StyleFocusKey.FontIncrease -> 2
         focusKey == StyleFocusKey.Bold -> 3
         focusKey.startsWith("${StyleFocusKey.TextColorPrefix}:") -> 4
         focusKey == StyleFocusKey.OpacityDecrease || focusKey == StyleFocusKey.OpacityIncrease -> 5
-        focusKey == StyleFocusKey.OutlineToggle || focusKey.startsWith("${StyleFocusKey.OutlineColorPrefix}:") -> 6
-        focusKey == StyleFocusKey.ShadowToggle || focusKey == StyleFocusKey.ShadowOpacityDecrease ||
-            focusKey == StyleFocusKey.ShadowOpacityIncrease -> 7
-        focusKey == StyleFocusKey.OffsetDecrease || focusKey == StyleFocusKey.OffsetIncrease -> 8
-        focusKey == StyleFocusKey.Reset -> 9
+        focusKey.startsWith("${StyleFocusKey.BackgroundColorPrefix}:") ||
+            focusKey == StyleFocusKey.BackgroundOpacityDecrease || focusKey == StyleFocusKey.BackgroundOpacityIncrease ||
+            focusKey == StyleFocusKey.RoundnessDecrease || focusKey == StyleFocusKey.RoundnessIncrease -> 6
+        focusKey == StyleFocusKey.OutlineToggle || focusKey.startsWith("${StyleFocusKey.OutlineColorPrefix}:") -> 7
+        focusKey == StyleFocusKey.ShadowToggle ||
+            focusKey == StyleFocusKey.ShadowOpacityDecrease || focusKey == StyleFocusKey.ShadowOpacityIncrease ||
+            focusKey == StyleFocusKey.ShadowSizeDecrease || focusKey == StyleFocusKey.ShadowSizeIncrease -> 8
+        focusKey == StyleFocusKey.OffsetDecrease || focusKey == StyleFocusKey.OffsetIncrease -> 9
+        focusKey == StyleFocusKey.Reset -> 10
         else -> 0
     }
 }
@@ -1172,28 +1953,39 @@ private fun rememberFocusRequesterMap(keys: List<String>): Map<String, FocusRequ
 private fun rememberStyleFocusRequesters(): Map<String, FocusRequester> {
     return remember {
         listOf(
+            StyleFocusKey.CustomizeAss,
             StyleFocusKey.FontSizeDecrease,
             StyleFocusKey.FontSizeIncrease,
             StyleFocusKey.Bold,
-            StyleFocusKey.FontFamily,
             StyleFocusKey.OpacityDecrease,
             StyleFocusKey.OpacityIncrease,
             StyleFocusKey.HdrBrightnessDecrease,
             StyleFocusKey.HdrBrightnessIncrease,
             StyleFocusKey.OutlineToggle,
-            StyleFocusKey.ShadowToggle,
-            StyleFocusKey.ShadowOpacityDecrease,
-            StyleFocusKey.ShadowOpacityIncrease,
             StyleFocusKey.OffsetDecrease,
             StyleFocusKey.OffsetIncrease,
             StyleFocusKey.DelaySet,
-            StyleFocusKey.Reset
+            StyleFocusKey.Reset,
+            StyleFocusKey.FontDecrease,
+            StyleFocusKey.FontIncrease,
+            StyleFocusKey.BackgroundOpacityDecrease,
+            StyleFocusKey.BackgroundOpacityIncrease,
+            StyleFocusKey.RoundnessDecrease,
+            StyleFocusKey.RoundnessIncrease,
+            StyleFocusKey.ShadowToggle,
+            StyleFocusKey.ShadowOpacityDecrease,
+            StyleFocusKey.ShadowOpacityIncrease,
+            StyleFocusKey.ShadowSizeDecrease,
+            StyleFocusKey.ShadowSizeIncrease
         ).associateWith { FocusRequester() } +
-            SubtitleTextColors.associate { color ->
+            SubtitleTextColorPresets.associate { color ->
                 "${StyleFocusKey.TextColorPrefix}:${color.toArgb()}" to FocusRequester()
             } +
-            SubtitleOutlineColors.associate { color ->
+            SubtitleOutlineColorPresets.associate { color ->
                 "${StyleFocusKey.OutlineColorPrefix}:${color.toArgb()}" to FocusRequester()
+            } +
+            SubtitleBackgroundColorPresets.associate { color ->
+                "${StyleFocusKey.BackgroundColorPrefix}:${color.toArgb()}" to FocusRequester()
             }
     }
 }
@@ -1211,7 +2003,7 @@ private fun preferredVisibleStartIndex(targetIndex: Int): Int {
     return (targetIndex - 1).coerceAtLeast(0)
 }
 
-internal data class SubtitleLanguageRailItem(
+private data class SubtitleLanguageRailItem(
     val key: String,
     val label: String,
     val count: Int
@@ -1229,17 +2021,16 @@ private data class SubtitleOptionRailItem(
     val sourceLabel: String,
     val meta: String?,
     val isSelected: Boolean,
+    val formatBadge: String? = null,
     val internalTrackIndex: Int? = null,
     val addonSubtitle: Subtitle? = null
 )
 
-internal fun buildSubtitleLanguageRailItems(
+private fun buildSubtitleLanguageRailItems(
     internalTracks: List<TrackInfo>,
     addonSubtitles: List<Subtitle>,
     preferredLanguage: String,
     secondaryPreferredLanguage: String?,
-    tertiaryPreferredLanguage: String?,
-    preferredLanguageBeforeOff: String? = null,
     showOnlyPreferredLanguages: Boolean,
     currentLanguageKey: String,
     noneLabel: String,
@@ -1256,16 +2047,16 @@ internal fun buildSubtitleLanguageRailItems(
     }
 
     val preferredOrder = preferredOverlayLanguageOrder(
-        preferredLanguage = preferredLanguage.takeUnless { it.equals("none", ignoreCase = true) }
-            ?: preferredLanguageBeforeOff.orEmpty(),
-        secondaryPreferredLanguage = secondaryPreferredLanguage,
-        tertiaryPreferredLanguage = tertiaryPreferredLanguage
+        preferredLanguage = preferredLanguage,
+        secondaryPreferredLanguage = secondaryPreferredLanguage
     )
 
     val languageEntries = if (showOnlyPreferredLanguages) {
         val preferredKeys = preferredOrder.toSet()
         counts.entries.filter { entry ->
-            entry.key in preferredKeys || entry.key == currentLanguageKey
+            entry.key in preferredKeys ||
+                entry.key == currentLanguageKey ||
+                entry.key == SubtitleUnknownLanguageKey
         }
     } else {
         counts.entries
@@ -1300,8 +2091,7 @@ internal fun buildSubtitleLanguageRailItems(
 
 private fun preferredOverlayLanguageOrder(
     preferredLanguage: String,
-    secondaryPreferredLanguage: String?,
-    tertiaryPreferredLanguage: String?
+    secondaryPreferredLanguage: String?
 ): List<String> {
     fun toOverlayLanguageKey(language: String?): String? {
         if (language.isNullOrBlank()) return null
@@ -1313,8 +2103,7 @@ private fun preferredOverlayLanguageOrder(
 
     return listOfNotNull(
         toOverlayLanguageKey(preferredLanguage),
-        toOverlayLanguageKey(secondaryPreferredLanguage),
-        toOverlayLanguageKey(tertiaryPreferredLanguage)
+        toOverlayLanguageKey(secondaryPreferredLanguage)
     ).distinct()
 }
 
@@ -1325,7 +2114,9 @@ private fun buildSubtitleOptionRailItems(
     installedAddonOrder: List<String>,
     selectedOptionId: String?,
     builtInLabel: String,
-    forcedLabel: String
+    forcedLabel: String,
+    unknownLabel: String,
+    libraryDetails: Map<String, String> = emptyMap()
 ): List<SubtitleOptionRailItem> {
     if (selectedLanguageKey == SubtitleOffLanguageKey) return emptyList()
 
@@ -1335,14 +2126,16 @@ private fun buildSubtitleOptionRailItems(
         return SubtitleOptionRailItem(
             id = optionId,
             kind = SubtitleOptionKind.ADDON,
-            title = if (subtitle.isStreamProvided) {
+            title = subtitle.label ?: if (subtitle.isStreamProvided) {
                 streamProvidedSubtitleTitle(subtitle)
             } else {
                 Subtitle.languageCodeToName(PlayerSubtitleUtils.normalizeLanguageCode(subtitle.lang))
             },
             sourceLabel = if (subtitle.isStreamProvided) builtInLabel else subtitle.addonName,
-            meta = subtitle.id.takeIf { it.isNotBlank() && it != subtitle.lang && it != subtitle.url },
+            meta = libraryDetails[subtitle.id]
+                ?: subtitle.id.takeIf { it.isNotBlank() && it != subtitle.lang && it != subtitle.url && !subtitle.isLibrarySubtitle() },
             isSelected = optionId == selectedOptionId,
+            formatBadge = subtitle.subtitleFormatBadge(),
             addonSubtitle = subtitle
         )
     }
@@ -1361,13 +2154,11 @@ private fun buildSubtitleOptionRailItems(
             SubtitleOptionRailItem(
                 id = "internal:${track.index}",
                 kind = SubtitleOptionKind.INTERNAL,
-                title = track.name,
+                title = internalSubtitleTitle(track, selectedLanguageKey, unknownLabel),
                 sourceLabel = builtInLabel,
-                meta = listOfNotNull(
-                    track.codec,
-                    if (track.isForced) forcedLabel else null
-                ).joinToString(" • ").ifBlank { null },
+                meta = if (track.isForced) forcedLabel else null,
                 isSelected = "internal:${track.index}" == selectedOptionId,
+                formatBadge = track.subtitleFormatBadge(),
                 internalTrackIndex = track.index
             )
         }
@@ -1428,6 +2219,26 @@ private fun selectedSubtitleOptionId(
     return null
 }
 
+private fun internalSubtitleTitle(track: TrackInfo, languageKey: String, unknownLabel: String): String {
+    track.name.takeUnless { it.isBlank() || it.equals(track.language, ignoreCase = true) }?.let { return it }
+    return languageKey
+        .takeUnless { track.language.isNullOrBlank() || it == SubtitleUnknownLanguageKey || it == "und" }
+        ?.let { Subtitle.languageCodeToName(it) }
+        ?: unknownLabel
+}
+
+private fun TrackInfo.subtitleFormatBadge(): String? =
+    when (codec?.trim()?.lowercase(java.util.Locale.US)) {
+        "ass", "ssa" -> "ASS"
+        "pgs", "hdmv_pgs_subtitle", "pgssub" -> "PGS"
+        "vobsub", "dvd_subtitle", "dvdsub" -> "VobSub"
+        "dvb", "dvb_subtitle", "dvbsub" -> "DVB"
+        else -> null
+    }
+
+private fun Subtitle.subtitleFormatBadge(): String? =
+    if (PlayerSubtitleUtils.mimeTypeFromUrl(url) == androidx.media3.common.MimeTypes.TEXT_SSA) "ASS" else null
+
 private fun addonSubtitleOptionId(subtitle: Subtitle): String {
     return "addon:${subtitle.addonName}:${subtitle.id}:${subtitle.url}"
 }
@@ -1441,7 +2252,7 @@ private fun streamProvidedSubtitleTitle(subtitle: Subtitle): String {
 }
 
 private fun normalizeOverlayLanguageKey(language: String?): String {
-    if (language.isNullOrBlank()) return SubtitleUnknownLanguageKey
+    if (language == null || PlayerSubtitleUtils.isUnknownLanguage(language)) return SubtitleUnknownLanguageKey
     val normalized = PlayerSubtitleUtils.normalizeLanguageCode(language)
     return when (normalized) {
         "pt-br", "es-419", "sr-me" -> normalized
@@ -1463,6 +2274,7 @@ private fun normalizeOverlayLanguageKeyForTrack(track: TrackInfo): String {
         name = track.name,
         trackId = track.trackId
     )
+    if (PlayerSubtitleUtils.isUnknownLanguage(variant)) return SubtitleUnknownLanguageKey
     return when (variant) {
         "pt-br", "es-419", "sr-me" -> variant
         else -> variant

@@ -1,7 +1,5 @@
 package com.nuvio.tv.core.torrent
 
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.core.DataStore
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -29,6 +27,7 @@ enum class TorrentProfile {
 }
 
 enum class TorrentCacheSize(val bytes: Long) {
+    MEMORY_ONLY(0L),
     NONE(0L),
     GB_2(2L * 1024L * 1024L * 1024L),
     GB_5(5L * 1024L * 1024L * 1024L),
@@ -59,7 +58,8 @@ class TorrentSettings @Inject constructor(
 
     val settings: Flow<TorrentSettingsData> = context.torrentDataStore.data.map { prefs ->
         TorrentSettingsData(
-            p2pEnabled = prefs[Keys.P2P_ENABLED] ?: false,
+            p2pEnabled = com.nuvio.tv.core.build.AppFeaturePolicy.torrentEnabled &&
+                prefs[Keys.P2P_ENABLED] == true,
             enableUpload = prefs[Keys.ENABLE_UPLOAD] ?: true,
             hideTorrentStats = prefs[Keys.HIDE_TORRENT_STATS] ?: true,
             torrentProfile = prefs[Keys.TORRENT_PROFILE]
@@ -101,5 +101,3 @@ class TorrentSettings @Inject constructor(
         }
     }
 }
-
-internal fun Context.backupTorrentStore(): DataStore<Preferences> = torrentDataStore

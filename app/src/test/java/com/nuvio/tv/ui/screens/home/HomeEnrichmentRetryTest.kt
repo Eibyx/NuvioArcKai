@@ -87,7 +87,6 @@ class HomeEnrichmentRetryTest {
 
         viewModel.onItemFocusPipeline(item(itemId))
         awaitCalls(calls, expected = 1, what = "the first focus should have attempted one fetch")
-        awaitCalls(backgroundCalls, expected = 1, what = "a failed enrichment still warms the detail cache")
 
         // The addon comes back. Focus has to move away and back, which is what a remote does.
         reachable.set(true)
@@ -113,11 +112,9 @@ class HomeEnrichmentRetryTest {
         focusAndSettle(viewModel, item(otherId))
         focusAndSettle(viewModel, item(itemId))
         assertEquals("a resolved item must not be refetched", 2, calls.get())
-        // Reuse belongs to the repository's cache, so the pipeline asks it again on each settled
-        // focus: five focuses here, five requests, and never more than one per focus.
         assertEquals(
-            "the background detail prefetch asks the repository once per settled focus",
-            5,
+            "the background detail prefetch runs once per distinct item, not once per focus",
+            2,
             backgroundCalls.get()
         )
     }
@@ -140,8 +137,7 @@ class HomeEnrichmentRetryTest {
             coEvery { ensureTmdbId(eq(otherId), any()) } returns "2000"
         }
         val tmdbMetadataService = mockk<TmdbMetadataService>(relaxed = true) {
-            coEvery { fetchEnrichment(any(), any(), any()) } returns mockk<TmdbEnrichment>(relaxed = true)
-            coEvery { fetchHomeHero(any(), any(), any()) } returns mockk<TmdbEnrichment>(relaxed = true)
+            coEvery { fetchCard(any(), any(), any()) } returns mockk<TmdbEnrichment>(relaxed = true)
         }
         val viewModel = newViewModel(repository, tmdbService, tmdbMetadataService)
         viewModel.currentTmdbSettings = TmdbSettings(enabled = true, modernHomeEnabled = true)
@@ -166,7 +162,9 @@ class HomeEnrichmentRetryTest {
             "the external retry resolved, so it should now be cached too",
             itemId in viewModel.prefetchedExternalMetaIds
         )
-        coVerify(exactly = 1) { tmdbMetadataService.fetchHomeHero(eq("1399"), any(), any()) }
+        coVerify(exactly = 1) { tmdbMetadataService.fetchCard(eq("1399"), any(), any()) }
+        // The home never asks for the cast, the crew and the videos.
+        coVerify(exactly = 0) { tmdbMetadataService.fetchEnrichment(any(), any(), any()) }
     }
 
     /**
@@ -257,8 +255,7 @@ class HomeEnrichmentRetryTest {
             coEvery { ensureTmdbId(any(), any()) } returns "1399"
         }
         val tmdbMetadataService = mockk<TmdbMetadataService>(relaxed = true) {
-            coEvery { fetchEnrichment(any(), any(), any()) } returns mockk<TmdbEnrichment>(relaxed = true)
-            coEvery { fetchHomeHero(any(), any(), any()) } returns mockk<TmdbEnrichment>(relaxed = true)
+            coEvery { fetchCard(any(), any(), any()) } returns mockk<TmdbEnrichment>(relaxed = true)
         }
         val viewModel = newViewModel(repository, tmdbService, tmdbMetadataService)
         viewModel.currentTmdbSettings = TmdbSettings(enabled = true, modernHomeEnabled = true)
@@ -268,7 +265,8 @@ class HomeEnrichmentRetryTest {
         focusAndSettle(viewModel, item(itemId))
 
         assertEquals("external already resolved, so it is not fetched again", 0, calls.get())
-        coVerify(exactly = 0) { tmdbMetadataService.fetchHomeHero(any(), any(), any()) }
+        coVerify(exactly = 0) { tmdbMetadataService.fetchCard(any(), any(), any()) }
+        coVerify(exactly = 0) { tmdbMetadataService.fetchEnrichment(any(), any(), any()) }
     }
 
     @Test
@@ -319,6 +317,44 @@ class HomeEnrichmentRetryTest {
         assertEquals("a not-found answer must not be refetched", 1, calls.get())
     }
 
+    /** A card kept its name and an empty picture until a restart when its details came late. */
+    @Test
+    fun `a card of Continue Watching whose details did not come gets them later`() = runBlocking {
+        val calls = AtomicInteger()
+        val reachable = java.util.concurrent.atomic.AtomicBoolean(false)
+        val repository = mockk<MetaRepository>(relaxed = true) {
+            coEvery { getMetaFromAllAddons(any(), any(), any()) } answers {
+                calls.incrementAndGet()
+                if (reachable.get()) flowOf(NetworkResult.Success(meta().copy(background = "https://art.example/back.jpg")))
+                else flowOf(NetworkResult.Error("Failed to connect"))
+            }
+        }
+        val viewModel = newViewModel(repository)
+        val card = ContinueWatchingItem.InProgress(
+            com.nuvio.tv.domain.model.WatchProgress(
+                contentId = itemId, contentType = "series", name = "Test Item", poster = null, backdrop = null,
+                logo = null, videoId = "$itemId:1:2", season = 1, episode = 2, episodeTitle = null,
+                position = 40L, duration = 100L, lastWatched = 1L
+            )
+        )
+        viewModel._uiState.value = viewModel._uiState.value.copy(continueWatchingItems = listOf(card))
+        fun backdrop() = (viewModel._uiState.value.continueWatchingItems.single() as ContinueWatchingItem.InProgress).progress.backdrop
+
+        viewModel.retryContinueWatchingWithoutDetails(listOf(card), pipelineProfileId = 1, waits = listOf(0L))
+        assertEquals(null, backdrop())
+        val failed = calls.get()
+        viewModel.retryContinueWatchingWithoutDetails(listOf(card), pipelineProfileId = 1, waits = listOf(0L))
+        assertTrue("what failed is not kept as an answer", calls.get() > failed)
+
+        reachable.set(true)
+        viewModel.retryContinueWatchingWithoutDetails(listOf(card), pipelineProfileId = 1, waits = listOf(0L, 0L))
+        assertEquals("https://art.example/back.jpg", backdrop())
+
+        val asked = calls.get()
+        viewModel.retryContinueWatchingWithoutDetails(listOf(card), pipelineProfileId = 1, waits = listOf(0L))
+        assertEquals("a complete card is left alone", asked, calls.get())
+    }
+
     private suspend fun focusAndSettle(viewModel: HomeViewModel, item: MetaPreview) {
         viewModel.onItemFocusPipeline(item)
         // Debounce plus the fetch itself; the assertions that need a specific count poll instead.
@@ -339,16 +375,12 @@ class HomeEnrichmentRetryTest {
     }
 
     /**
-     * The background detail prefetch asks the item's own addon first when external enrichment is
-     * off, and otherwise calls getMetaFromAllAddons with the parameter's default. Both need a flow
-     * that terminates, or the prefetch's first {} throws into the view model scope and
-     * kotlinx-coroutines-test reports it against the next test to run.
+     * The background detail prefetch calls the same method with the parameter's default. It is not
+     * counted, but it still needs a flow that terminates, or its first {} throws into the view
+     * model scope and kotlinx-coroutines-test reports it against the next test to run.
      */
     private fun newMetaRepository(backgroundCalls: AtomicInteger = AtomicInteger()): MetaRepository =
         mockk(relaxed = true) {
-            every { getMeta(any(), any(), any()) } answers {
-                flowOf(NetworkResult.Error("source prefetch, not part of this test"))
-            }
             coEvery { getMetaFromAllAddons(any(), any(), isNull()) } answers {
                 backgroundCalls.incrementAndGet()
                 flowOf(NetworkResult.Error("background prefetch, not part of this test"))
@@ -460,7 +492,9 @@ class HomeEnrichmentRetryTest {
             libraryRepository = mockk(relaxed = true),
             metaRepository = metaRepository,
             collectionsDataStore = mockk(relaxed = true),
-            layoutPreferenceDataStore = mockk(relaxed = true),
+            layoutPreferenceDataStore = mockk(relaxed = true) {
+                every { detailImdbRatingsVisibility } returns flowOf(com.nuvio.tv.domain.model.DetailImdbRatingsVisibility.SHOW_ALL)
+            },
             playerSettingsDataStore = mockk(relaxed = true),
             tmdbSettingsDataStore = mockk(relaxed = true),
             mdbListSettingsDataStore = mockk(relaxed = true),
@@ -475,11 +509,15 @@ class HomeEnrichmentRetryTest {
             cwEnrichmentCache = cwEnrichmentCache,
             profileManager = profileManager,
             tvRecommendationManager = mockk(relaxed = true),
-            homeRefreshSignal = mockk(relaxed = true),
-            prefetchSelectionSupplier = mockk(relaxed = true),
-            streamRepository = mockk(relaxed = true),
-            trailerSettingsDataStore = mockk(relaxed = true),
-            serverCatalog = mockk(relaxed = true)
+            simklSyncRepository = mockk(relaxed = true),
+            simklRewatchWriter = mockk(relaxed = true),
+            serverCatalog = mockk(relaxed = true),
+            calendarRepository = mockk(relaxed = true) {
+                every { premieres } returns kotlinx.coroutines.flow.flowOf(emptyList())
+                every { premiereRefreshIds } returns kotlinx.coroutines.flow.flowOf(emptySet())
+            },
+            trailerPlayerPool = mockk(relaxed = true),
+            backgroundTrailerController = mockk(relaxed = true)
         )
         // The pipeline defers everything while the startup grace period is active, and TMDB is
         // switched off so the external addon is the only enrichment source under test.

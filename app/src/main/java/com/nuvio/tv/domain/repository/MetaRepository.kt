@@ -1,6 +1,7 @@
 package com.nuvio.tv.domain.repository
 
 import com.nuvio.tv.core.network.NetworkResult
+import com.nuvio.tv.domain.model.EpisodeScheduleResult
 import com.nuvio.tv.domain.model.Meta
 import kotlinx.coroutines.flow.Flow
 
@@ -17,13 +18,12 @@ interface MetaRepository {
         sourceAddonBaseUrl: String? = null
     ): Flow<NetworkResult<Meta>>
 
-    /** Whether an installed addon names this kind of id in its manifest, rather than just accepting anything. */
-    suspend fun addonClaimsMeta(id: String): Boolean = true
-
     fun getMetaFromPrimaryAddon(
         type: String,
         id: String
     ): Flow<NetworkResult<Meta>>
+
+    suspend fun getEpisodeSchedule(type: String, id: String): EpisodeScheduleResult
 
     /**
      * Returns cached meta if available (no network call). Useful for

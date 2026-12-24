@@ -2,10 +2,6 @@
 
 package com.nuvio.tv.ui.screens.player
 
-import com.nuvio.tv.ui.theme.NuvioMotion
-
-import com.nuvio.tv.ui.theme.NuvioTheme
-
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -15,9 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,18 +45,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nuvio.tv.ui.util.localizeEpisodeTitle
-import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
@@ -70,7 +57,16 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.request.transformations
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.kai.KaiPressable
+import com.nuvio.tv.ui.kai.kaiGlass
+import com.nuvio.tv.ui.theme.NuvioMotion
+import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.BlurTransformation
+import com.nuvio.tv.ui.util.isRtlLayout
+import com.nuvio.tv.ui.util.localizeEpisodeTitle
+import com.nuvio.tv.ui.util.towardEnd
+
+private val PostPlayShape = RoundedCornerShape(26.dp)
 
 @Composable
 fun PostPlayOverlay(
@@ -90,13 +86,14 @@ fun PostPlayOverlay(
 
     var placedFocused by remember(isAutoPlay, controlsVisible) { mutableStateOf(false) }
 
+    val slideRtl = isRtlLayout()
     val transition = updateTransition(targetState = mode, label = "PostPlayMode")
 
     transition.AnimatedVisibility(
         visible = { it != null },
-        enter = slideInHorizontally(animationSpec = tween(260), initialOffsetX = { it / 2 }) +
+        enter = slideInHorizontally(animationSpec = tween(260), initialOffsetX = { (it / 2).towardEnd(slideRtl) }) +
             fadeIn(animationSpec = tween(220)),
-        exit = slideOutHorizontally(animationSpec = tween(200), targetOffsetX = { it / 2 }) +
+        exit = slideOutHorizontally(animationSpec = tween(200), targetOffsetX = { (it / 2).towardEnd(slideRtl) }) +
             fadeOut(animationSpec = tween(160)),
         modifier = modifier,
     ) {
@@ -105,24 +102,10 @@ fun PostPlayOverlay(
             mode is PostPlayMode.StillWatching -> onContinueStillWatching
             else -> ({})
         }
-        Card(
+        KaiPressable(
             onClick = onCardClick,
-            shape = CardDefaults.shape(shape = RoundedCornerShape(14.dp)),
-            colors = CardDefaults.colors(
-                containerColor = Color(0xE3191919),
-                focusedContainerColor = Color(0xE3191919),
-            ),
-            border = CardDefaults.border(
-                border = Border(
-                    border = BorderStroke(NuvioTheme.spacing.hairline, Color.White.copy(alpha = 0.16f)),
-                    shape = RoundedCornerShape(14.dp),
-                ),
-                focusedBorder = Border(
-                    border = BorderStroke(NuvioTheme.spacing.xxs, Color.White),
-                    shape = RoundedCornerShape(14.dp),
-                ),
-            ),
-            scale = CardDefaults.scale(focusedScale = 1f),
+            shape = PostPlayShape,
+            focusedScale = 1.02f,
             modifier = Modifier
                 .width(420.dp)
                 .focusRequester(nextEpisodeFocusRequester)
@@ -144,6 +127,7 @@ fun PostPlayOverlay(
                 ),
         ) {
             transition.AnimatedContent(
+                modifier = Modifier.kaiGlass(rememberKaiPlayerColors().panel, PostPlayShape),
                 transitionSpec = {
                     fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.fast)) togetherWith
                         fadeOut(animationSpec = tween(120))
@@ -176,7 +160,7 @@ private fun AutoPlayBody(
     val nextEpisode = mode.nextEpisode
     val isPlayable = nextEpisode.hasAired
     Row(
-        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+        modifier = Modifier.padding(start = 11.dp, end = 15.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NextEpisodeThumbnail(
@@ -189,13 +173,10 @@ private fun AutoPlayBody(
 
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
             Text(
-                text = nextEpisode.mixName?.let { stringResource(R.string.scout_mixes_next_in, it) }
-                    ?: stringResource(R.string.next_episode_label),
+                text = stringResource(R.string.next_episode_label),
                 color = Color.White.copy(alpha = 0.8f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
             Text(
@@ -207,9 +188,6 @@ private fun AutoPlayBody(
                 fontWeight = FontWeight.SemiBold,
             )
             val statusText = when {
-                nextEpisode.mixName != null -> mode.countdownSec?.let {
-                    pluralStringResource(R.plurals.scout_mixes_starts_in, it, it)
-                }
                 !isPlayable && !nextEpisode.unairedMessage.isNullOrBlank() -> nextEpisode.unairedMessage
                 mode.searching -> stringResource(R.string.next_episode_finding_source)
                 !mode.sourceName.isNullOrBlank() && mode.countdownSec != null ->
@@ -222,31 +200,22 @@ private fun AutoPlayBody(
             }
         }
 
+        val colors = rememberKaiPlayerColors()
+        val ink = if (isPlayable) colors.onGradient else Color.White.copy(alpha = 0.72f)
         Row(
             modifier = Modifier
-                .padding(start = NuvioTheme.spacing.sm)
-                .clip(CircleShape)
-                .border(
-                    BorderStroke(NuvioTheme.spacing.hairline, Color.White.copy(alpha = 0.2f)),
-                    CircleShape,
-                )
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(start = 10.dp)
+                .height(34.dp)
+                .kaiPlayerChoice(selected = isPlayable, shape = CircleShape)
+                .padding(horizontal = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Default.PlayArrow,
-                contentDescription = null,
-                tint = if (isPlayable) Color.White else Color.White.copy(alpha = 0.65f),
-                modifier = Modifier.size(14.dp),
-            )
+            if (isPlayable) Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
             Text(
-                text = if (isPlayable) {
-                    stringResource(R.string.next_episode_play)
-                } else {
-                    stringResource(R.string.next_episode_unaired)
-                },
-                color = if (isPlayable) Color.White else Color.White.copy(alpha = 0.72f),
-                fontSize = 12.sp,
+                text = stringResource(if (isPlayable) R.string.next_episode_play else R.string.next_episode_unaired),
+                color = ink,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 3.dp),
             )
         }
@@ -266,7 +235,7 @@ private fun StillWatchingBody(
 
     val nextEpisode = mode.nextEpisode
     Row(
-        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+        modifier = Modifier.padding(start = 11.dp, end = 15.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (nextEpisode.thumbnail != null) {
@@ -303,7 +272,7 @@ private fun StillWatchingBody(
                 )
             }
         }
-        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val isRtl = isRtlLayout()
         Row(
             modifier = Modifier.padding(start = NuvioTheme.spacing.sm),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -311,9 +280,7 @@ private fun StillWatchingBody(
         ) {
             PostPlayPillButton(
                 icon = Icons.Default.PlayArrow,
-                iconTint = Color.White,
                 label = stringResource(R.string.still_watching_continue),
-                textColor = Color.White,
                 onClick = onContinue,
                 focusRequester = continueFocusRequester,
                 modifier = Modifier
@@ -330,9 +297,7 @@ private fun StillWatchingBody(
             )
             PostPlayPillButton(
                 icon = Icons.Default.Close,
-                iconTint = Color.White.copy(alpha = 0.65f),
                 label = stringResource(R.string.still_watching_exit),
-                textColor = Color.White.copy(alpha = 0.72f),
                 onClick = onDismiss,
                 focusRequester = exitFocusRequester,
                 modifier = Modifier.focusProperties {
@@ -347,51 +312,12 @@ private fun StillWatchingBody(
 @Composable
 private fun PostPlayPillButton(
     icon: ImageVector,
-    iconTint: Color,
     label: String,
-    textColor: Color,
     onClick: () -> Unit,
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        onClick = onClick,
-        shape = CardDefaults.shape(shape = CircleShape),
-        colors = CardDefaults.colors(
-            containerColor = Color.Transparent,
-            focusedContainerColor = Color.White.copy(alpha = 0.15f),
-        ),
-        border = CardDefaults.border(
-            border = Border(
-                border = BorderStroke(NuvioTheme.spacing.hairline, Color.White.copy(alpha = 0.2f)),
-                shape = CircleShape,
-            ),
-            focusedBorder = Border(
-                border = BorderStroke(NuvioTheme.spacing.xxs, Color.White),
-                shape = CircleShape,
-            ),
-        ),
-        scale = CardDefaults.scale(focusedScale = 1f),
-        modifier = modifier.focusRequester(focusRequester),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(14.dp),
-            )
-            Text(
-                text = label,
-                color = textColor,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(start = 3.dp),
-            )
-        }
-    }
+    KaiPlayerPill(text = label, icon = icon, onClick = onClick, height = 34.dp, modifier = modifier.focusRequester(focusRequester))
 }
 
 @Composable
@@ -414,7 +340,7 @@ private fun NextEpisodeThumbnail(
     Box(
         modifier = modifier
             .size(width = 112.dp, height = 64.dp)
-            .clip(RoundedCornerShape(9.dp)),
+            .clip(RoundedCornerShape(15.dp)),
     ) {
         AsyncImage(
             model = imageRequest,
@@ -456,5 +382,5 @@ private fun nextEpisodeDisplayLabel(nextEpisode: NextEpisodeInfo): String {
         nextEpisode.episode,
     )
     val localizedTitle = nextEpisode.title.localizeEpisodeTitle(context)
-    return listOfNotNull(nextEpisode.showName, code, localizedTitle).joinToString(" • ")
+    return "$code • $localizedTitle"
 }

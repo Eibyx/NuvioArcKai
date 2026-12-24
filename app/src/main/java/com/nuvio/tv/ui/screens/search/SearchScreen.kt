@@ -1,66 +1,44 @@
 package com.nuvio.tv.ui.screens.search
 
-import com.nuvio.tv.ui.v2.components.sidebarPageContent
-
-import com.nuvio.tv.ui.v2.appearance.LocalV2Appearance
-import com.nuvio.tv.ui.v2.appearance.V2Atmosphere
-import com.nuvio.tv.ui.v2.components.nuvioControlSurface
-import com.nuvio.tv.ui.v2.components.nuvioV2Focus
-import com.nuvio.tv.ui.v2.components.GlassRole
-import com.nuvio.tv.ui.v2.components.nuvioGlass
-
-import com.nuvio.tv.ui.theme.NuvioTheme
-import com.nuvio.tv.ui.screens.home.HeroBackdropState
-
+import com.nuvio.tv.core.util.tr
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.view.KeyEvent
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
+import android.view.KeyEvent
+import android.view.inputmethod.CompletionInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.focusGroup
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Mic
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -77,69 +55,44 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
-import com.nuvio.tv.ui.util.recompositionHighlighter
-import com.nuvio.tv.ui.util.dpadRepeatThrottle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
-import com.nuvio.tv.ui.util.RtlKeyUtils
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.IconButton as TvIconButton
-import androidx.tv.material3.IconButtonDefaults as TvIconButtonDefaults
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import com.nuvio.tv.ui.components.CatalogRowSection
-import com.nuvio.tv.ui.components.EmptyScreenState
-import com.nuvio.tv.ui.components.ErrorState
-import com.nuvio.tv.ui.components.LoadingIndicator
-import com.nuvio.tv.ui.components.rememberPosterCardStyle
+import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.DiscoverLocation
+import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.stableKey
-import android.view.inputmethod.CompletionInfo
-import android.view.inputmethod.InputMethodManager
-import androidx.compose.ui.platform.LocalView
+import com.nuvio.tv.ui.components.CatalogRowSection
+import com.nuvio.tv.ui.components.ErrorState
+import com.nuvio.tv.ui.components.GridContentCard
+import com.nuvio.tv.ui.components.PosterCardDefaults
+import com.nuvio.tv.ui.components.PosterCardStyle
+import com.nuvio.tv.ui.kai.KaiPill
+import com.nuvio.tv.ui.kai.kaiInk
+import com.nuvio.tv.ui.screens.home.HeroBackdropState
+import com.nuvio.tv.ui.util.dpadRepeatThrottle
+import com.nuvio.tv.ui.util.recompositionHighlighter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
-import androidx.compose.ui.res.stringResource
-import com.nuvio.tv.R
 
 /** Skeleton rows shown while a search is pending, matching the two mobile renders. */
 private const val SEARCH_SKELETON_ROW_COUNT = 2
-private const val VOICE_SEARCH_PAUSE_MS = 2_000L
-
-internal fun voiceSearchWords(final: String?, partial: String): String =
-    final?.trim()?.takeIf(String::isNotEmpty) ?: partial.trim()
-
-internal fun voiceSearchWordsOnError(error: Int, partial: String): String? = when (error) {
-    SpeechRecognizer.ERROR_CLIENT,
-    SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
-    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> null
-    else -> partial.trim().takeIf(String::isNotEmpty)
-}
 
 private val NAVIGATION_KEYS = setOf(
     KeyEvent.KEYCODE_DPAD_UP,
@@ -158,16 +111,13 @@ fun SearchScreen(
     onNavigateToDetail: (String, String, String) -> Unit,
     onNavigateToSeeAll: (catalogId: String, addonId: String, type: String) -> Unit = { _, _, _ -> },
     onOpenDiscover: () -> Unit = {},
-    onAskScout: (String) -> Unit = {},
-    askAccess: com.nuvio.tv.ui.screens.scout.ask.AskAccessViewModel = hiltViewModel()
+    onOpenPerson: (id: Int, name: String, directs: Boolean) -> Unit = { _, _, _ -> },
+    onOpenCloudFile: (com.nuvio.tv.core.cloud.CloudLibraryPlaybackInfo) -> Unit = {},
+    extras: SearchExtrasViewModel = hiltViewModel()
 ) {
-    val askHasKey by askAccess.hasKey.collectAsState()
-    var askLineFocusCount by remember { mutableStateOf(0) }
-    val askLineFocus = remember { FocusRequester() }
-    val isV2 = com.nuvio.tv.ui.v2.appearance.LocalV2Appearance.current != null
-    val artworkAccent = com.nuvio.tv.ui.v2.appearance.LocalArtworkAccent.current
-    var focusedResultsRow by remember { mutableStateOf<String?>(null) }
     val uiState by viewModel.uiState.collectAsState()
+    val found by extras.found.collectAsState()
+    var writingOnPhone by remember { mutableStateOf(false) }
     val watchedMovieIds by viewModel.watchedMovieIds.collectAsState()
     val watchedSeriesIds by viewModel.watchedSeriesIds.collectAsState()
     val context = LocalContext.current
@@ -177,20 +127,18 @@ fun SearchScreen(
     val strVoiceMicPermission = stringResource(R.string.search_voice_mic_permission)
     val strVoiceFailed = stringResource(R.string.search_voice_failed)
     val strVoiceUnavailable = stringResource(R.string.search_voice_unavailable)
-    val voiceFocusRequester = remember { FocusRequester() }
+    val keysFocusRequester = remember { FocusRequester() }
     val searchFocusRequester = remember { FocusRequester() }
     val discoverFirstItemFocusRequester = remember { FocusRequester() }
-    val recentClearHistoryFocusRequester = remember { FocusRequester() }
     val discoverButtonFocusRequester = remember { FocusRequester() }
-    var isSearchFieldFocused by remember { mutableStateOf(false) }
-    // Track the whole input row, including voice and Discover.
+    // Track the whole left side: the field, the letters, voice, phone and recent searches.
     var inputRowHasFocus by remember { mutableStateOf(false) }
-    var isRecentSearchSectionFocused by remember { mutableStateOf(false) }
     var focusResults by remember { mutableStateOf(false) }
     var pendingFocusMoveToResultsQuery by remember { mutableStateOf<String?>(null) }
+    var pendingFocusMoveSawSearching by remember { mutableStateOf(false) }
+    var pendingFocusMoveHadExistingSearchRows by remember { mutableStateOf(false) }
     var isVoiceListening by remember { mutableStateOf(false) }
     var voiceRmsLevel by remember { mutableStateOf(0f) }
-    var voicePartial by remember { mutableStateOf("") }
     var discoverFocusedItemIndex by rememberSaveable { mutableStateOf(0) }
     var restoreDiscoverFocus by rememberSaveable { mutableStateOf(false) }
     var pendingDiscoverRestoreOnResume by rememberSaveable { mutableStateOf(false) }
@@ -208,20 +156,19 @@ fun SearchScreen(
             viewModel.onEvent(SearchEvent.QueryChanged(recognized))
             viewModel.onEvent(SearchEvent.SubmitSearch)
             focusResults = false
-            if (askHasKey && com.nuvio.tv.ui.screens.scout.ask.askLineSentence(recognized)) {
-                pendingFocusMoveToResultsQuery = null
-                askLineFocusCount++
-            } else {
-                pendingFocusMoveToResultsQuery = recognized
-            }
+            pendingFocusMoveToResultsQuery = recognized
+            pendingFocusMoveSawSearching = false
+            pendingFocusMoveHadExistingSearchRows =
+                uiState.submittedQuery.trim().length >= MIN_SEARCH_QUERY_LENGTH &&
+                    uiState.catalogRows.any { it.items.isNotEmpty() }
         } else {
             Toast.makeText(context, strVoiceNoSpeech, Toast.LENGTH_SHORT).show()
         }
     }
     val isVoiceSearchAvailable = remember(context) { SpeechRecognizer.isRecognitionAvailable(context) }
-    val topInputFocusRequester = remember(isVoiceSearchAvailable) {
-        if (isVoiceSearchAvailable) voiceFocusRequester else searchFocusRequester
-    }
+    // The letters are where the page starts and where Back from the results returns to.
+    val topInputFocusRequester = keysFocusRequester
+    val lastInputFocusRequester = keysFocusRequester
     val speechRecognizer = remember(context, isVoiceSearchAvailable) {
         if (isVoiceSearchAvailable) {
             runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
@@ -230,12 +177,9 @@ fun SearchScreen(
         }
     }
     val buildRecognizeIntent: () -> Intent = {
-        voicePartial = ""
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, VOICE_SEARCH_PAUSE_MS)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, VOICE_SEARCH_PAUSE_MS)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         }
@@ -288,12 +232,6 @@ fun SearchScreen(
                 isVoiceListening = false
                 voiceRmsLevel = 0f
                 Log.w("SearchScreen", "Voice recognition error: $error")
-                val heardSoFar = voiceSearchWordsOnError(error, voicePartial)
-                voicePartial = ""
-                if (heardSoFar != null) {
-                    onVoiceQueryResultState.value(heardSoFar)
-                    return
-                }
                 when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH,
                     SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
@@ -310,20 +248,15 @@ fun SearchScreen(
             override fun onResults(results: Bundle?) {
                 isVoiceListening = false
                 voiceRmsLevel = 0f
-                val recognized = voiceSearchWords(
-                    results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull(),
-                    voicePartial
-                )
-                voicePartial = ""
+                val recognized = results
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    .orEmpty()
+                    .trim()
                 onVoiceQueryResultState.value(recognized)
             }
 
-            override fun onPartialResults(partialResults: Bundle?) {
-                partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                    ?.takeIf(String::isNotBlank)
-                    ?.let { voicePartial = it }
-            }
+            override fun onPartialResults(partialResults: Bundle?) = Unit
         }
 
         speechRecognizer?.setRecognitionListener(listener)
@@ -349,7 +282,15 @@ fun SearchScreen(
         }
     }
 
-    val posterCardStyle = rememberPosterCardStyle(uiState.posterCardWidthDp, uiState.posterCardCornerRadiusDp)
+    val posterCardStyle = remember(uiState.posterCardCornerRadiusDp) {
+        PosterCardStyle(
+            width = 108.dp,
+            height = 162.dp,
+            cornerRadius = uiState.posterCardCornerRadiusDp.dp,
+            focusedBorderWidth = PosterCardDefaults.Style.focusedBorderWidth,
+            focusedScale = 1.06f
+        )
+    }
 
     val trimmedQuery = remember(uiState.query) { uiState.query.trim() }
     val trimmedSubmittedQuery = remember(uiState.submittedQuery) { uiState.submittedQuery.trim() }
@@ -390,13 +331,6 @@ fun SearchScreen(
     val visibleCatalogRows = remember(uiState.catalogRows) {
         uiState.catalogRows.filter { it.items.isNotEmpty() }
     }
-    // Down from the field can come before a target is known; the first row with titles takes it then.
-    val firstRealRowKey = remember(visibleCatalogRows) {
-        visibleCatalogRows.firstOrNull { row ->
-            row.items.firstOrNull()?.id?.startsWith("__placeholder_") != true
-        }?.stableKey()
-    }
-    val focusTargetRowKey = uiState.focusTargetRowKey ?: firstRealRowKey
     LaunchedEffect(visibleRowKeys) {
         searchRowStates.keys.retainAll(visibleRowKeys)
         searchRowFocusRequesters.keys.retainAll(visibleRowKeys)
@@ -439,16 +373,6 @@ fun SearchScreen(
                 uiState.catalogRows.any { it.items.isNotEmpty() }
         }
     }
-    val showAskLine = askHasKey && !isDiscoverMode && com.nuvio.tv.ui.screens.scout.ask.askLineWanted(
-        query = trimmedQuery,
-        noResults = trimmedSubmittedQuery.length >= MIN_SEARCH_QUERY_LENGTH &&
-            !uiState.isSearching &&
-            !hasPendingUnsubmittedQuery &&
-            uiState.catalogRows.none { it.items.isNotEmpty() }
-    )
-    LaunchedEffect(askLineFocusCount, showAskLine) {
-        if (askLineFocusCount > 0 && showAskLine) runCatching { askLineFocus.requestFocus() }
-    }
     val submitCurrentQuery: (String) -> Unit = { submittedQuery ->
         viewModel.onEvent(SearchEvent.SubmitSearch)
         // Submitting moves focus into the results without a key event on an on-screen keyboard.
@@ -456,8 +380,14 @@ fun SearchScreen(
         focusResults = false
         if (submittedQuery.length >= MIN_SEARCH_QUERY_LENGTH) {
             pendingFocusMoveToResultsQuery = submittedQuery
+            pendingFocusMoveSawSearching = false
+            pendingFocusMoveHadExistingSearchRows =
+                trimmedSubmittedQuery.length >= MIN_SEARCH_QUERY_LENGTH &&
+                    uiState.catalogRows.any { row -> row.items.isNotEmpty() }
         } else {
             pendingFocusMoveToResultsQuery = null
+            pendingFocusMoveSawSearching = false
+            pendingFocusMoveHadExistingSearchRows = false
         }
     }
     val handleQueryChanged: (String) -> Unit = { nextQuery ->
@@ -473,6 +403,8 @@ fun SearchScreen(
 
         focusResults = false
         pendingFocusMoveToResultsQuery = null
+        pendingFocusMoveSawSearching = false
+        pendingFocusMoveHadExistingSearchRows = false
         viewModel.onEvent(SearchEvent.QueryChanged(nextQuery))
         if (selectedSuggestion) {
             submitCurrentQuery(trimmedNextQuery)
@@ -493,30 +425,44 @@ fun SearchScreen(
             runCatching { discoverFirstItemFocusRequester.requestFocus() }
             focusResults = false
             pendingFocusMoveToResultsQuery = null
+            pendingFocusMoveSawSearching = false
+            pendingFocusMoveHadExistingSearchRows = false
         }
     }
 
-    // Moves in once the view model says this query's rows are ready, without waiting for every
-    // catalog: a slow one can take seconds after the first rows are usable.
     LaunchedEffect(
         pendingFocusMoveToResultsQuery,
-        uiState.focusReadyQuery,
+        pendingFocusMoveSawSearching,
+        pendingFocusMoveHadExistingSearchRows,
+        uiState.isSearching,
         uiState.submittedQuery,
         canMoveToResults,
         isDiscoverMode
     ) {
         val pendingQuery = pendingFocusMoveToResultsQuery ?: return@LaunchedEffect
-        if (uiState.submittedQuery.trim() != pendingQuery) return@LaunchedEffect
-        if (uiState.focusReadyQuery != pendingQuery || !canMoveToResults) return@LaunchedEffect
+        val currentSubmittedQuery = uiState.submittedQuery.trim()
+        if (currentSubmittedQuery != pendingQuery) return@LaunchedEffect
+
+        if (uiState.isSearching) {
+            pendingFocusMoveSawSearching = true
+            return@LaunchedEffect
+        }
+
+        val shouldRequireSeenSearching = pendingFocusMoveHadExistingSearchRows
+        if ((shouldRequireSeenSearching && !pendingFocusMoveSawSearching) || !canMoveToResults) {
+            return@LaunchedEffect
+        }
 
         if (isDiscoverMode) {
             focusResults = true
         } else {
-            // Use explicit first-item focus for deterministic landing on the first real row.
+            // Use explicit first-item focus for deterministic landing on row 1 / column 1.
             delay(80)
             focusResults = true
         }
         pendingFocusMoveToResultsQuery = null
+        pendingFocusMoveSawSearching = false
+        pendingFocusMoveHadExistingSearchRows = false
     }
 
     val initialFocusRequester = topInputFocusRequester
@@ -593,32 +539,18 @@ fun SearchScreen(
                     backToFieldLatched = false
                 }
                 false
-            }
-            .background(NuvioTheme.colors.Background),
+            },
         contentAlignment = Alignment.TopCenter
     ) {
-        if (isV2) V2Atmosphere(background = LocalV2Appearance.current!!.settingsBackground)
         val listState = rememberLazyListState()
-
-        // The row focus lands on may sit below rows that are still loading, out of view and not
-        // built yet, so bring it into view for its focus request to run.
-        LaunchedEffect(focusResults, focusTargetRowKey) {
-            val targetKey = focusTargetRowKey ?: return@LaunchedEffect
-            if (!focusResults || isDiscoverMode) return@LaunchedEffect
-            if (listState.layoutInfo.visibleItemsInfo.any { it.key == targetKey }) return@LaunchedEffect
-            val rowIndex = visibleCatalogRows.indexOfFirst { it.stableKey() == targetKey }
-            // The input field is the first item of the list.
-            if (rowIndex >= 0) listState.scrollToItem(rowIndex + 1)
-        }
 
         // Step back within Search before falling through to the root handler.
         val focusedRowKey = lastFocusedRowKey
         val focusedItemIndex = focusedResultItemIndex.intValue
         BackHandler(
-            enabled = isScreenActive && !inputRowHasFocus && !backToFieldLatched &&
-                (isRecentSearchSectionFocused || (!isDiscoverMode && focusedRowKey != null))
+            enabled = !inputRowHasFocus && !backToFieldLatched && !isDiscoverMode && focusedRowKey != null
         ) {
-            if (!isRecentSearchSectionFocused && focusedItemIndex > 0 && focusedRowKey != null) {
+            if (focusedItemIndex > 0 && focusedRowKey != null) {
                 searchRowFocusedItemIndex[focusedRowKey] = 0
                 focusedResultItemIndex.intValue = 0
                 focusResetRowKey = focusedRowKey
@@ -631,12 +563,10 @@ fun SearchScreen(
                         ?.let { runCatching { it.requestFocus() } }
                 }
             } else {
-                focusResults = false
-                pendingFocusMoveToResultsQuery = null
                 backToFieldLatched = true
                 coroutineScope.launch {
                     listState.scrollToItem(0)
-                    runCatching { searchFocusRequester.requestFocus() }
+                    runCatching { lastInputFocusRequester.requestFocus() }
                     // The focus request can start an input session and show the keyboard.
                     keyboardController?.hide()
                 }
@@ -658,128 +588,68 @@ fun SearchScreen(
             searchRowStates.values.toList().forEach { it.scrollToItem(0) }
         }
 
+        Row(Modifier.fillMaxSize()) {
+        SearchPanel(
+            query = uiState.query,
+            onQueryChange = handleQueryChanged,
+            onSubmit = { submitCurrentQuery(uiState.query.trim()) },
+            keysRequester = keysFocusRequester,
+            fieldRequester = searchFocusRequester,
+            canSpeak = isVoiceSearchAvailable,
+            listening = isVoiceListening,
+            onSpeak = launchVoiceSearch,
+            onWriteOnPhone = { writingOnPhone = true },
+            recent = uiState.recentSearches,
+            onRecent = submitRecentSearch,
+            onForget = { viewModel.onEvent(SearchEvent.RemoveRecentSearch(it)) },
+            onForgetAll = { viewModel.onEvent(SearchEvent.ClearRecentSearches) },
+            modifier = Modifier
+                .onFocusChanged { inputRowHasFocus = it.hasFocus }
+                .padding(start = 36.dp, top = 34.dp, bottom = 16.dp)
+                .width(294.dp)
+        )
         LazyColumn(
             modifier = Modifier
-                .sidebarPageContent()
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxHeight()
                 .recompositionHighlighter()
                 .dpadRepeatThrottle(),
             state = listState,
-            contentPadding = PaddingValues(
-                top = if (isDiscoverMode) 10.dp else NuvioTheme.spacing.lg,
-                bottom = NuvioTheme.spacing.lg
-            ),
-            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
+            contentPadding = PaddingValues(top = 32.dp, bottom = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            item(key = "search_input") {
-                SearchInputField(
-                    modifier = Modifier.onFocusChanged { inputRowHasFocus = it.hasFocus },
-                    query = uiState.query,
-                    canMoveToResults = canMoveToResults && !showAskLine,
-                    voiceFocusRequester = if (isVoiceSearchAvailable) voiceFocusRequester else null,
-                    searchFocusRequester = searchFocusRequester,
-                    onSearchFieldFocusChanged = { focused -> isSearchFieldFocused = focused },
-                    onQueryChanged = handleQueryChanged,
-                    onSubmit = {
-                        submitCurrentQuery(uiState.query.trim())
-                    },
-                    showVoiceSearch = isVoiceSearchAvailable,
-                    isVoiceListening = isVoiceListening,
-                    voiceRmsLevel = voiceRmsLevel,
-                    onVoiceSearch = launchVoiceSearch,
-                    onMoveToResults = {
-                        // D-pad down from the text field is the user's confirmation that the
-                        // live-search results are useful, even before a particular card opens.
-                        viewModel.onEvent(SearchEvent.RememberSearchFromTextInput)
-                        focusResults = true
-                    },
-                    onOpenDiscover = {
-                        // Arm the restore so coming back lands on this button rather than the
-                        // default entry focus.
-                        pendingDiscoverRestoreOnResume = true
-                        onOpenDiscover()
-                    },
-                    discoverFocusRequester = discoverButtonFocusRequester,
-                    showDiscoverButton = uiState.discoverLocation == DiscoverLocation.IN_SEARCH,
-                    keyboardController = keyboardController,
-                    clearHistoryFocusRequester = if (showRecentSearches) recentClearHistoryFocusRequester else null,
-                    isScreenActive = isScreenActive
-                )
-            }
-
-            if (showAskLine) {
-                item(key = "ask_scout") {
-                    com.nuvio.tv.ui.screens.scout.ask.AskSearchLine(
-                        query = trimmedQuery,
-                        onClick = { onAskScout(trimmedQuery) },
-                        modifier = Modifier.focusRequester(askLineFocus)
+            if (isDiscoverMode) {
+                item(key = "search_start") {
+                    SearchStart(
+                        items = uiState.discoverResults,
+                        voice = isVoiceSearchAvailable,
+                        cardStyle = posterCardStyle,
+                        firstRequester = discoverFirstItemFocusRequester,
+                        allRequester = discoverButtonFocusRequester,
+                        onOpen = { item ->
+                            HeroBackdropState.update(item.backdropUrl)
+                            onNavigateToDetail(
+                                item.id,
+                                item.apiType,
+                                uiState.discoverCatalogs.firstOrNull { it.key == uiState.selectedDiscoverCatalogKey }?.addonBaseUrl.orEmpty()
+                            )
+                        },
+                        onAll = if (uiState.discoverLocation == DiscoverLocation.IN_SEARCH) {
+                            {
+                                // Coming back lands on this button and not where the page starts.
+                                pendingDiscoverRestoreOnResume = true
+                                onOpenDiscover()
+                            }
+                        } else {
+                            null
+                        }
                     )
                 }
-            }
-
-            if (isDiscoverMode) {
-                if (showRecentSearches) {
-                    item(key = "recent_searches") {
-                        RecentSearchesSection(
-                            recentSearches = uiState.recentSearches,
-                            onSearchSelected = submitRecentSearch,
-                            onClearHistory = {
-                                viewModel.onEvent(SearchEvent.ClearRecentSearches)
-                            },
-                            onRemoveSearch = { query ->
-                                viewModel.onEvent(SearchEvent.RemoveRecentSearch(query))
-                            },
-                            onSectionFocusChanged = { focused -> isRecentSearchSectionFocused = focused },
-                            clearHistoryFocusRequester = recentClearHistoryFocusRequester,
-                            emptyHistoryFocusRequester = searchFocusRequester,
-                            modifier = Modifier.padding(horizontal = 52.dp)
-                        )
-                    }
-                } else {
-                    item(key = "search_start") {
-                        EmptyScreenState(
-                            title = stringResource(R.string.search_start_title),
-                            subtitle = stringResource(R.string.search_start_subtitle),
-                            icon = Icons.Default.Search
-                        )
-                    }
-                }
             } else {
-                // The "press Done to search" hint is gone: search now runs as you type, so the
-                // instruction is wrong, and it was re-appearing on every keystroke. Neither the
-                // mobile nor the desktop client shows an equivalent message.
-
                 when {
                     trimmedSubmittedQuery.length < MIN_SEARCH_QUERY_LENGTH && !hasPendingUnsubmittedQuery -> {
                         item {
-                            if (showRecentSearches) {
-                                RecentSearchesSection(
-                                    recentSearches = uiState.recentSearches,
-                                    onSearchSelected = submitRecentSearch,
-                                    onClearHistory = {
-                                        viewModel.onEvent(SearchEvent.ClearRecentSearches)
-                                    },
-                                    onRemoveSearch = { query ->
-                                        viewModel.onEvent(SearchEvent.RemoveRecentSearch(query))
-                                    },
-                                    onSectionFocusChanged = { focused ->
-                                        isRecentSearchSectionFocused = focused
-                                    },
-                                    clearHistoryFocusRequester = recentClearHistoryFocusRequester,
-                                    emptyHistoryFocusRequester = searchFocusRequester,
-                                    modifier = Modifier.padding(horizontal = 52.dp)
-                                )
-                            } else {
-                                EmptyScreenState(
-                                    title = stringResource(R.string.search_start_title),
-                                    subtitle = if (uiState.discoverLocation == DiscoverLocation.OFF) {
-                                        stringResource(R.string.search_start_subtitle_no_discover)
-                                    } else {
-                                        stringResource(R.string.search_start_subtitle)
-                                    },
-                                    icon = Icons.Default.Search
-                                )
-                            }
+                            SearchNote(tr("Escribe al menos dos letras", "Type at least two letters"), tr("Puedes buscar series, películas, anime, personas y archivos de tu TorBox.", "You can search for series, movies, anime, people and files in your TorBox."))
                         }
                     }
 
@@ -821,7 +691,7 @@ fun SearchScreen(
                                 onItemClick = { _, _, _ -> },
                                 posterCardStyle = posterCardStyle,
                                 showAddonName = uiState.catalogAddonNameEnabled,
-                                modifier = Modifier.padding(bottom = 24.dp)
+                                horizontalPadding = SEARCH_EDGE
                             )
                         }
                     }
@@ -837,18 +707,20 @@ fun SearchScreen(
 
                     !uiState.isSearching && !hasPendingUnsubmittedQuery && visibleCatalogRows.isEmpty() -> {
                         item {
-                            EmptyScreenState(
-                                title = stringResource(R.string.search_no_results_title),
-                                subtitle = stringResource(R.string.search_no_results_subtitle),
-                                icon = Icons.Default.Search
+                            SearchNote(
+                                tr("No encontré nada con ese nombre", "Nothing was found with that name"),
+                                tr("Prueba con menos letras, con el nombre original o revisa que tus complementos tengan buscador.", "Try fewer letters or the original name, or check that your add-ons can search.")
                             )
+                            FoundBesides(found, onOpenPerson, onOpenFile = { extras.open(it, onOpenCloudFile) })
                         }
                     }
 
                     else -> {
                         itemsIndexed(
                             items = visibleCatalogRows,
-                            key = { _, item -> item.stableKey() },
+                            key = { index, item ->
+                                "${item.stableKey()}_$index"
+                            },
                             contentType = { _, _ -> "catalog_row" }
                         ) { index, catalogRow ->
                             val catalogKey = catalogRow.stableKey()
@@ -868,28 +740,15 @@ fun SearchScreen(
 
                             CatalogRowSection(
                                 catalogRow = catalogRow,
-                                modifier = if (isV2) Modifier.onFocusChanged { state ->
-                                    if (state.hasFocus) focusedResultsRow = catalogKey
-                                    else if (focusedResultsRow == catalogKey) focusedResultsRow = null
-                                }.focusGroup() else Modifier,
-                                onItemFocus = { item ->
-                                    if (isV2) artworkAccent?.select("${item.apiType}:${item.id}", item.poster)
-                                },
                                 posterCardStyle = posterCardStyle,
                                 showSeeAll = hasEnoughForSeeAll,
-                                updatingLabel = if (catalogKey in uiState.updatingRowKeys) {
-                                    stringResource(R.string.search_row_updating)
-                                } else {
-                                    null
-                                },
                                 showPosterLabels = uiState.posterLabelsEnabled,
                                 showAddonName = uiState.catalogAddonNameEnabled,
                                 showCatalogTypeSuffix = uiState.catalogTypeSuffixEnabled,
                                 enableRowFocusRestorer = true,
                                 rowFocusRequester = rowFocusRequester,
                                 entryFocusRequester = entryFocusRequester,
-                                // Anchor Up to the field; geometric focus varies with the card.
-                                upFocusRequester = if (index == 0) searchFocusRequester else null,
+                                horizontalPadding = SEARCH_EDGE,
                                 listState = listState,
                                 restorerFocusedIndex = if (restoringSearchFocus.value && catalogKey == viewModel.savedFocusRowKey) {
                                     viewModel.savedFocusItemIndex
@@ -910,7 +769,7 @@ fun SearchScreen(
                                         viewModel.savedFocusItemIndex
                                     // The remembered card, not item 0. A query change clears
                                     // the map, so a new search still lands on the first item.
-                                    focusResults && catalogKey == focusTargetRowKey ->
+                                    focusResults && index == 0 ->
                                         searchRowFocusedItemIndex[catalogKey] ?: 0
                                     else -> -1
                                 },
@@ -918,6 +777,8 @@ fun SearchScreen(
                                     if (focusResults) {
                                         focusResults = false
                                     }
+                                    // Reaching a card confirms that the search was useful.
+                                    viewModel.onEvent(SearchEvent.RememberSearchFromTextInput)
                                     if (restoringSearchFocus.value) {
                                         restoringSearchFocus.value = false
                                         didRestoreSearchFocus.value = true
@@ -930,8 +791,6 @@ fun SearchScreen(
                                     focusedResultItemIndex.intValue = itemIndex
                                     // Prefetch meta for the focused item to warm cache for detail screen.
                                     catalogRow.items.getOrNull(itemIndex)?.let { item ->
-                                        HeroBackdropState.selectPageArtwork("${item.rawType}:${item.id}",
-                                            viewModel.getCachedBackdrop(item.id, item.rawType) ?: item.backdropUrl)
                                         viewModel.prefetchMetaOnFocus(item.id, item.rawType)
                                     }
                                     lastFocusedRowKey = catalogKey
@@ -957,6 +816,9 @@ fun SearchScreen(
                                     )
                                 }
                             )
+                            if (index == minOf(1, visibleCatalogRows.lastIndex)) {
+                                FoundBesides(found, onOpenPerson, onOpenFile = { extras.open(it, onOpenCloudFile) })
+                            }
                         }
 
                         // Results are up but more catalogs are still answering, as on mobile.
@@ -993,7 +855,7 @@ fun SearchScreen(
                                     onItemClick = { _, _, _ -> },
                                     posterCardStyle = posterCardStyle,
                                     showAddonName = uiState.catalogAddonNameEnabled,
-                                    modifier = Modifier.padding(bottom = 24.dp)
+                                    horizontalPadding = SEARCH_EDGE
                                 )
                             }
                         }
@@ -1001,6 +863,16 @@ fun SearchScreen(
                 }
             }
         }
+        }
+    }
+
+    LaunchedEffect(trimmedQuery) { extras.search(trimmedQuery) }
+
+    if (writingOnPhone) {
+        PhoneTypingDialog(
+            onText = handleQueryChanged,
+            onDismiss = { writingOnPhone = false }
+        )
     }
 
     val posterOptionsState by viewModel.posterOptions.state.collectAsState()
@@ -1021,208 +893,76 @@ fun SearchScreen(
     )
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
+/** People and TorBox files with that name. */
 @Composable
-private fun RecentSearchesSection(
-    recentSearches: List<String>,
-    onSearchSelected: (String) -> Unit,
-    onClearHistory: () -> Unit,
-    onRemoveSearch: (String) -> Unit,
-    onSectionFocusChanged: (Boolean) -> Unit,
-    clearHistoryFocusRequester: FocusRequester,
-    emptyHistoryFocusRequester: FocusRequester,
-    modifier: Modifier = Modifier
+private fun FoundBesides(
+    found: SearchExtras,
+    onOpenPerson: (Int, String, Boolean) -> Unit,
+    onOpenFile: (FoundFile) -> Unit
 ) {
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val searchFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
-    val removeFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
-    var pendingDownwardFocus by remember { mutableStateOf<Pair<String, String>?>(null) }
-    // Downward focus enters the query column. The remove buttons are reached with right.
-    val firstSearchFocusRequester = searchFocusRequesters.getOrPut(recentSearches.first()) {
-        FocusRequester()
+    if (found.people.isNotEmpty()) {
+        PeopleRow(
+            people = found.people,
+            onOpen = { onOpenPerson(it.id, it.name, it.directs) },
+            modifier = Modifier.padding(top = 20.dp)
+        )
     }
-    LaunchedEffect(recentSearches, pendingDownwardFocus) {
-        val visibleQueries = recentSearches.toSet()
-        searchFocusRequesters.keys.retainAll(visibleQueries)
-        removeFocusRequesters.keys.retainAll(visibleQueries)
+    if (found.files.isNotEmpty()) {
+        CloudFilesRow(found.files, found.message, onOpenFile, Modifier.padding(top = 20.dp))
+    }
+}
 
-        val (removedQuery, replacementQuery) = pendingDownwardFocus
-            ?: return@LaunchedEffect
-        if (removedQuery !in visibleQueries) {
-            removeFocusRequesters[replacementQuery]?.let { requester ->
-                runCatching { requester.requestFocus() }
-            }
-            pendingDownwardFocus = null
-        }
-    }
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .focusGroup()
-            .onFocusChanged { state ->
-                onSectionFocusChanged(state.hasFocus || state.isFocused)
-            },
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.search_recent_title),
-                style = androidx.tv.material3.MaterialTheme.typography.titleMedium,
-                color = NuvioTheme.colors.TextPrimary
-            )
-            Button(
-                onClick = onClearHistory,
-                modifier = Modifier
-                    .nuvioControlSurface(RoundedCornerShape(NuvioTheme.radii.md))
-                    .focusRequester(clearHistoryFocusRequester)
-                    .focusProperties {
-                        down = firstSearchFocusRequester
-                    },
-                colors = ButtonDefaults.colors(
-                    containerColor = if (LocalV2Appearance.current != null) Color.Transparent else NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary,
-                    focusedContainerColor = if (LocalV2Appearance.current != null) Color.Transparent else NuvioTheme.colors.FocusBackground,
-                    focusedContentColor = if (LocalV2Appearance.current != null) Color.White else NuvioTheme.colors.Primary
-                ),
-                shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
-            ) {
-                Text(text = stringResource(R.string.search_recent_clear))
+/** Before anything is written: something to look at, and the way to everything there is. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SearchStart(
+    items: List<MetaPreview>,
+    voice: Boolean,
+    cardStyle: PosterCardStyle,
+    firstRequester: FocusRequester,
+    allRequester: FocusRequester,
+    onOpen: (MetaPreview) -> Unit,
+    onAll: (() -> Unit)?
+) {
+    Column(Modifier.padding(start = SEARCH_EDGE, end = 40.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SearchSectionTitle(tr("Para descubrir", "To discover"), Modifier.weight(1f))
+            if (onAll != null) {
+                KaiPill(
+                    text = tr("Explorar por género y año", "Browse by genre and year"),
+                    icon = Icons.Rounded.Explore,
+                    onClick = onAll,
+                    modifier = Modifier.focusRequester(allRequester)
+                )
             }
         }
-
-        recentSearches.forEachIndexed { index, recentQuery ->
-            key(recentQuery) {
-                val searchFocusRequester = searchFocusRequesters.getOrPut(recentQuery) {
-                    FocusRequester()
-                }
-                val removeFocusRequester = removeFocusRequesters.getOrPut(recentQuery) {
-                    FocusRequester()
-                }
-                val previousRemoveFocusRequester = if (index == 0) {
-                    clearHistoryFocusRequester
+        if (items.isEmpty()) {
+            SearchNote(
+                tr("Busca lo que quieras ver", "Search for anything you want to watch"),
+                if (voice) {
+                    tr("Escribe con las letras de la izquierda, habla o usa tu celular. Los resultados salen aquí mientras escribes.", "Type with the letters on the left, speak or use your phone. Results show here as you type.")
                 } else {
-                    removeFocusRequesters.getOrPut(recentSearches[index - 1]) { FocusRequester() }
-                }
-                val nextRemoveFocusRequester = recentSearches.getOrNull(index + 1)?.let {
-                    removeFocusRequesters.getOrPut(it) { FocusRequester() }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg),
-                    verticalAlignment = Alignment.CenterVertically
+                    tr("Escribe con las letras de la izquierda o usa tu celular. Los resultados salen aquí mientras escribes.", "Type with the letters on the left or use your phone. Results show here as you type.")
+                },
+                Modifier.padding(horizontal = 0.dp)
+            )
+        } else {
+            BoxWithConstraints {
+                // Five posters take the whole width, whatever size was chosen for the other rows.
+                val width = (maxWidth - 14.dp * (START_COLUMNS - 1)) / START_COLUMNS
+                val fitted = cardStyle.copy(width = width, height = width / cardStyle.aspectRatio)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    maxItemsInEachRow = START_COLUMNS
                 ) {
-                    var isSearchFocused by remember(recentQuery) { mutableStateOf(false) }
-                    val searchScale by animateFloatAsState(
-                        targetValue = if (LocalV2Appearance.current == null && isSearchFocused) 1.02f else 1f,
-                        animationSpec = tween(durationMillis = 140),
-                        label = "recentSearchScale"
-                    )
-                    Button(
-                        onClick = { onSearchSelected(recentQuery) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .nuvioControlSurface(RoundedCornerShape(NuvioTheme.radii.md))
-                            .focusRequester(searchFocusRequester)
-                            .focusProperties {
-                                if (isRtl) {
-                                    left = removeFocusRequester
-                                } else {
-                                    right = removeFocusRequester
-                                }
-                            }
-                            .onFocusChanged { isSearchFocused = it.isFocused }
-                            .graphicsLayer {
-                                scaleX = searchScale
-                                scaleY = searchScale
-                                transformOrigin = TransformOrigin(
-                                    pivotFractionX = if (isRtl) 1f else 0f,
-                                    pivotFractionY = 0.5f
-                                )
-                            },
-                        colors = ButtonDefaults.colors(
-                            containerColor = if (LocalV2Appearance.current != null) Color.Transparent else NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary,
-                            focusedContainerColor = if (LocalV2Appearance.current != null) Color.Transparent else NuvioTheme.colors.FocusBackground,
-                            focusedContentColor = if (LocalV2Appearance.current != null) Color.White else NuvioTheme.colors.Primary
-                        ),
-                        scale = ButtonDefaults.scale(focusedScale = 1f),
-                        shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
-                    ) {
-                        Text(
-                            text = recentQuery,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    var isRemoveFocused by remember(recentQuery) { mutableStateOf(false) }
-                    TvIconButton(
-                        onClick = {
-                            val nextQuery = recentSearches.getOrNull(index + 1)
-                            val previousQuery = recentSearches.getOrNull(index - 1)
-                            when {
-                                nextQuery != null -> {
-                                    pendingDownwardFocus = recentQuery to nextQuery
-                                }
-                                previousQuery != null -> {
-                                    runCatching {
-                                        removeFocusRequesters.getValue(previousQuery).requestFocus()
-                                    }
-                                }
-                                else -> {
-                                    runCatching { emptyHistoryFocusRequester.requestFocus() }
-                                }
-                            }
-                            onRemoveSearch(recentQuery)
-                        },
-                        modifier = Modifier
-                            .nuvioControlSurface(RoundedCornerShape(NuvioTheme.radii.md))
-                            .focusRequester(removeFocusRequester)
-                            .focusProperties {
-                                up = previousRemoveFocusRequester
-                                down = nextRemoveFocusRequester ?: FocusRequester.Cancel
-                                if (isRtl) {
-                                    right = searchFocusRequester
-                                } else {
-                                    left = searchFocusRequester
-                                }
-                            }
-                            .onFocusChanged { isRemoveFocused = it.isFocused }
-                            .size(36.dp)
-                            .then(
-                                if (isRemoveFocused && LocalV2Appearance.current == null) {
-                                    Modifier.border(
-                                        width = NuvioTheme.spacing.xxs,
-                                        color = NuvioTheme.colors.FocusRing,
-                                        shape = RoundedCornerShape(NuvioTheme.radii.md)
-                                    )
-                                } else {
-                                    Modifier
-                                }
-                            ),
-                        colors = TvIconButtonDefaults.colors(
-                            containerColor = Color.Transparent,
-                            focusedContainerColor = if (LocalV2Appearance.current != null) Color.Transparent else NuvioTheme.colors.FocusBackground,
-                            contentColor = NuvioTheme.colors.TextPrimary,
-                            focusedContentColor = NuvioTheme.colors.TextPrimary
-                        ),
-                        scale = TvIconButtonDefaults.scale(focusedScale = 1f),
-                        shape = TvIconButtonDefaults.shape(
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(
-                                R.string.cd_remove_recent_search,
-                                recentQuery
-                            ),
-                            modifier = Modifier.size(18.dp),
-                            tint = NuvioTheme.colors.TextPrimary
+                    items.take(START_COLUMNS * 2).forEachIndexed { index, item ->
+                        GridContentCard(
+                            item = item,
+                            onClick = { onOpen(item) },
+                            posterCardStyle = fitted,
+                            showLabel = false,
+                            focusRequester = if (index == 0) firstRequester else null
                         )
                     }
                 }
@@ -1231,280 +971,21 @@ private fun RecentSearchesSection(
     }
 }
 
+private const val START_COLUMNS = 5
+
 @Composable
-private fun SearchInputField(
-    modifier: Modifier = Modifier,
-    query: String,
-    canMoveToResults: Boolean,
-    voiceFocusRequester: FocusRequester?,
-    searchFocusRequester: FocusRequester,
-    onSearchFieldFocusChanged: (Boolean) -> Unit,
-    onQueryChanged: (String) -> Unit,
-    onSubmit: () -> Unit,
-    showVoiceSearch: Boolean,
-    isVoiceListening: Boolean,
-    voiceRmsLevel: Float,
-    onVoiceSearch: () -> Unit,
-    onMoveToResults: () -> Unit,
-    onOpenDiscover: () -> Unit,
-    discoverFocusRequester: FocusRequester? = null,
-    showDiscoverButton: Boolean,
-    keyboardController: androidx.compose.ui.platform.SoftwareKeyboardController?,
-    clearHistoryFocusRequester: FocusRequester?,
-    isScreenActive: Boolean = true
-) {
-    val isV2 = com.nuvio.tv.ui.v2.appearance.LocalV2Appearance.current != null
-    var fieldFocused by remember { mutableStateOf(false) }
-    var isDiscoverButtonFocused by remember { mutableStateOf(false) }
-    var isVoiceButtonFocused by remember { mutableStateOf(false) }
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = NuvioTheme.spacing.xxxl)
-            .focusGroup(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (showDiscoverButton) {
-            IconButton(
-                onClick = onOpenDiscover,
-                modifier = Modifier
-                    .then(
-                        discoverFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier
-                    )
-                    .onFocusChanged { isDiscoverButtonFocused = it.isFocused }
-                    .nuvioControlSurface(RoundedCornerShape(NuvioTheme.radii.md))
-                    .size(NuvioTheme.spacing.huge)
-                    .border(
-                        width = if (isDiscoverButtonFocused) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
-                        color = if (isV2) Color.Transparent else if (isDiscoverButtonFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
-                    )
-                    .background(
-                        color = if (isV2) Color.Transparent else NuvioTheme.colors.BackgroundCard,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
-                    )
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Explore,
-                    contentDescription = stringResource(R.string.cd_open_discover),
-                    tint = NuvioTheme.colors.TextPrimary
-                )
-            }
-
-            Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
-        }
-
-        if (showVoiceSearch) {
-            val themeAccent = NuvioTheme.colors.Secondary
-
-            // Pulsating animation (constant rhythm while listening)
-            val pulseTransition = rememberInfiniteTransition(label = "voicePulse")
-            val pulseScale by pulseTransition.animateFloat(
-                initialValue = 1f,
-                targetValue = 1.35f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(800, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "pulseScale"
-            )
-            val pulseAlpha by pulseTransition.animateFloat(
-                initialValue = 0.5f,
-                targetValue = 0f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(800, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "pulseAlpha"
-            )
-
-            // RMS-based ring — smoothly follows mic input level
-            val animatedRms by animateFloatAsState(
-                targetValue = if (isVoiceListening) voiceRmsLevel else 0f,
-                animationSpec = tween(100),
-                label = "rmsRing"
-            )
-
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(72.dp) // extra room for rings
-            ) {
-                // Layer 1: Pulsating ring (constant rhythm)
-                if (isVoiceListening) {
-                    Canvas(modifier = Modifier.matchParentSize()) {
-                        val radius = (size.minDimension / 2f) * pulseScale
-                        drawCircle(
-                            color = themeAccent.copy(alpha = pulseAlpha * 0.4f),
-                            radius = radius
-                        )
-                    }
-                }
-
-                // Layer 2: RMS level ring (voice-reactive)
-                if (isVoiceListening && animatedRms > 0.01f) {
-                    Canvas(modifier = Modifier.matchParentSize()) {
-                        val rmsRadius = (size.minDimension / 2f) * (1f + animatedRms * 0.35f)
-                        drawCircle(
-                            color = themeAccent.copy(alpha = 0.25f + animatedRms * 0.25f),
-                            radius = rmsRadius,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                width = 2.5f + animatedRms * 3f
-                            )
-                        )
-                    }
-                }
-
-                // Layer 3: Actual button
-                IconButton(
-                    onClick = onVoiceSearch,
-                    modifier = Modifier
-                        .then(
-                            if (voiceFocusRequester != null) {
-                                Modifier.focusRequester(voiceFocusRequester)
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .onFocusChanged { isVoiceButtonFocused = it.isFocused }
-                        .nuvioControlSurface(RoundedCornerShape(NuvioTheme.radii.md))
-                        .size(NuvioTheme.spacing.huge)
-                        .border(
-                            width = if (isVoiceButtonFocused || isVoiceListening) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
-                            color = if (isVoiceListening) themeAccent else if (isV2) Color.Transparent else if (isVoiceButtonFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
-                        )
-                        .background(
-                            color = if (isVoiceListening) themeAccent.copy(alpha = 0.15f) else if (isV2) Color.Transparent else NuvioTheme.colors.BackgroundCard,
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
-                        )
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Mic,
-                        contentDescription = stringResource(R.string.cd_voice_search),
-                        tint = if (isVoiceListening) themeAccent else NuvioTheme.colors.TextPrimary
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
-        }
-
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChanged,
-            modifier = Modifier
-                .weight(1f)
-                .nuvioV2Focus(fieldFocused, RoundedCornerShape(NuvioTheme.radii.md), stationary = true)
-                .then(if (isV2) Modifier.nuvioGlass(com.nuvio.tv.ui.v2.components.GlassRole.CONTROL,
-                    focused = fieldFocused, shape = RoundedCornerShape(NuvioTheme.radii.md)) else Modifier)
-                .focusRequester(searchFocusRequester)
-                .focusProperties {
-                    canFocus = isScreenActive
-                }
-                .onFocusChanged { focusState ->
-                    fieldFocused = focusState.isFocused
-                    onSearchFieldFocusChanged(focusState.isFocused)
-                }
-                .onPreviewKeyEvent { keyEvent ->
-                    when (keyEvent.nativeKeyEvent.keyCode) {
-                        KeyEvent.KEYCODE_ENTER,
-                        KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                            if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
-                                onSubmit()
-                            }
-                            return@onPreviewKeyEvent true
-                        }
-
-                        KeyEvent.KEYCODE_DPAD_DOWN -> {
-                            if (canMoveToResults) {
-                                if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
-                                    keyboardController?.hide()
-                                    onMoveToResults()
-                                }
-                                return@onPreviewKeyEvent true
-                            }
-                        }
-
-                        else -> {
-                            val clearHistoryKey = RtlKeyUtils.getClearHistoryDpadKey(isRtl)
-                            if (keyEvent.nativeKeyEvent.keyCode == clearHistoryKey) {
-                                if (clearHistoryFocusRequester != null) {
-                                    if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
-                                        keyboardController?.hide()
-                                        runCatching { clearHistoryFocusRequester.requestFocus() }
-                                    }
-                                    return@onPreviewKeyEvent true
-                                }
-                            }
-                        }
-                    }
-                    false
-                },
-            keyboardOptions = KeyboardOptions.Default.copy(
-                 imeAction = ImeAction.Done,
-                 autoCorrectEnabled = false
-             ),
-            keyboardActions = KeyboardActions(
-                onDone = {
-                    onSubmit()
-                    keyboardController?.hide()
-                }
-            ),
-            singleLine = true,
-            shape = RoundedCornerShape(NuvioTheme.radii.md),
-            placeholder = {
-                Text(
-                    text = stringResource(R.string.search_placeholder),
-                    color = NuvioTheme.colors.TextTertiary
-                )
-            },
-            textStyle = androidx.tv.material3.MaterialTheme.typography.bodyMedium.copy(
-                textDirection = TextDirection.Content
-            ),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = if (isV2) Color.Transparent else NuvioTheme.colors.BackgroundCard,
-                unfocusedContainerColor = if (isV2) Color.Transparent else NuvioTheme.colors.BackgroundCard,
-                focusedIndicatorColor = if (isV2) Color.Transparent else NuvioTheme.colors.FocusRing,
-                unfocusedIndicatorColor = if (isV2) Color.Transparent else NuvioTheme.colors.Border,
-                focusedTextColor = NuvioTheme.colors.TextPrimary,
-                unfocusedTextColor = NuvioTheme.colors.TextPrimary,
-                cursorColor = NuvioTheme.colors.FocusRing
-            )
+private fun SearchNote(title: String, explanation: String, modifier: Modifier = Modifier.padding(start = SEARCH_EDGE, end = 48.dp)) {
+    Column(modifier.padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall.copy(fontSize = 21.sp, fontWeight = FontWeight.SemiBold),
+            color = kaiInk()
         )
-
-        // Clear button, requested in review. Placed beside the field rather than as a trailing
-        // icon so it is reachable with the D-pad, matching the voice button's treatment.
-        if (query.isNotEmpty()) {
-            var isClearButtonFocused by remember { mutableStateOf(false) }
-            Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
-            IconButton(
-                onClick = {
-                    // Clearing drops this button from the row, so hand focus back first.
-                    runCatching { searchFocusRequester.requestFocus() }
-                    onQueryChanged("")
-                },
-                modifier = Modifier
-                    .onFocusChanged { isClearButtonFocused = it.isFocused }
-                    .nuvioControlSurface(RoundedCornerShape(NuvioTheme.radii.md))
-                    .size(NuvioTheme.spacing.huge)
-                    .border(
-                        width = if (isClearButtonFocused) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
-                        color = if (isV2) Color.Transparent else if (isClearButtonFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
-                    )
-                    .background(
-                        color = if (isV2) Color.Transparent else NuvioTheme.colors.BackgroundCard,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
-                    )
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = stringResource(R.string.cd_clear_search),
-                    tint = NuvioTheme.colors.TextPrimary
-                )
-            }
-        }
+        Text(
+            text = explanation,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
+            color = kaiInk().copy(alpha = 0.78f),
+            modifier = Modifier.widthIn(max = 420.dp)
+        )
     }
 }

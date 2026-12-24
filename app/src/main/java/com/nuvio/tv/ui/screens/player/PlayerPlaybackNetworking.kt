@@ -6,14 +6,21 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.nuvio.tv.core.network.IPv4FirstDns
 import com.nuvio.tv.core.network.PlaybackSocketFactory
-import com.nuvio.tv.core.network.ServerTrust
-import com.nuvio.tv.core.network.withServerTrust
+import com.nuvio.tv.core.network.worksOnAndroid70
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
+import java.util.Collections
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
@@ -33,15 +40,29 @@ internal object PlayerPlaybackNetworking {
         override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
     }
 
-    private val playbackHostnameVerifier: HostnameVerifier = ServerTrust.uncheckedClientVerifier
+    private val playbackHostnameVerifier = HostnameVerifier { _, _ -> true }
+
+    internal const val FALLBACK_USER_AGENT = "NuvioPlayer/1.0"
+    internal val UA_REJECTION_CODES = setOf(428, 403)
+    private const val FALLBACK_UA_HOSTS_MAX = 64
+
+    /**
+     * Hosts that rejected a browser (Mozilla) User-Agent with 428/403 and accepted
+     * [FALLBACK_USER_AGENT]. Kept in memory only (never persisted) so later range/segment
+     * requests and MPV loads skip the failing browser-UA attempt. Bounded in size.
+     */
+    private val fallbackUaHosts: MutableSet<String> =
+        Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+
+    private object FallbackUserAgentTag
+
+    internal val userAgentFallbackInterceptor: Interceptor = UserAgentFallbackInterceptor()
 
     private val sslContext: SSLContext by lazy {
         SSLContext.getInstance("TLS").apply {
             init(null, arrayOf<TrustManager>(trustAllManager), SecureRandom())
         }
     }
-
-    private val playbackRefusalLog = PlaybackRefusalLog()
 
     /**
      * Fallback OkHttpClient equipped with trust-all SSL configuration for self-signed
@@ -57,7 +78,6 @@ internal object PlayerPlaybackNetworking {
             .dns(IPv4FirstDns())
             .socketFactory(PlaybackSocketFactory)
             .eventListenerFactory(PlaybackConnectionEvents)
-            .addNetworkInterceptor(playbackRefusalLog)
             .sslSocketFactory(sslContext.socketFactory, trustAllManager)
             .hostnameVerifier(playbackHostnameVerifier)
             .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
@@ -75,15 +95,6 @@ internal object PlayerPlaybackNetworking {
      * Includes an automatic fallback to [trustAllPlaybackHttpClient] if an [SSLException]
      * occurs on self-signed local media servers.
      */
-    private val playbackSslFallbackInterceptor = okhttp3.Interceptor { chain ->
-        try {
-            chain.proceed(chain.request())
-        } catch (e: SSLException) {
-            if (ServerTrust.isServerHost(chain.request().url.host)) throw e
-            trustAllPlaybackHttpClient.newCall(chain.request()).execute()
-        }
-    }
-
     internal val playbackHttpClient: OkHttpClient by lazy {
         val dispatcher = okhttp3.Dispatcher().apply {
             maxRequests = 64
@@ -93,15 +104,7 @@ internal object PlayerPlaybackNetworking {
             .dispatcher(dispatcher)
             .dns(IPv4FirstDns())
             .socketFactory(PlaybackSocketFactory)
-            // Attached HERE because OkHttpClient.Builder(client) copies
-            // eventListenerFactory, so every newBuilder() derivative inherits
-            // it -- the prewarm client, createHttpDataSourceFactory's client
-            // and PlayerMediaSourceFactory's chunk-session client -- and
-            // applyNetworkOptimizations sets no listener, so nothing
-            // overwrites it. One attachment covers all three startup opens.
             .eventListenerFactory(PlaybackConnectionEvents)
-            .addNetworkInterceptor(playbackRefusalLog)
-            .withServerTrust()
             .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
@@ -109,159 +112,182 @@ internal object PlayerPlaybackNetworking {
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
-            .addInterceptor(playbackSslFallbackInterceptor)
-            .build()
-            .also { ServerTrust.closeConnectionsOnWithdrawal(it.connectionPool) }
-    }
-
-    /** Diagnostic owners never borrow playback's dispatcher, pool or event listener. */
-    internal fun createContentLengthProbeCallFactory(
-        primary: OkHttpClient = playbackHttpClient,
-        fallback: () -> OkHttpClient = { trustAllPlaybackHttpClient }
-    ): okhttp3.Call.Factory = createDiagnosticCallFactory(primary, fallback, 5_000, 2_000, "Nuvio-length-probe")
-
-    internal fun createStreamSpeedTestCallFactory(
-        primary: OkHttpClient = playbackHttpClient,
-        fallback: () -> OkHttpClient = { trustAllPlaybackHttpClient }
-    ): okhttp3.Call.Factory = createDiagnosticCallFactory(primary, fallback, 15_000, 3_000, "Nuvio-stream-test")
-
-    private fun createDiagnosticCallFactory(
-        primary: OkHttpClient,
-        fallback: () -> OkHttpClient,
-        totalMs: Long,
-        ioMs: Long,
-        threadName: String
-    ): okhttp3.Call.Factory {
-        // A blocked platform resolver may outlive cancellation. One worker and one queued
-        // follow-up bound that resource; Each diagnostic owner holds admission until callbacks end.
-        val executor = java.util.concurrent.ThreadPoolExecutor(
-            0, 1, 30L, TimeUnit.SECONDS, java.util.concurrent.ArrayBlockingQueue<Runnable>(1),
-            java.util.concurrent.ThreadFactory { task ->
-                Thread(task, threadName).apply { isDaemon = true }
+            .addInterceptor(userAgentFallbackInterceptor)
+            .addInterceptor { chain ->
+                val request = chain.request()
+                try {
+                    chain.proceed(request)
+                } catch (e: SSLException) {
+                    // Fallback to trust-all client if standard system SSL fails (e.g. self-signed local server)
+                    trustAllPlaybackHttpClient.newCall(request).execute()
+                }
             }
-        )
-        val dispatcher = okhttp3.Dispatcher(executor).apply {
-            maxRequests = 1
-            maxRequestsPerHost = 1
-        }
-        val pool = okhttp3.ConnectionPool(0, 1L, TimeUnit.SECONDS)
-        fun isolated(client: OkHttpClient) = client.newBuilder()
-            .apply { interceptors().clear(); networkInterceptors().clear() }
-            .dispatcher(dispatcher).connectionPool(pool).cache(null)
-            .eventListener(okhttp3.EventListener.NONE)
-            .retryOnConnectionFailure(false)
-            .callTimeout(totalMs, TimeUnit.MILLISECONDS)
-            .connectTimeout(ioMs, TimeUnit.MILLISECONDS).readTimeout(ioMs, TimeUnit.MILLISECONDS)
-            .writeTimeout(ioMs, TimeUnit.MILLISECONDS).build()
-        // Retain playback's existing TLS compatibility policy, with both calls owned by
-        // the same cancellable wrapper instead of a blocking fallback interceptor.
-        return PlaybackPrewarmCallFactory(isolated(primary), {
-            isolated(fallback())
-        })
+            .worksOnAndroid70()
+            .build()
     }
 
-    private val prewarmCoordinator = PlaybackPrewarmCoordinator(
-        onSelection = PrefetchWindowStore::clear,
-        onEvent = { event -> android.util.Log.i("PlaybackPrewarm", "PREWARM_RESULT $event") },
-        publish = publish@{ request, resolvedUrl, window, head ->
-            if (!canReusePrewarmFor(request.url.toString(), resolvedUrl)) return@publish false
-            val entry = ParallelRangeDataSource.BootstrapCacheEntry(
-                requestUri = android.net.Uri.parse(request.url.toString()),
-                startPosition = window.start,
-                resolvedUri = android.net.Uri.parse(resolvedUrl),
-                openLength = if (head) window.total else window.bytes.size.toLong(),
-                totalFileLength = window.total,
-                bootstrapData = window.bytes,
-                bootstrapSize = window.bytes.size,
-                createdAtUptimeMs = android.os.SystemClock.uptimeMillis(),
-                prewarmIdentity = PlaybackPrewarmIdentity.from(
-                    request.url.toString(), request.headers.toMap()
-                )
-            )
-            if (head) PrefetchWindowStore.putHead(entry) else PrefetchWindowStore.putTail(entry)
-        }
-    )
+    internal fun isBrowserUserAgent(userAgent: String?): Boolean =
+        userAgent?.trim()?.startsWith("Mozilla/", ignoreCase = true) == true
 
-    /** Selected playback only: one bounded head/suffix pair, with no application-level warm retries. */
-    fun prewarmSelectedPlayback(url: String?, headers: Map<String, String>?) {
-        val request = prewarmRequest(url, headers) ?: return
-        if (SlowStartServer.matches(request.url.toString())) return
-        if (!canReusePrewarmFor(request.url.toString())) return
-        prewarmCoordinator.start(request) {
-            // Keep the playback pool, DNS and event listener.
-            val primary = playbackHttpClient.newBuilder()
-                // Warm-up owns its fallback call so cancellation also stops its body read.
-                .apply { interceptors().remove(playbackSslFallbackInterceptor) }
-                .let { NuvioExoPlayerPerformanceHelper.applyNetworkOptimizations(it) }
-                .callTimeout(15, TimeUnit.SECONDS)
-                .build()
-                .also { logPoolIdentity("prewarm", it) }
-            PlaybackPrewarmCallFactory(primary, fallback = {
-                trustAllPlaybackHttpClient.newBuilder()
-                    .let { NuvioExoPlayerPerformanceHelper.applyNetworkOptimizations(it) }
-                    .callTimeout(15, TimeUnit.SECONDS)
-                    .build()
-                    .also { logPoolIdentity("prewarm-tls-fallback", it) }
-            })
+    internal fun effectiveUserAgent(headers: Map<String, String>): String =
+        headers.entries
+            .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) && it.value.isNotBlank() }
+            ?.value
+            ?.trim()
+            ?: PlayerMediaSourceFactory.DEFAULT_USER_AGENT
+
+    internal fun withFallbackUserAgent(headers: Map<String, String>): Map<String, String> {
+        val updated = LinkedHashMap<String, String>(headers.size + 1)
+        headers.forEach { (key, value) ->
+            if (!key.equals("User-Agent", ignoreCase = true)) {
+                updated[key] = value
+            }
         }
+        updated["User-Agent"] = FALLBACK_USER_AGENT
+        return updated
     }
 
-    fun cancelSelectedPlaybackPrewarm(url: String, headers: Map<String, String>) {
-        prewarmRequest(url, headers)?.let(prewarmCoordinator::cancel)
+    internal fun shouldRetryWithFallbackUserAgent(
+        httpStatus: Int?,
+        headers: Map<String, String>,
+        alreadyRetried: Boolean
+    ): Boolean = !alreadyRetried &&
+        httpStatus in UA_REJECTION_CODES &&
+        isBrowserUserAgent(effectiveUserAgent(headers))
+
+    internal fun resolvePlaybackHeadersForUrl(
+        url: String,
+        headers: Map<String, String>
+    ): Map<String, String> {
+        if (!isFallbackUserAgentHost(url)) return headers
+        if (!isBrowserUserAgent(effectiveUserAgent(headers))) return headers
+        return withFallbackUserAgent(headers)
     }
 
-    // The chunk client also uses the mutable extension cookie jar. Until its cookie version can
-    // be bound to a warm entry, fall through to normal playback for these authenticated sources.
-    internal fun canReusePrewarmFor(url: String, resolvedUrl: String = url): Boolean =
-        listOf(url, resolvedUrl).all { value ->
-            val parsed = value.toHttpUrlOrNull()
-            parsed != null && com.nuvio.tv.NuvioApplication.extensionCookieJar.loadForRequest(parsed).isEmpty()
-        }
+    internal fun isFallbackUserAgentHost(url: String): Boolean {
+        val host = url.toHttpUrlOrNull()?.host?.lowercase(Locale.ROOT) ?: return false
+        return host in fallbackUaHosts
+    }
 
-    internal fun prewarmRequest(url: String?, headers: Map<String, String>?): okhttp3.Request? {
-        return try {
-            val normalized = PlayerMediaSourceFactory.normalizePlaybackRequest(url?.trim().orEmpty(), headers)
-            val builder = okhttp3.Request.Builder().url(normalized.url)
-                .header("User-Agent", PlayerMediaSourceFactory.DEFAULT_USER_AGENT)
-            normalized.headers.forEach { (name, value) -> builder.header(name, value) }
-            // Optional warmed bytes must describe the same identity representation used by range playback.
-            builder.header("Accept-Encoding", "identity").header("Icy-MetaData", "1")
-                .removeHeader("Range").build()
-        } catch (_: IllegalArgumentException) {
-            null
+    internal fun rememberFallbackUserAgentHost(url: String) {
+        val host = url.toHttpUrlOrNull()?.host?.lowercase(Locale.ROOT) ?: return
+        rememberFallbackUserAgentHostName(host)
+    }
+
+    private fun rememberFallbackUserAgentHostName(host: String) {
+        if (isLoopbackHost(host)) return
+        if (fallbackUaHosts.size >= FALLBACK_UA_HOSTS_MAX) fallbackUaHosts.clear()
+        fallbackUaHosts.add(host)
+    }
+
+    private fun isLoopbackHost(host: String): Boolean =
+        host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]"
+
+    internal fun clearFallbackUserAgentHostsForTest() {
+        fallbackUaHosts.clear()
+    }
+
+    private fun withFallbackUserAgent(request: Request): Request =
+        request.newBuilder()
+            .header("User-Agent", FALLBACK_USER_AGENT)
+            .tag(FallbackUserAgentTag::class.java, FallbackUserAgentTag)
+            .build()
+
+    internal class UserAgentFallbackInterceptor : Interceptor {
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val request = chain.request()
+            val initialUa = request.header("User-Agent")
+            val initialHost = request.url.host.lowercase(Locale.ROOT)
+            if (isBrowserUserAgent(initialUa) && initialHost in fallbackUaHosts) {
+                val cachedResponse = chain.proceed(withFallbackUserAgent(request))
+                if (cachedResponse.code !in UA_REJECTION_CODES) {
+                    return cachedResponse
+                }
+                fallbackUaHosts.remove(initialHost)
+                cachedResponse.close()
+                return chain.proceed(request)
+            }
+
+            val response = chain.proceed(request)
+            val sentUa = initialUa ?: response.networkResponse?.request?.header("User-Agent")
+            if (response.code !in UA_REJECTION_CODES || !isBrowserUserAgent(sentUa)) {
+                return response
+            }
+
+            val rejectedHost = response.request.url.host.lowercase(Locale.ROOT)
+            response.close()
+            val retry = chain.proceed(withFallbackUserAgent(request))
+            if (retry.isSuccessful) {
+                rememberFallbackUserAgentHostName(rejectedHost)
+            }
+            return retry
         }
     }
 
     /**
-     * Pool sharing only works if the prewarm client and the client the
-     * probe uses hold the SAME ConnectionPool instance. The pool is a fixed
-     * singleton val, so matching ids are the EXPECTED steady state; a
-     * mismatch here means the invariant is broken.
+     * Hosts that rejected an HTTP/1.1 request with 403 but accepted the same request over HTTP/2.
+     * Kept in memory only (never persisted) so later requests to that host skip the failing
+     * HTTP/1.1 attempt. Bounded so it can never grow without limit.
      */
-    private fun logPoolIdentity(label: String, client: OkHttpClient) {
-        val poolId = System.identityHashCode(client.connectionPool)
-        val protos = client.protocols.joinToString(",")
-        android.util.Log.i(
-            "NuvioNet",
-            "POOL_ID client=$label pool=$poolId protocols=$protos " +
-                "maxIdle=${NuvioExoPlayerPerformanceHelper.NUVIO_SHARED_POOL_MAX_IDLE} " +
-                "demand=${NuvioExoPlayerPerformanceHelper.connectionPoolSize}"
-        )
+    private val http2Hosts: MutableSet<String> =
+        Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    private const val HTTP2_HOSTS_MAX = 64
+
+    /**
+     * Playback stays on HTTP/1.1. Only for streams that carry addon proxyHeaders: if a request
+     * gets 403 over HTTP/1.1, it is repeated once over HTTP/2 (ALPN, falling back to HTTP/1.1).
+     * A successful retry marks the host, so the following requests go straight to HTTP/2.
+     * Cleartext URLs never negotiate HTTP/2 and are left alone. If the retry also fails, the
+     * original 403 is returned unchanged.
+     */
+    private class Http2On403Interceptor(private val http2Client: OkHttpClient) : Interceptor {
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val request = chain.request()
+            if (!request.url.isHttps) return chain.proceed(request)
+            val host = request.url.host
+            if (host in http2Hosts) return http2Client.newCall(request).execute()
+
+            val response = chain.proceed(request)
+            if (response.code != 403) return response
+
+            val retry = try {
+                http2Client.newCall(request).execute()
+            } catch (e: IOException) {
+                return response
+            }
+            return if (retry.isSuccessful) {
+                if (http2Hosts.size >= HTTP2_HOSTS_MAX) http2Hosts.clear()
+                http2Hosts.add(host)
+                response.close()
+                retry
+            } else {
+                retry.close()
+                response
+            }
+        }
+    }
+
+    internal fun withHttp2On403Fallback(http1Client: OkHttpClient): OkHttpClient {
+        // Same client (same pool, dispatcher, SSL fallback and network interceptors) but allowed
+        // to negotiate HTTP/2. It does not contain Http2On403Interceptor (so it cannot loop) or
+        // UserAgentFallbackInterceptor (so a UA rejection cannot falsely mark a host as HTTP/2).
+        val http2Client = http1Client.newBuilder()
+            .apply { interceptors().removeAll { it is UserAgentFallbackInterceptor } }
+            .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+            .build()
+        return http1Client.newBuilder()
+            .addInterceptor(Http2On403Interceptor(http2Client))
+            .build()
     }
 
     fun createHttpClient(
         defaultHeaders: Map<String, String> = emptyMap(),
-        useLongReadTimeout: Boolean = false,
-        slowStart: Boolean = false
+        useLongReadTimeout: Boolean = false
     ): OkHttpClient {
         val builder = playbackHttpClient.newBuilder()
         if (useLongReadTimeout) {
             builder.readTimeout(LOOPBACK_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        } else if (slowStart) {
-            builder.readTimeout(SlowStartServer.FIRST_DATA_WAIT_MS, TimeUnit.MILLISECONDS)
         }
-        // OkHttp drops request headers on cross-host redirects, which proxies and WebDAV servers
-        // commonly do; a network interceptor puts every proxy header back on every outgoing request.
         val proxyHeaders = defaultHeaders.filterKeys { key ->
             !key.equals("Range", ignoreCase = true)
         }
@@ -269,23 +295,26 @@ internal object PlayerPlaybackNetworking {
             builder.addNetworkInterceptor { chain ->
                 val request = chain.request()
                 val next = request.newBuilder()
+                val usingFallbackUa = request.tag(FallbackUserAgentTag::class.java) != null
                 for ((key, value) in proxyHeaders) {
+                    if (usingFallbackUa && key.equals("User-Agent", ignoreCase = true)) continue
                     next.header(key, value)
                 }
                 chain.proceed(next.build())
             }
         }
-        return builder
+        val http1Client = builder
             .let { NuvioExoPlayerPerformanceHelper.applyNetworkOptimizations(it) }
             .build()
-            .also { logPoolIdentity("datasource", it) }
+        if (proxyHeaders.isEmpty()) return http1Client
+
+        return withHttp2On403Fallback(http1Client)
     }
 
     @UnstableApi
     fun createHttpDataSourceFactory(
         defaultHeaders: Map<String, String> = emptyMap(),
-        useLongReadTimeout: Boolean = false,
-        slowStart: Boolean = false
+        useLongReadTimeout: Boolean = false
     ): DataSource.Factory {
         val requestHeaders = defaultHeaders.mapNotNull { (rawKey, rawValue) ->
             val key = rawKey.trim()
@@ -296,7 +325,7 @@ internal object PlayerPlaybackNetworking {
                 key to value
             }
         }.toMap()
-        val client = createHttpClient(requestHeaders, useLongReadTimeout, slowStart)
+        val client = createHttpClient(requestHeaders, useLongReadTimeout)
         val httpFactory = OkHttpDataSource.Factory(client).apply {
             setDefaultRequestProperties(requestHeaders)
             if (requestHeaders.none { it.key.equals("User-Agent", ignoreCase = true) }) {
@@ -309,10 +338,9 @@ internal object PlayerPlaybackNetworking {
     @UnstableApi
     fun createDataSourceFactory(
         context: android.content.Context,
-        defaultHeaders: Map<String, String> = emptyMap(),
-        slowStart: Boolean = false
+        defaultHeaders: Map<String, String> = emptyMap()
     ): DataSource.Factory {
-        return DefaultDataSource.Factory(context, createHttpDataSourceFactory(defaultHeaders, slowStart = slowStart))
+        return DefaultDataSource.Factory(context, createHttpDataSourceFactory(defaultHeaders))
     }
 
     fun openConnection(

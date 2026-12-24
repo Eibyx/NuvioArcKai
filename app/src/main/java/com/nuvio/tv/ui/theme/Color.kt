@@ -103,7 +103,7 @@ class NuvioColorScheme(
     palette: ThemeColorPalette,
     amoledMode: Boolean = false,
     amoledSurfacesMode: Boolean = false,
-    glassPresentation: Boolean = false
+    val isLight: Boolean = false
 ) {
     private val pureBlack = NuvioPrimitives.black
     private val pureBlackSurfaces = amoledMode && amoledSurfacesMode
@@ -119,9 +119,9 @@ class NuvioColorScheme(
     val Menu = if (pureBlackSurfaces) pureBlack else palette.menu
     val Modal = if (pureBlackSurfaces) pureBlack else palette.modal
     val PlayerOverlay = palette.playerOverlay
-    val Divider = NuvioPrimitives.neutral750
+    val Divider = if (isLight) Color(0xFFDDE0E8) else NuvioPrimitives.neutral750
 
-    val Primary = NuvioPrimitives.neutral500
+    val Primary = if (isLight) NuvioPrimitives.neutral650 else NuvioPrimitives.neutral500
     val PrimaryVariant = NuvioPrimitives.neutral650
     val OnPrimary = NuvioPrimitives.white
     val Secondary = palette.secondary
@@ -129,31 +129,31 @@ class NuvioColorScheme(
     val OnSecondary = palette.onSecondary
     val OnSecondaryVariant = palette.onSecondaryVariant
 
-    val TextPrimary = NuvioPrimitives.white
-    val TextSecondary = if (glassPresentation) Color(0xFFDCE2E7) else NuvioPrimitives.neutral400
-    val TextTertiary = if (glassPresentation) Color(0xFFBDC8D1) else NuvioPrimitives.neutral600
-    val TextDisabled = NuvioPrimitives.neutral700
-    val TextInverse = NuvioPrimitives.neutral925
+    val TextPrimary = if (isLight) Color(0xFF14161D) else NuvioPrimitives.white
+    val TextSecondary = if (isLight) Color(0xFF454955) else Color(0xFFC6C8D0)
+    val TextTertiary = if (isLight) Color(0xFF666B78) else Color(0xFF9A9DA8)
+    val TextDisabled = if (isLight) Color(0xFFA2A6B1) else NuvioPrimitives.neutral700
+    val TextInverse = if (isLight) NuvioPrimitives.white else NuvioPrimitives.neutral925
 
     val FocusRing = palette.focusRing
     val FocusBackground = palette.focusBackground
-    val FocusContent = NuvioPrimitives.white
+    val FocusContent = TextPrimary
     val FocusScrim = NuvioPrimitives.black.copy(alpha = 0.32f)
 
-    val Rating = NuvioPrimitives.rating
-    val Error = NuvioPrimitives.error
-    val Warning = NuvioPrimitives.warning
-    val Success = NuvioPrimitives.success
+    val Rating = if (isLight) Color(0xFFB07A00) else NuvioPrimitives.rating
+    val Error = if (isLight) Color(0xFFB3263E) else NuvioPrimitives.error
+    val Warning = if (isLight) Color(0xFFB25E00) else NuvioPrimitives.warning
+    val Success = if (isLight) Color(0xFF2E7D32) else NuvioPrimitives.success
     val Info = NuvioPrimitives.info
     val Watched = NuvioPrimitives.success
-    val Unwatched = NuvioPrimitives.neutral600
+    val Unwatched = TextTertiary
     val Cached = NuvioPrimitives.blue300
     val Torrent = NuvioPrimitives.torrent
     val Premium = NuvioPrimitives.premium
 
-    val Border = NuvioPrimitives.neutral750
+    val Border = Divider
     val BorderFocused = FocusRing
-    val BorderMuted = NuvioPrimitives.neutral750.copy(alpha = 0.58f)
+    val BorderMuted = Border.copy(alpha = 0.58f)
 
     val Scrim = NuvioPrimitives.black.copy(alpha = 0.62f)
     val ImageScrim = NuvioPrimitives.black.copy(alpha = 0.58f)
@@ -212,9 +212,9 @@ class NuvioColorScheme(
         imageScrim = ImageScrim,
         posterFallback = PosterFallback,
         videoControlsScrim = VideoControlsScrim,
-        glassPanelTop = Color(0xD64A4F59),
-        glassPanelMiddle = Color(0xCC3F454F),
-        glassPanelBottom = Color(0xC640474F),
+        glassPanelTop = if (isLight) Color(0xEBFFFFFF) else Color(0xD64A4F59),
+        glassPanelMiddle = if (isLight) Color(0xE0FAFBFE) else Color(0xCC3F454F),
+        glassPanelBottom = if (isLight) Color(0xD6F4F6FB) else Color(0xC640474F),
         glow = FocusRing.copy(alpha = 0.32f)
     )
 

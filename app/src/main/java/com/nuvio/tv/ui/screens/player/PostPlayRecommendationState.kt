@@ -78,7 +78,6 @@ internal fun PlayerUiState.blocksPostPlayRecommendation(): Boolean {
         showPauseOverlay ||
         showStreamInfoOverlay ||
         showEpisodesPanel ||
-        showChaptersPanel ||
         showSourcesPanel ||
         showChaptersPanel ||
         showPartyPanel ||
@@ -88,8 +87,27 @@ internal fun PlayerUiState.blocksPostPlayRecommendation(): Boolean {
         showSubtitleDelayOverlay ||
         showSubtitleTimingDialog ||
         showSpeedDialog ||
+        showDiscTitlesDialog ||
         showMoreDialog
 }
+
+/**
+ * Candidate indices whose details are resolved up front. Each one costs an addon meta fetch, a
+ * TMDB id lookup, an enrichment call, ratings and a trailer lookup, and they all land while the
+ * video pipeline is still up — so an edition that drops optional work resolves only the card on
+ * screen and pages the rest in on demand.
+ */
+internal fun postPlayPrefetchIndices(
+    count: Int,
+    currentIndex: Int,
+    dropsOptionalWork: Boolean
+): IntRange =
+    when {
+        count <= 0 -> IntRange.EMPTY
+        !dropsOptionalWork -> 0 until count
+        currentIndex in 0 until count -> currentIndex..currentIndex
+        else -> IntRange.EMPTY
+    }
 
 internal const val POST_PLAY_RECOMMENDATION_PREFETCH_PROGRESS = 0.9f
 internal const val POST_PLAY_RECOMMENDATION_PREFETCH_REMAINING_MS = 10 * 60_000L

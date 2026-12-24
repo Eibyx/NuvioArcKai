@@ -21,13 +21,19 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.ConcatenatingMediaSource2
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.common.util.TimestampAdjuster
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.text.SubtitleParser
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import androidx.media3.extractor.ts.TsExtractor
 import com.nuvio.tv.NuvioApplication
 import com.nuvio.tv.R
 import com.nuvio.tv.core.util.findCause
@@ -40,7 +46,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import com.nuvio.tv.core.network.IPv4FirstDns
 import com.nuvio.tv.core.network.NoDelaySocketFactory
-import com.nuvio.tv.core.player.VodCacheSizing
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.data.local.VodCacheSizeMode
 import okhttp3.ConnectionPool
@@ -63,15 +68,13 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 
-internal class PlayerMediaSourceFactory(
-    private val context: Context,
-    /** A media server's stream (Silo, Jellyfin, Emby): read with one request at a time. */
-    private val isMediaServerUrl: (String) -> Boolean = { false }
-) {
+internal class PlayerMediaSourceFactory(private val context: Context) {
     private var customExtractorsFactory: ExtractorsFactory? = null
     private var customSubtitleParserFactory: SubtitleParser.Factory? = null
+    // Blu-ray clips use their own extractors instead of customExtractorsFactory; this lets the
+    // player wrap them too, given the stream url.
+    @Volatile private var bdavExtractorsWrapper: ((ExtractorsFactory, String) -> ExtractorsFactory)? = null
     private val loadErrorHandlingPolicy = PlayerLoadErrorHandlingPolicy()
-    private val playbackStart = NewPlaybackGate()
 
     @Volatile private var currentVodCacheUrl: String? = null
     @Volatile private var currentVodCacheResolvedUrl: String? = null
@@ -118,8 +121,6 @@ internal class PlayerMediaSourceFactory(
     }
 
     var useParallelConnections: Boolean = PlayerSettings.DEFAULT_USE_PARALLEL_CONNECTIONS
-    var customNetworkEnabled: Boolean = false
-    var autoSpeedupEnabled: Boolean = true
     var parallelConnectionCount: Int = PlayerSettings.DEFAULT_PARALLEL_CONNECTION_COUNT
     var parallelChunkSizeKb: Int = PlayerSettings.DEFAULT_PARALLEL_CHUNK_SIZE_KB
     // Gated by the parallel network toggle because its only use is the native memory argument to
@@ -134,60 +135,35 @@ internal class PlayerMediaSourceFactory(
     // them cannot say why a run used the size it did.
     var bufferEngineEnabled: Boolean = false
     var bufferBudgetManaged: Boolean = PlayerSettings.DEFAULT_BUFFER_BUDGET_MANAGED
-
-    /**
-     * How many chunks ParallelRangeDataSource may keep in flight ahead of the read
-     * cursor. A window of connections+1 leaves only 1-2 effective downloads on a
-     * remux; a deeper window keeps the connections saturated, and ExoPlayer's load
-     * control throttles by gating reads once its SampleQueue is full.
-     *
-     * The chunk pool is native memory, so the budget is getSafeNativeMemoryLimitMb,
-     * not MemoryBudget.budgetMb. The window is that budget minus the SampleQueue's
-     * target-buffer bytes, divided by chunk size, clamped to
-     * [2*connections, connections*4].
-     */
-    private fun computePrefetchDepthChunks(
-        connections: Int,
-        chunkBytes: Long,
-        mp4SessionMode: Boolean
-    ): Int {
-        // MP4 session mode is deliberately single-connection; leave its 1+1 behaviour.
-        if (mp4SessionMode || !nuvioPerformanceModeEnabled) return connections + 1
-        val chunkMb = (chunkBytes / (1024L * 1024L)).toInt().coerceAtLeast(1)
-        // The same rule sizes the settings estimate and the network speed test.
-        return NuvioExoPlayerPerformanceHelper.currentDownloadWindow(nuvioPerformanceModeEnabled, context)
-            .prefetchDepth(connections, chunkMb)
-    }
     var vodCacheEnabled: Boolean = PlayerSettings.DEFAULT_VOD_CACHE_ENABLED
     var vodCacheSizeMode: VodCacheSizeMode = PlayerSettings.DEFAULT_VOD_CACHE_SIZE_MODE
     var vodCacheSizeMb: Int = PlayerSettings.DEFAULT_VOD_CACHE_SIZE_MB
 
     // OkHttp client used only by the opt-in parallel-connections path.
-    // Not named playbackHttpClient so it does not shadow
-    // PlayerPlaybackNetworking.playbackHttpClient inside this file.
     // Many piece sockets at once: each keeps the kernel's own window, so they cannot pile up big receive buffers.
-    private val chunkSessionHttpClient by lazy {
+    private val playbackHttpClient by lazy {
         PlayerPlaybackNetworking.playbackHttpClient.newBuilder()
             .socketFactory(NoDelaySocketFactory)
             .cookieJar(NuvioApplication.extensionCookieJar)
             .let { NuvioExoPlayerPerformanceHelper.applyNetworkOptimizations(it) }
-            .let(::withChunkSessionTimeouts)
             .build()
     }
 
-    private val chunkSessionSlowStartHttpClient by lazy {
-        chunkSessionHttpClient.newBuilder()
-            .readTimeout(SlowStartServer.FIRST_DATA_WAIT_MS, TimeUnit.MILLISECONDS)
-            .build()
-    }
-
-    private fun chunkSessionClient(url: String): okhttp3.OkHttpClient =
-        if (SlowStartServer.matches(url)) chunkSessionSlowStartHttpClient else chunkSessionHttpClient
-
-    /** Connections playback opens to [url]. */
-    fun playbackConnections(url: String?): Int {
-        val mediaServer = url != null && isMediaServerUrl(url)
-        return if (usesParallelConnections(useParallelConnections, mediaServer)) parallelConnectionCount else 1
+    private fun computePrefetchDepthChunks(
+        connections: Int,
+        chunkBytes: Long
+    ): Int {
+        // Constrained tier keeps the old depth: the budget's floor of 2x connections would
+        // otherwise hold more chunks than the parallel ceiling allows on a 2GB box.
+        if (!nuvioPerformanceModeEnabled ||
+            com.nuvio.tv.ui.screens.settings.MemoryBudget.isConstrainedTier
+        ) return connections + 1
+        val chunkMb = (chunkBytes / (1024L * 1024L)).toInt().coerceAtLeast(1)
+        val safeNativeMb = NuvioExoPlayerPerformanceHelper.getSafeNativeMemoryLimitMb(com.nuvio.tv.core.device.DeviceMemoryTier.totalRamBytes)
+        val reserveMb = NuvioExoPlayerPerformanceHelper.targetBufferSizeMb.coerceAtLeast(0)
+        return com.nuvio.tv.ui.screens.settings.MemoryBudget.prefetchDepthChunks(
+            connections, chunkMb, safeNativeMb, reserveMb
+        )
     }
 
     fun configureSubtitleParsing(
@@ -198,98 +174,12 @@ internal class PlayerMediaSourceFactory(
         customSubtitleParserFactory = subtitleParserFactory
     }
 
-    /**
-     * The chunk-session shape for one stream -- resolved mime, whether the
-     * chunk-session source engages at all, and the connection/chunk geometry.
-     *
-     * Shared so the chunk-0 pre-start path derives it through exactly the same
-     * code createMediaSource does. The companion session store keys on the request
-     * URI *and* the chunk size, so a second derivation that drifted by even one
-     * branch would create a session the player then declines to adopt -- silently
-     * paying for a chunk nobody reads. One function, two callers, no drift.
-     */
-    private data class ChunkSessionShape(
-        val resolvedMimeType: String?,
-        val isHls: Boolean,
-        val isDash: Boolean,
-        val mp4SessionMode: Boolean,
-        val useChunkSessionSource: Boolean,
-        val effectiveConnections: Int,
-        val effectiveChunkBytes: Long
-    )
-
-    private fun resolveChunkSessionShape(
-        url: String,
-        filename: String?,
-        responseHeaders: Map<String, String>,
-        mimeTypeOverride: String?
-    ): ChunkSessionShape {
-        val resolvedMimeType = mimeTypeOverride ?: inferMimeType(
-            url = url,
-            filename = filename,
-            responseHeaders = responseHeaders
-        )
-        val isHls = resolvedMimeType == MimeTypes.APPLICATION_M3U8
-        val isDash = resolvedMimeType == MimeTypes.APPLICATION_MPD
-        val mediaServer = isMediaServerUrl(url)
-        val parallel = usesParallelConnections(useParallelConnections, mediaServer)
-        val mp4SessionMode = usesMp4Session(parallel, mediaServer, isHls || isDash, resolvedMimeType, url)
-        val useChunkSessionSource = (parallel || mp4SessionMode) && !isHls && !isDash
-        return ChunkSessionShape(
-            resolvedMimeType = resolvedMimeType,
-            isHls = isHls,
-            isDash = isDash,
-            mp4SessionMode = mp4SessionMode,
-            useChunkSessionSource = useChunkSessionSource,
-            effectiveConnections = if (mp4SessionMode) 1 else parallelConnectionCount,
-            effectiveChunkBytes =
-                if (mp4SessionMode) MP4_SESSION_CHUNK_BYTES else parallelChunkSizeKb.toLong() * 1024L
-        )
+    fun configureBdavExtractorsWrapper(wrapper: ((ExtractorsFactory, String) -> ExtractorsFactory)?) {
+        bdavExtractorsWrapper = wrapper
     }
 
-    /**
-     * Schedules chunk 0 for [url] before the player is built. No-op unless the
-     * chunk-session source would actually engage for this stream, and no-op in MP4
-     * session mode -- that shape depends on the resolved mime type, which is firmer
-     * at createMediaSource time than it is here, and a geometry mismatch costs a
-     * wasted chunk. Safe to call more than once for the same URL.
-     */
-    fun prestartChunk0(
-        url: String,
-        headers: Map<String, String>,
-        filename: String? = null,
-        responseHeaders: Map<String, String> = emptyMap(),
-        mimeTypeOverride: String? = null
-    ) {
-        val shape = resolveChunkSessionShape(
-            url = url,
-            filename = filename,
-            responseHeaders = responseHeaders,
-            mimeTypeOverride = mimeTypeOverride
-        )
-        notePlaybackStart(url)
-        if (!shape.useChunkSessionSource || shape.mp4SessionMode) return
-        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return
-        val sanitizedHeaders = sanitizeHeaders(headers)
-        val okHttpFactory = OkHttpDataSource.Factory(chunkSessionClient(url)).apply {
-            setDefaultRequestProperties(sanitizedHeaders)
-            if (sanitizedHeaders.none { it.key.equals("User-Agent", ignoreCase = true) }) {
-                setUserAgent(DEFAULT_USER_AGENT)
-            }
-        }
-        ParallelRangeDataSource.Factory(
-            okHttpFactory,
-            shape.effectiveConnections,
-            shape.effectiveChunkBytes,
-            defaultRequestHeaders = sanitizedHeaders,
-            useNativeMemory = nuvioPerformanceModeEnabled,
-            prefetchDepthChunks = computePrefetchDepthChunks(
-                shape.effectiveConnections,
-                shape.effectiveChunkBytes,
-                shape.mp4SessionMode
-            )
-        ).prestartChunk0(uri)
-    }
+    private fun wrapBdavExtractors(factory: ExtractorsFactory, url: String): ExtractorsFactory =
+        bdavExtractorsWrapper?.invoke(factory, url) ?: factory
 
     fun createMediaSource(
         context: Context,
@@ -302,33 +192,53 @@ internal class PlayerMediaSourceFactory(
         mimeTypeOverride: String? = null,
         audioDelayUsProvider: (() -> Long)? = null,
         mediaMetadata: androidx.media3.common.MediaMetadata? = null,
-        cacheKey: String? = null
+        cacheKey: String? = null,
+        bluray: BlurayPlaylistResolver.RemoteLayout? = null,
+        clearKeys: String? = null
     ): MediaSource {
-        notePlaybackStart(url)
         val sanitizedHeaders = sanitizeHeaders(headers)
-        val chunkSessionShape = resolveChunkSessionShape(
+        // A Blu-ray folder plays its feature playlist, clip by clip.
+        val playlist = (bluray as? BlurayPlaylistResolver.RemoteLayout.Playlist)?.let { it.segmentUrls to it.durationsMs }
+            ?: BlurayPlaylistResolver.resolve(url)?.let { local -> local.segments.map { Uri.fromFile(it).toString() } to local.durationsMs }
+        if (playlist != null) {
+            return wrapAudioDelay(
+                mediaSource = createBlurayPlaylistSource(
+                    segmentUrls = playlist.first,
+                    durationsMs = playlist.second,
+                    // A local engine can wait on its own sources before a clip's first byte: the
+                    // loopback read timeout, as for a single clip.
+                    dataSourceFactory = DefaultDataSource.Factory(
+                        context,
+                        PlayerPlaybackNetworking.createHttpDataSourceFactory(
+                            sanitizedHeaders,
+                            useLongReadTimeout = isLoopbackUrl(url)
+                        )
+                    ),
+                    subtitleConfigurations = subtitleConfigurations,
+                    url = url
+                ),
+                audioDelayUsProvider = audioDelayUsProvider
+            )
+        }
+
+        val resolvedMimeType = mimeTypeOverride ?: inferMimeType(
             url = url,
             filename = filename,
-            responseHeaders = responseHeaders,
-            mimeTypeOverride = mimeTypeOverride
+            responseHeaders = responseHeaders
         )
-        val resolvedMimeType = chunkSessionShape.resolvedMimeType
-        val isHls = chunkSessionShape.isHls
-        val isDash = chunkSessionShape.isDash
-        val slowStart = SlowStartServer.matches(url)
-        // DefaultDataSource stays in front so data: manifests resolve; loopback engines serve
-        // adaptive manifests slowly, so they get the long read timeout as well.
+        val isHls = resolvedMimeType == MimeTypes.APPLICATION_M3U8
+        val isDash = resolvedMimeType == MimeTypes.APPLICATION_MPD
         val httpDataSourceFactory = if (isHls || isDash) {
-            DefaultDataSource.Factory(
+            val adaptiveFactory = DefaultDataSource.Factory(
                 context,
                 PlayerPlaybackNetworking.createHttpDataSourceFactory(
                     sanitizedHeaders,
                     useLongReadTimeout = isLoopbackUrl(url),
-                    slowStart = slowStart
-                )
+                ),
             )
+            if (isHls) HlsParameterSetInitDataSource.Factory(adaptiveFactory) else adaptiveFactory
         } else {
-            PlayerPlaybackNetworking.createDataSourceFactory(context, sanitizedHeaders, slowStart = slowStart)
+            PlayerPlaybackNetworking.createDataSourceFactory(context, sanitizedHeaders)
         }
 
         val mediaItemBuilder = MediaItem.Builder().setUri(url)
@@ -345,9 +255,15 @@ internal class PlayerMediaSourceFactory(
         }
 
         val mediaItem = mediaItemBuilder.build()
+        val drmSessionManager = clearKeys?.let { keys ->
+            Log.i(LOG_TAG, "DRM: ClearKey with ${keys.count { it == ',' } + 1} key(s)")
+            ClearKeyDrmSessionManager(keys)
+        }
 
-        val parallelCount =
-            if (usesParallelConnections(useParallelConnections, isMediaServerUrl(url))) parallelConnectionCount else 0
+        // The native engine owns Usenet concurrency/read-ahead. A second Java
+        // prefetch layer would duplicate memory and keep obsolete ranges alive.
+        val nativeUsenet = com.nuvio.tv.core.usenet.UsenetSidecar.isSessionUrl(url)
+        val directLoopback = isLoopbackUrl(url)
         Log.i(
             "PlayerMediaSource",
             "PLAYBACK_CONFIG: native=$nativeEngineEnabled " +
@@ -356,82 +272,40 @@ internal class PlayerMediaSourceFactory(
                 "maxBufferMs=${NuvioExoPlayerPerformanceHelper.maxBufferMs} " +
                 "backBufferMs=${NuvioExoPlayerPerformanceHelper.backBufferMs} " +
                 "targetMb=${NuvioExoPlayerPerformanceHelper.targetBufferSizeMb} " +
-                "safeNativeMb=${NuvioExoPlayerPerformanceHelper.getSafeNativeMemoryLimitMb(context)} " +
-                "parallel=$parallelCount chunkKb=$parallelChunkSizeKb auto=$autoSpeedupEnabled " +
-                PlayerMemoryReporter.snapshot(context)
+                "safeNativeMb=${NuvioExoPlayerPerformanceHelper.getSafeNativeMemoryLimitMb(com.nuvio.tv.core.device.DeviceMemoryTier.totalRamBytes)} " +
+                "parallel=${if (useParallelConnections) parallelConnectionCount else 0} chunkKb=$parallelChunkSizeKb"
         )
-        PlayerMemoryReporter.startSampling(context)
-        // 1. Chunk-session source: parallel connections (opt-in), or MP4 session
-        // mode. Non-faststart / poorly interleaved MP4s force scatter reads, and
-        // ExoPlayer recreates the data source on every seek; the session-owned
-        // chunks in ParallelRangeDataSource are what survive that boundary.
-        // Progressive MP4 engages the session source even with parallel off,
-        // pinned to a single connection and an 8 MB chunk, which holds
-        // request concurrency and retained memory at plain-path levels (earned
-        // prefetch caps lookahead at two chunks; side cursors fetch only the
-        // chunk they touch).
-        val mp4SessionMode = chunkSessionShape.mp4SessionMode
-        val useChunkSessionSource = chunkSessionShape.useChunkSessionSource
+        val useChunkSessionSource = !nativeUsenet && useParallelConnections && !isHls && !isDash
         parallelStartupPrefetchUnlocked.set(!useChunkSessionSource)
         val networkProgressiveFactory: DataSource.Factory = if (useChunkSessionSource) {
-            if (mp4SessionMode) {
-                Log.i(
-                    "PlayerMediaSourceFactory",
-                    "MP4_SESSION engaged: single-connection chunk session " +
-                        "(${MP4_SESSION_CHUNK_BYTES / (1024L * 1024L)} MB chunks) " +
-                        "for progressive MP4 with parallel connections off"
-                )
-            }
-            val okHttpFactory = OkHttpDataSource.Factory(chunkSessionClient(url)).apply {
+            val sessionConnections = parallelConnectionCount
+            val okHttpFactory = OkHttpDataSource.Factory(playbackHttpClient).apply {
                 setDefaultRequestProperties(sanitizedHeaders)
                 if (sanitizedHeaders.none { it.key.equals("User-Agent", ignoreCase = true) }) {
                     setUserAgent(DEFAULT_USER_AGENT)
                 }
             }
-            run {
-                val effectiveConnections = chunkSessionShape.effectiveConnections
-                val effectiveChunkBytes = chunkSessionShape.effectiveChunkBytes
-                ParallelRangeDataSource.Factory(
-                    okHttpFactory,
-                    effectiveConnections,
-                    effectiveChunkBytes,
-                    defaultRequestHeaders = sanitizedHeaders,
-                    useNativeMemory = nuvioPerformanceModeEnabled,
-                    prefetchDepthChunks = computePrefetchDepthChunks(
-                        effectiveConnections,
-                        effectiveChunkBytes,
-                        mp4SessionMode
-                    ),
-                    shouldAllowBackgroundPrefetch = { true },
-                    // MP4 session mode keeps whole-chunk retention: its
-                    // scatter-read cursors revisit regions, and a retained chunk
-                    // makes every repeat visit free.
-                    allowContinuationReopen = !mp4SessionMode,
-                    onResolvedUri = { resolved -> currentVodCacheResolvedUrl = resolved?.toString() }
-                )
-            }
-        } else if (isLoopbackUrl(url)) {
+            val sessionChunkBytes = parallelChunkSizeKb
+                .coerceAtMost(com.nuvio.tv.ui.screens.settings.MemoryBudget.tierMaxChunkMb * 1024)
+                .toLong() * 1024L
+            val effectiveNative =
+                nuvioPerformanceModeEnabled || NuvioEngineConfig.get().isNativeAllocationEnabled()
+            ParallelRangeDataSource.Factory(
+                okHttpFactory,
+                sessionConnections,
+                sessionChunkBytes,
+                useNativeMemory = effectiveNative,
+                prefetchDepthChunks = computePrefetchDepthChunks(
+                    sessionConnections,
+                    sessionChunkBytes
+                ),
+                shouldAllowBackgroundPrefetch = { parallelStartupPrefetchUnlocked.get() },
+                onResolvedUri = { resolved -> currentVodCacheResolvedUrl = resolved?.toString() }
+            )
+        } else if (directLoopback) {
             PlayerPlaybackNetworking.createHttpDataSourceFactory(sanitizedHeaders, useLongReadTimeout = true)
-        } else if (usesAutoSpeedup(
-                enabled = autoSpeedupEnabled,
-                customNetwork = customNetworkEnabled,
-                mediaServer = isMediaServerUrl(url),
-                adaptive = isHls || isDash,
-                slowStart = SlowStartServer.matches(url)
-            )
-        ) {
-            autoSpeedupFactory(context, url, LedgerDataSourceFactory(httpDataSourceFactory), sanitizedHeaders)
         } else {
-            LedgerDataSourceFactory(httpDataSourceFactory)
-        }
-        if (networkProgressiveFactory !is AutoSpeedupDataSource.Factory) AutoSpeedup.end()
-        when {
-            useChunkSessionSource -> PlaybackLanes.useManual(
-                chunkSessionShape.effectiveConnections,
-                chunkSessionShape.effectiveChunkBytes
-            )
-            networkProgressiveFactory is AutoSpeedupDataSource.Factory -> PlaybackLanes.useAuto()
-            else -> PlaybackLanes.clear()
+            httpDataSourceFactory
         }
         val progressiveUpstreamFactory: DataSource.Factory =
             RedirectReportingDataSource.Factory(networkProgressiveFactory, url) { resolvedUrl ->
@@ -476,30 +350,29 @@ internal class PlayerMediaSourceFactory(
                 "requestedCap=${vodCacheMaxBytes / (1024L * 1024L)}MB stats=${vodCacheStatsSnapshot()}"
         )
 
-        val extractorsFactory = customExtractorsFactory ?: DefaultExtractorsFactory()
+        // Blu-ray clips (BDAV) put a 4-byte header before every 188-byte TS packet, which
+        // TsExtractor cannot read. Strip it above the cache, which keeps the source's offsets.
+        val bdav = !isHls && !isDash &&
+            (bluray == BlurayPlaylistResolver.RemoteLayout.BdavClip || BlurayPlaylistResolver.isLikelyBdavM2tsUrl(url))
+        val mediaDataFactory = if (bdav) BdavM2tsDataSourceFactory(progressiveFactory) else progressiveFactory
+        val extractorsFactory = if (bdav) {
+            wrapBdavExtractors(createBdavExtractorsFactory(progressiveFactory), url)
+        } else {
+            customExtractorsFactory ?: DefaultExtractorsFactory()
+        }
         // MediaItem subtitle tracks load through this factory too; route addon subtitles through the
         // subtitle download path so they don't inherit the stream's headers and client.
-        val transferSession = PlaybackByteCounter.beginSource(url, when {
-            isHls || isDash -> PlaybackTransferCoverage.UNAVAILABLE
-            useChunkSessionSource -> PlaybackTransferCoverage.CHUNKED_PARTIAL
-            else -> PlaybackTransferCoverage.PROGRESSIVE
-        })
-        val countedMediaFactory = CountingDataSourceFactory(progressiveFactory, transferSession)
         val defaultSourceFactory = if (subtitleConfigurations.isNotEmpty()) {
-            SubtitleRoutingDataSourceFactory(countedMediaFactory, url, headers, subtitleRoutes)
+            SubtitleRoutingDataSourceFactory(mediaDataFactory, url, headers, subtitleRoutes)
         } else {
-            countedMediaFactory
+            mediaDataFactory
         }
-        // Media-only listeners belong to this source. Adaptive instrumentation remains unavailable;
-        // chunk prestart/retained-session coverage is explicitly partial until reconciled.
-        val defaultFactory = DefaultMediaSourceFactory(
-            LoggingDataSourceFactory(defaultSourceFactory, "PMSF"),
-            extractorsFactory
-        ).apply {
+        val defaultFactory = DefaultMediaSourceFactory(defaultSourceFactory, extractorsFactory).apply {
             setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
             customSubtitleParserFactory?.let { parserFactory ->
                 setSubtitleParserFactory(parserFactory)
             }
+            drmSessionManager?.let { manager -> setDrmSessionManagerProvider { manager } }
         }
         val forceDefaultFactory = customExtractorsFactory != null || customSubtitleParserFactory != null
 
@@ -515,89 +388,74 @@ internal class PlayerMediaSourceFactory(
             isHls && !forceDefaultFactory -> HlsMediaSource.Factory(httpDataSourceFactory)
                 .setAllowChunklessPreparation(true)
                 .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+                .apply { drmSessionManager?.let { manager -> setDrmSessionManagerProvider { manager } } }
                 .createMediaSource(mediaItem)
             isDash && !forceDefaultFactory -> DashMediaSource.Factory(httpDataSourceFactory)
                 .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+                .apply { drmSessionManager?.let { manager -> setDrmSessionManagerProvider { manager } } }
                 .createMediaSource(mediaItem)
             else -> defaultFactory.createMediaSource(mediaItem)
         }
         return wrapAudioDelay(mediaSource = mediaSource, audioDelayUsProvider = audioDelayUsProvider)
     }
 
-    /** Rebuilds of the same stream (a subtitle added, a retry) keep the clamp: it still describes this server. */
-    private fun notePlaybackStart(url: String) {
-        if (playbackStart.isNew(url)) ParallelRangeDataSource.resetRateLimitMirrors()
+    private fun createBdavExtractorsFactory(clipInfoSource: DataSource.Factory): ExtractorsFactory = object : ExtractorsFactory {
+        override fun createExtractors(): Array<Extractor> = arrayOf(createBdavTsExtractor())
+
+        // Called on the loading thread, once per clip, so the CLPI read stays off the main thread.
+        override fun createExtractors(uri: Uri, responseHeaders: Map<String, List<String>>): Array<Extractor> {
+            val info = BlurayClipInfo.info(uri, clipInfoSource)
+            val extractor = createBdavTsExtractor()
+            return arrayOf(if (info.isEmpty) extractor else BlurayClipInfo.ClipInfoExtractor(extractor, info))
+        }
+    }
+
+    private fun createBdavTsExtractor(): Extractor {
+        // Blu-ray carries DTS and TrueHD on HDMV stream types; splice info sections crash SpliceInfoDecoder.
+        val payloadReaders = BdavTsPayloadReaderFactory.withDefaults(
+            DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS or
+                DefaultTsPayloadReaderFactory.FLAG_IGNORE_SPLICE_INFO_STREAM
+        )
+        // Subtitle samples, the disc's PGS among them, are parsed into cues here, as the text renderer expects.
+        return TsExtractor(
+            TsExtractor.MODE_SINGLE_PMT,
+            /* extractorFlags= */ 0,
+            DefaultSubtitleParserFactory(),
+            TimestampAdjuster(0),
+            payloadReaders,
+            BDAV_TIMESTAMP_SEARCH_BYTES
+        )
+    }
+
+    /** One timeline over the playlist's clips, so the seek bar covers the whole feature. */
+    private fun createBlurayPlaylistSource(
+        segmentUrls: List<String>,
+        durationsMs: List<Long>,
+        dataSourceFactory: DataSource.Factory,
+        subtitleConfigurations: List<MediaItem.SubtitleConfiguration>,
+        url: String
+    ): MediaSource {
+        // Each clip's timestamps start again at zero, so only a one-clip playlist matches the
+        // stream's timeline.
+        val clipExtractors = createBdavExtractorsFactory(dataSourceFactory).let { factory ->
+            if (segmentUrls.size == 1) wrapBdavExtractors(factory, url) else factory
+        }
+        val clipFactory = DefaultMediaSourceFactory(BdavM2tsDataSourceFactory(dataSourceFactory), clipExtractors)
+            .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+        val builder = ConcatenatingMediaSource2.Builder()
+        segmentUrls.forEachIndexed { index, segmentUrl ->
+            val clip = MediaItem.Builder().setUri(segmentUrl).setMimeType(MimeTypes.VIDEO_MP2T)
+            // Sidecar subtitles have one timeline; with several clips they would restart at each one.
+            if (segmentUrls.size == 1) clip.setSubtitleConfigurations(subtitleConfigurations)
+            // A progressive clip needs a placeholder duration until it is prepared: the playlist's.
+            val placeholderMs = durationsMs.getOrNull(index)?.takeIf { it > 0 } ?: PLAYLIST_CLIP_PLACEHOLDER_MS
+            builder.add(clipFactory.createMediaSource(clip.build()), placeholderMs)
+        }
+        return builder.build()
     }
 
     fun shutdown() {
-        // Free any chunk buffers retained across seek reopens so native
-        // allocations never outlive the player.
-        AutoSpeedup.end()
         ParallelRangeDataSource.releaseRetainedSession()
-    }
-
-    private fun autoSpeedupFactory(
-        context: Context,
-        url: String,
-        single: DataSource.Factory,
-        headers: Map<String, String>
-    ): DataSource.Factory {
-        HostSpeeds.attach(context.applicationContext.getSharedPreferences("auto_speedup_hosts", Context.MODE_PRIVATE))
-        AutoSpeedup.begin(url, NuvioExoPlayerPerformanceHelper.getDevicePhysicalRamBytes(context))
-        val limits = AutoSpeedup.limits
-        AutoSpeedup.lazyMemory = AutoSpeedup.lazyMemoryFor(limits)
-        val heldLimit: (() -> Long)? = if (AutoSpeedup.lazyMemory) AutoSpeedup::heldLimitBytes else null
-        // The few long downloads keep the playback receive window, unlike the many piece sockets of Custom network.
-        val client = PlayerPlaybackNetworking.createHttpClient(headers).newBuilder()
-            .cookieJar(NuvioApplication.extensionCookieJar)
-            .let(::withChunkSessionTimeouts)
-            .build()
-        val okHttpFactory = OkHttpDataSource.Factory(client).apply {
-            setDefaultRequestProperties(headers)
-            if (headers.none { it.key.equals("User-Agent", ignoreCase = true) }) setUserAgent(DEFAULT_USER_AGENT)
-        }
-        // One chunk session factory per piece size; the size is open until the first requests were timed.
-        val bySize = java.util.concurrent.ConcurrentHashMap<Long, ParallelRangeDataSource.Factory>()
-        fun multiFor(piece: Long): ParallelRangeDataSource.Factory = bySize.getOrPut(piece) {
-            ParallelRangeDataSource.Factory(
-                okHttpFactory,
-                limits.maxDownloads,
-                piece,
-                useNativeMemory = nuvioPerformanceModeEnabled,
-                prefetchDepthChunks = AutoSpeedup.maxDepth(piece),
-                allowContinuationReopen = true,
-                onResolvedUri = { resolved -> currentVodCacheResolvedUrl = resolved?.toString() },
-                defaultRequestHeaders = headers,
-                depthLimit = { AutoSpeedup.depth() },
-                receivedBytes = AutoSpeedup.received,
-                onPiece = AutoSpeedup::onPiece,
-                requestMeter = AutoSpeedup.requests,
-                dropStaleConnections = { client.connectionPool.evictAll() },
-                onRateLimited = { uri, inFlight -> AutoSpeedup.onRateLimited(uri?.toString(), inFlight) },
-                onExtraRefused = { uri, running -> AutoSpeedup.onExtraDownloadRefused(uri?.toString(), running) },
-                onAllFailed = { uri, f -> AutoSpeedup.onAllDownloadsFailed(uri?.toString(), f) },
-                heldLimit = heldLimit
-            )
-        }
-        val pieces = object : AutoSpeedupDataSource.PieceSwitch {
-            override fun source(pieceBytes: Long): DataSource = multiFor(pieceBytes).createDataSource()
-            override fun prestart(pieceBytes: Long, uri: Uri, position: Long): Boolean =
-                multiFor(pieceBytes).prestartAt(uri, position)
-            override fun dropPrestart(uri: Uri) = ParallelRangeDataSource.dropPendingSession(uri)
-            override fun inUse(pieceBytes: Long) = AutoSpeedup.onPieceInUse(pieceBytes)
-        }
-        return AutoSpeedupDataSource.Factory(
-            single = single,
-            multi = { multiFor(AutoSpeedup.fixPiece()).createDataSource() },
-            pieceBytes = { AutoSpeedup.fixPiece() },
-            downloads = { AutoSpeedup.downloads },
-            received = AutoSpeedup.received,
-            onMultiClosed = ParallelRangeDataSource::releaseRetainedSessionIfIdle,
-            multiOpen = AutoSpeedup.multiOpen,
-            onFirstByte = AutoSpeedup::onFirstByte,
-            onOpened = AutoSpeedup::onResolved,
-            pieces = pieces
-        )
     }
 
     // The counters are all zero at playback start, so the start line never shows what the cache
@@ -649,33 +507,46 @@ internal class PlayerMediaSourceFactory(
     }
 
     private fun shouldUseVodCache(url: String): Boolean {
+        if (com.nuvio.tv.core.usenet.UsenetSidecar.isSessionUrl(url)) return false
         val scheme = Uri.parse(url).scheme?.lowercase()
         return scheme == "https" || scheme == "http"
     }
 
-    // Sizing maths shared with the Device Assessment through VodCacheSizing; free space is read once.
+    private fun resolveVodCacheMaxBytes(): Long {
+        val minBytes = PlayerSettings.MIN_VOD_CACHE_SIZE_MB.toLong() * 1024L * 1024L
+        val maxBytes = PlayerSettings.MAX_VOD_CACHE_SIZE_MB.toLong() * 1024L * 1024L
+        val runtimeMaxBytes = resolveRuntimeVodCacheUpperBoundBytes(maxBytes)
+        // Not enough free space to host a useful cache: skip it (0 = caller streams direct).
+        if (runtimeMaxBytes < minBytes) return 0L
+        val manualBytes = vodCacheSizeMb
+            .coerceIn(PlayerSettings.MIN_VOD_CACHE_SIZE_MB, PlayerSettings.MAX_VOD_CACHE_SIZE_MB)
+            .toLong() * 1024L * 1024L
+        val resolvedManualBytes = manualBytes.coerceAtMost(runtimeMaxBytes)
+
+        if (vodCacheSizeMode == VodCacheSizeMode.MANUAL) return resolvedManualBytes
+
+        val freeSpaceBytes = reclaimableSpaceBytes()
+        if (freeSpaceBytes <= 0L) return resolvedManualBytes
+        return resolveAutoVodCacheBytes(freeSpaceBytes, minBytes, runtimeMaxBytes)
+    }
+
     // What the cache already holds is reclaimable, so leaving it out would shrink the cap on every stream.
-    private fun resolveVodCacheMaxBytes(): Long = VodCacheSizing.resolveMaxBytes(
-        freeSpaceBytes = reclaimableVodCacheSpaceBytes(context),
-        mode = vodCacheSizeMode,
-        manualSizeMb = vodCacheSizeMb
-    )
+    private fun reclaimableSpaceBytes(): Long = context.cacheDir.usableSpace + currentVodCacheSpaceBytes()
+
+    private fun resolveRuntimeVodCacheUpperBoundBytes(hardMaxBytes: Long): Long {
+        val freeSpaceBytes = reclaimableSpaceBytes()
+        val headroomAdjusted = if (freeSpaceBytes > VOD_CACHE_FREE_SPACE_RESERVE_BYTES) {
+            freeSpaceBytes - VOD_CACHE_FREE_SPACE_RESERVE_BYTES
+        } else {
+            (freeSpaceBytes * 8L) / 10L
+        }
+        return headroomAdjusted.coerceAtLeast(1L * 1024L * 1024L).coerceAtMost(hardMaxBytes)
+    }
 
     companion object {
         private const val MIME_VIDEO_QUICK_TIME = "video/quicktime"
-        // MP4 session mode: fixed 8 MB chunk, independent of the user's parallel
-        // chunk-size setting: small enough that scatter-read side cursors waste
-        // little per touch, and the retained set (session cap 3 chunks on the
-        // low-RAM tier, 5 otherwise) stays a few tens of MB.
-        internal const val MP4_SESSION_CHUNK_BYTES = 8L * 1024L * 1024L
-        // Only the connection itself. A reachable server answers a connect within a second or
-        // two even after lost packets; a Usenet engine that is slow to send its first bytes is
-        // covered by the read time-out, which stays at 15 s.
-        internal const val CHUNK_CONNECT_TIMEOUT_MS = 6_000L
-
-        internal fun withChunkSessionTimeouts(builder: OkHttpClient.Builder): OkHttpClient.Builder =
-            builder.connectTimeout(CHUNK_CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         private const val ENABLE_VOD_CACHE = true
+        private const val VOD_CACHE_FREE_SPACE_RESERVE_BYTES = 1024L * 1024L * 1024L
         private const val VOD_CACHE_DIR_NAME = "nuvio_vod_cache"
         private const val VOD_CACHE_STALE_PREFIX = "nuvio_vod_cache_stale_"
         // Larger fragments mean fewer files to create, index and delete, which is the part of cache
@@ -687,8 +558,13 @@ internal class PlayerMediaSourceFactory(
         private const val VOD_CACHE_RETAIN_BEHIND_BYTES = 1024L * 1024L * 1024L
         private const val VOD_CACHE_TRIM_STEP_BYTES = 64L * 1024L * 1024L
         private const val LOG_TAG = "PlayerMediaSource"
+        // Blu-ray sends a PCR up to every 100 ms, on its own PID: over 1 MB apart at UHD rates.
+        // A seek probe that sees none gives up and reads on from 5% before the target.
+        private const val BDAV_TIMESTAMP_SEARCH_BYTES = 10_000 * TsExtractor.TS_PACKET_SIZE
+        private const val PLAYLIST_CLIP_PLACEHOLDER_MS = 60_000L
+        private const val AUTO_VOD_CACHE_FLOOR_BYTES = 2L * 1024L * 1024L * 1024L
         internal const val DEFAULT_USER_AGENT =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+            "Mozilla/5.0 (Linux; Android 13; Android TV) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
         private const val MIME_PROBE_CACHE_SIZE = 64
@@ -830,34 +706,6 @@ internal class PlayerMediaSourceFactory(
             return host == "127.0.0.1" || host == "::1" || host.equals("localhost", ignoreCase = true)
         }
 
-        /** Parallel connections, with performance mode's deeper window: never on a media server. */
-        internal fun usesParallelConnections(setting: Boolean, mediaServer: Boolean): Boolean = setting && !mediaServer
-
-        /**
-         * Automatic speed-up on a progressive stream: not with Custom network on (the user's own settings win), not on a
-         * media server, and not on a slow-start engine, whose pieces would each wait for the engine to fetch.
-         */
-        internal fun usesAutoSpeedup(
-            enabled: Boolean,
-            customNetwork: Boolean,
-            mediaServer: Boolean,
-            adaptive: Boolean,
-            slowStart: Boolean
-        ): Boolean = enabled && !customNetwork && !mediaServer && !adaptive && !slowStart
-
-        /**
-         * Progressive MP4 on the single-connection chunk session. Not on a media server, where it would keep two
-         * chunks in flight, and not on a loopback engine, which can hold a read while it fetches pieces: both take the
-         * plain path.
-         */
-        internal fun usesMp4Session(
-            parallel: Boolean,
-            mediaServer: Boolean,
-            adaptive: Boolean,
-            mimeType: String?,
-            url: String
-        ): Boolean = !parallel && !mediaServer && !adaptive && mimeType == MimeTypes.VIDEO_MP4 && !isLoopbackUrl(url)
-
         fun parseHeaders(headers: String?): Map<String, String> {
             if (headers.isNullOrEmpty()) return emptyMap()
 
@@ -934,10 +782,7 @@ internal class PlayerMediaSourceFactory(
 
         // A fifth of free space is too small on low-storage devices to hold the window a large remux keeps seeking back into.
         internal fun resolveAutoVodCacheBytes(freeSpaceBytes: Long, minBytes: Long, runtimeMaxBytes: Long): Long =
-            VodCacheSizing.autoBytes(freeSpaceBytes, minBytes, runtimeMaxBytes)
-
-        internal fun reclaimableVodCacheSpaceBytes(context: Context): Long =
-            context.cacheDir.usableSpace + currentVodCacheSpaceBytes()
+            maxOf(AUTO_VOD_CACHE_FLOOR_BYTES, freeSpaceBytes / 5L).coerceIn(minBytes, runtimeMaxBytes)
 
         private fun createVodCache(context: Context, dir: File, maxBytes: Long): SimpleCache? {
             var cache: SimpleCache? = null
@@ -1116,10 +961,18 @@ internal class PlayerMediaSourceFactory(
             }
         }
 
+        internal fun mimeTypeFromDeclaredType(type: String?): String? =
+            when (type?.trim()?.lowercase(Locale.US)) {
+                "hls", "m3u8" -> MimeTypes.APPLICATION_M3U8
+                "dash", "mpd" -> MimeTypes.APPLICATION_MPD
+                else -> null
+            }
+
         internal fun inferMimeType(
             url: String,
             filename: String?,
-            responseHeaders: Map<String, String>? = null
+            responseHeaders: Map<String, String>? = null,
+            declaredType: String? = null
         ): String? {
             val adaptiveMime = inferAdaptiveMimeTypeFromPath(filename)
                 ?: inferAdaptiveMimeTypeFromPath(url)
@@ -1127,7 +980,8 @@ internal class PlayerMediaSourceFactory(
                 return adaptiveMime
             }
 
-            return inferMimeTypeFromResponseHeaders(responseHeaders)
+            return mimeTypeFromDeclaredType(declaredType)
+                ?: inferMimeTypeFromResponseHeaders(responseHeaders)
                 ?: inferMimeTypeFromPath(filename)
                 ?: inferMimeTypeFromPath(url)
         }
@@ -1194,6 +1048,31 @@ internal class PlayerMediaSourceFactory(
             )
         }
 
+        /** The feature playlist of a Blu-ray clip served over HTTP, when it names more clips than this one. */
+        suspend fun probeBlurayDisc(
+            url: String,
+            headers: Map<String, String> = emptyMap()
+        ): BlurayPlaylistResolver.DiscProbe? = withContext(Dispatchers.IO) {
+            BlurayPlaylistResolver.probeDisc(url, sanitizeHeaders(headers), PlayerPlaybackNetworking.playbackHttpClient)
+        }
+
+        suspend fun probeBlurayTitleLanguages(
+            title: BlurayPlaylistResolver.RemoteLayout.Playlist,
+            headers: Map<String, String> = emptyMap()
+        ): Pair<List<String>, List<String>> = withContext(Dispatchers.IO) {
+            runCatching {
+                BlurayPlaylistResolver.titleLanguages(title, sanitizeHeaders(headers), PlayerPlaybackNetworking.playbackHttpClient)
+            }.getOrDefault(emptyList<String>() to emptyList())
+        }
+
+        /** Looks for a Blu-ray behind an HTTP stream that failed to parse. Never runs before playback. */
+        suspend fun probeBlurayLayout(
+            url: String,
+            headers: Map<String, String> = emptyMap()
+        ): BlurayPlaylistResolver.RemoteLayout? = withContext(Dispatchers.IO) {
+            BlurayPlaylistResolver.probeHttp(url, sanitizeHeaders(headers), PlayerPlaybackNetworking.playbackHttpClient)
+        }
+
         suspend fun probeNetworkMimeType(
             url: String,
             headers: Map<String, String> = emptyMap()
@@ -1202,6 +1081,7 @@ internal class PlayerMediaSourceFactory(
                 return@withContext null
             }
             val sanitizedHeaders = sanitizeHeaders(headers)
+            val probeClient = PlayerPlaybackNetworking.createHttpClient(defaultHeaders = sanitizedHeaders)
             val methods = listOf("HEAD", "GET")
             for (method in methods) {
                 runCatching {
@@ -1218,7 +1098,7 @@ internal class PlayerMediaSourceFactory(
                         requestBuilder.header("User-Agent", DEFAULT_USER_AGENT)
                     }
 
-                    PlayerPlaybackNetworking.playbackHttpClient.newCall(requestBuilder.build()).execute().use { response ->
+                    probeClient.newCall(requestBuilder.build()).execute().use { response ->
                         if (!response.isSuccessful && response.code !in 200..308) {
                             return@use null
                         }
@@ -1304,7 +1184,10 @@ internal class PlayerMediaSourceFactory(
 
             query.split('&').forEach { parameter ->
                 val key = parameter.substringBefore('=', missingDelimiterValue = "").trim()
-                val value = parameter.substringAfter('=', missingDelimiterValue = "").trim()
+                val rawValue = parameter.substringAfter('=', missingDelimiterValue = "").trim()
+                val value = runCatching {
+                    URLDecoder.decode(rawValue.replace("+", "%2B"), Charsets.UTF_8.name())
+                }.getOrDefault(rawValue).lowercase(Locale.US)
                 if (key.isBlank() || value.isBlank()) return@forEach
 
                 when (key) {
@@ -1446,49 +1329,7 @@ internal class PlayerMediaSourceFactory(
     }
 }
 
-/** Tells a new playback from a rebuild of the one already playing (same URL). */
-internal class NewPlaybackGate {
-    private var url: String? = null
-
-    @Synchronized
-    fun isNew(url: String): Boolean {
-        if (url == this.url) return false
-        this.url = url
-        return true
-    }
-}
-
-/** A 429 whose Retry-After is long enough that waiting on it is no use: the time left in ms, else null. */
-internal fun longRefusalMs(code: Int, retryAfter: String?): Long? =
-    if (code != 429) null
-    else ParallelRangeRetryAfter.parseHeaderMs(retryAfter)?.takeIf { it >= com.nuvio.tv.core.player.thumbnail.RequestBudget.LONG_WAIT_MS }
-
-internal fun longRefusalMs(http: androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException): Long? =
-    longRefusalMs(http.responseCode, http.headerFields.entries
-        .firstOrNull { it.key?.equals("Retry-After", ignoreCase = true) == true }?.value?.firstOrNull()?.trim())
-
-private fun isLongRefusal(http: androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException): Boolean =
-    longRefusalMs(http) != null
-
 private class PlayerLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy(6) {
-
-    // Monotonic ms of the last 429/503 seen and the
-    // start of the current continuous rate-limit streak. Shared across every MediaPeriod
-    // that uses this single policy instance; AtomicLong because getRetryDelayMsFor runs on
-    // the loader thread and getMinimumLoadableRetryCount on the playback thread. 0L = idle.
-    private val rateLimitLastHitMs = java.util.concurrent.atomic.AtomicLong(0L)
-    private val rateLimitStreakStartMs = java.util.concurrent.atomic.AtomicLong(0L)
-
-    private companion object {
-        // No 429/503 for this long -> the streak is considered ended and resets.
-        private const val RATE_LIMIT_STREAK_QUIET_RESET_MS = 10_000L
-        // A continuous throttle with zero successful progress longer than this is treated
-        // as a dead stream: surface one clean fatal so mid-play source failover can act.
-        // A longer ceiling delays failover on a dead stream; a shorter one gives up on
-        // rate-limit storms that would have recovered.
-        private const val RATE_LIMIT_STREAK_CEILING_MS = 120_000L
-    }
-
     override fun getFallbackSelectionFor(
         fallbackOptions: LoadErrorHandlingPolicy.FallbackOptions,
         loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo
@@ -1523,48 +1364,6 @@ private class PlayerLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy(6) 
                 return androidx.media3.common.C.TIME_UNSET
             }
         }
-        // A server naming a long wait keeps refusing until it ends: the next source is the way on.
-        if (httpException != null && isLongRefusal(httpException)) {
-            return androidx.media3.common.C.TIME_UNSET
-        }
-        // 429/503 is transient server rate-limiting, not
-        // a dead stream. ParallelRangeDataSource already backs off (Retry-After / AIMD depth)
-        // and only surfaces to media3 once its own budget is spent; a capped loader retry
-        // count would then turn it into a fatal Source error. Track the streak and keep
-        // retrying (count uncapped in getMinimumLoadableRetryCount) until the throttle has
-        // made zero progress for the ceiling duration, then give up cleanly. The
-        // retry delay is set explicitly (NOT via super) because the base policy may treat
-        // some response codes (e.g. 503) as permanent -> TIME_UNSET -> instant fatal.
-        if (httpException != null &&
-            (httpException.responseCode == 429 || httpException.responseCode == 503)) {
-            val now = android.os.SystemClock.elapsedRealtime()
-            val last = rateLimitLastHitMs.getAndSet(now)
-            if (last == 0L || now - last > RATE_LIMIT_STREAK_QUIET_RESET_MS) {
-                rateLimitStreakStartMs.set(now)
-            }
-            val streakMs = now - rateLimitStreakStartMs.get()
-            if (streakMs > RATE_LIMIT_STREAK_CEILING_MS) {
-                Log.w(
-                    "NuvioLoadErrPolicy",
-                    "Rate-limit streak ${streakMs}ms > ceiling; giving up (clean fatal for failover)"
-                )
-                rateLimitLastHitMs.set(0L)
-                return androidx.media3.common.C.TIME_UNSET
-            }
-            return minOf(1000L * loadErrorInfo.errorCount, 5_000L)
-        }
-
-        // NuvioTV fork: a malformed-container error (a Usenet zero-fill hole the
-        // extractor resync could not clear) will not un-malform on retry - the same
-        // bytes fail identically. Surface it immediately (no backoff retries) so the
-        // player's mid-play failover can switch sources, matching the permanent-HTTP
-        // handling above. Recoverable holes never reach here (the extractor swallows
-        // them), so only genuinely unrecoverable corruption is short-circuited.
-        val malformed = loadErrorInfo.exception.findCause<androidx.media3.common.ParserException>() != null ||
-            loadErrorInfo.exception.findCause<IllegalStateException>()?.message?.contains("varint") == true
-        if (malformed) {
-            return androidx.media3.common.C.TIME_UNSET
-        }
         val timeout = loadErrorInfo.exception.findCause<SocketTimeoutException>() != null
         return if (timeout) {
             when (loadErrorInfo.errorCount) {
@@ -1573,21 +1372,6 @@ private class PlayerLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy(6) 
                 else -> 3000L
             }
         } else super.getRetryDelayMsFor(loadErrorInfo)
-    }
-
-    override fun getMinimumLoadableRetryCount(dataType: Int): Int {
-        val last = rateLimitLastHitMs.get()
-        if (last != 0L) {
-            val now = android.os.SystemClock.elapsedRealtime()
-            if (now - last <= RATE_LIMIT_STREAK_QUIET_RESET_MS &&
-                now - rateLimitStreakStartMs.get() <= RATE_LIMIT_STREAK_CEILING_MS
-            ) {
-                // Active throttle streak within budget: never fatal on the retry count.
-                // getRetryDelayMsFor owns the give-up (ceiling -> C.TIME_UNSET).
-                return Int.MAX_VALUE
-            }
-        }
-        return super.getMinimumLoadableRetryCount(dataType)
     }
 }
 

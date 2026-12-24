@@ -7,10 +7,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 
+import com.nuvio.tv.core.util.openLink
 import com.nuvio.tv.ui.theme.NuvioTheme
 
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -63,7 +62,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -88,6 +87,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.nuvio.tv.core.util.firstGraphemeOrNull
 
 private val SUPPORT_URL: String
     get() = BuildConfig.SUPPORT_URL
@@ -269,7 +269,7 @@ private fun SupportersContentPanel(
         modifier = modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(28.dp))
-            .background(Color.Black.copy(alpha = 0.85f))
+            .background(NuvioTheme.colors.BackgroundElevated)
             .border(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border, RoundedCornerShape(28.dp))
             .padding(NuvioTheme.spacing.xl),
         verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -604,12 +604,12 @@ private fun TabErrorState(
                 onClick = onRetry,
                 modifier = Modifier
                     .focusRequester(retryFocusRequester)
-                    .focusProperties { left = leftFocusRequester },
+                    .focusProperties { start = leftFocusRequester },
                 colors = ButtonDefaults.colors(
-                    containerColor = Color.White.copy(alpha = 0.14f),
-                    focusedContainerColor = Color.White.copy(alpha = 0.24f),
-                    contentColor = Color.White,
-                    focusedContentColor = Color.White
+                    containerColor = NuvioTheme.colors.Secondary,
+                    focusedContainerColor = NuvioTheme.colors.SecondaryVariant,
+                    contentColor = NuvioTheme.colors.OnSecondary,
+                    focusedContentColor = NuvioTheme.colors.OnSecondaryVariant
                 ),
                 shape = ButtonDefaults.shape(RoundedCornerShape(50))
             ) {
@@ -635,13 +635,13 @@ private fun SupporterCard(
             .fillMaxWidth()
             .focusRequester(focusRequester)
             .focusProperties {
-                left = leftFocusRequester
+                start = leftFocusRequester
                 if (upFocusRequester != null) up = upFocusRequester
             }
             .onFocusChanged { isFocused = it.isFocused },
         colors = CardDefaults.colors(
-            containerColor = Color.Black.copy(alpha = 0.85f),
-            focusedContainerColor = Color.Black.copy(alpha = 0.85f)
+            containerColor = NuvioTheme.colors.BackgroundCard,
+            focusedContainerColor = NuvioTheme.colors.BackgroundCard
         ),
         border = CardDefaults.border(
             border = Border(
@@ -649,7 +649,7 @@ private fun SupporterCard(
                 shape = RoundedCornerShape(22.dp)
             ),
             focusedBorder = Border(
-                border = BorderStroke(NuvioTheme.spacing.xxs, Color.White),
+                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
                 shape = RoundedCornerShape(22.dp)
             )
         ),
@@ -700,7 +700,7 @@ private fun SupporterCard(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                 contentDescription = null,
-                tint = if (isFocused) Color.White else NuvioTheme.colors.TextTertiary,
+                tint = if (isFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.TextTertiary,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -723,13 +723,13 @@ private fun SponsorCard(
             .fillMaxWidth()
             .focusRequester(focusRequester)
             .focusProperties {
-                left = leftFocusRequester
+                start = leftFocusRequester
                 if (upFocusRequester != null) up = upFocusRequester
             }
             .onFocusChanged { isFocused = it.isFocused },
         colors = CardDefaults.colors(
-            containerColor = Color.Black.copy(alpha = 0.85f),
-            focusedContainerColor = Color.Black.copy(alpha = 0.85f)
+            containerColor = NuvioTheme.colors.BackgroundCard,
+            focusedContainerColor = NuvioTheme.colors.BackgroundCard
         ),
         border = CardDefaults.border(
             border = Border(
@@ -737,7 +737,7 @@ private fun SponsorCard(
                 shape = RoundedCornerShape(22.dp)
             ),
             focusedBorder = Border(
-                border = BorderStroke(NuvioTheme.spacing.xxs, Color.White),
+                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
                 shape = RoundedCornerShape(22.dp)
             )
         ),
@@ -769,7 +769,7 @@ private fun SponsorCard(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                 contentDescription = null,
-                tint = if (isFocused) Color.White else NuvioTheme.colors.TextTertiary,
+                tint = if (isFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.TextTertiary,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -792,13 +792,13 @@ private fun ContributorCard(
             .fillMaxWidth()
             .focusRequester(focusRequester)
             .focusProperties {
-                left = leftFocusRequester
+                start = leftFocusRequester
                 if (upFocusRequester != null) up = upFocusRequester
             }
             .onFocusChanged { isFocused = it.isFocused },
         colors = CardDefaults.colors(
-            containerColor = Color.Black.copy(alpha = 0.85f),
-            focusedContainerColor = Color.Black.copy(alpha = 0.85f)
+            containerColor = NuvioTheme.colors.BackgroundCard,
+            focusedContainerColor = NuvioTheme.colors.BackgroundCard
         ),
         border = CardDefaults.border(
             border = Border(
@@ -806,7 +806,7 @@ private fun ContributorCard(
                 shape = RoundedCornerShape(22.dp)
             ),
             focusedBorder = Border(
-                border = BorderStroke(NuvioTheme.spacing.xxs, Color.White),
+                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
                 shape = RoundedCornerShape(22.dp)
             )
         ),
@@ -847,7 +847,7 @@ private fun ContributorCard(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                 contentDescription = null,
-                tint = if (isFocused) Color.White else NuvioTheme.colors.TextTertiary,
+                tint = if (isFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.TextTertiary,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -878,7 +878,7 @@ private fun NameAvatar(
     label: String,
     modifier: Modifier = Modifier
 ) {
-    val initial = label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+    val initial = label.firstGraphemeOrNull()?.uppercase() ?: "?"
 
     Box(
         modifier = modifier
@@ -919,7 +919,7 @@ private fun PersonAvatar(
     ) {
         if (avatarUrl.isNullOrBlank() || painter.state.collectAsState().value is AsyncImagePainter.State.Error) {
             Text(
-                text = label.take(1).uppercase(),
+                text = label.firstGraphemeOrNull()?.uppercase().orEmpty(),
                 style = MaterialTheme.typography.titleMedium,
                 color = NuvioTheme.colors.TextPrimary,
                 fontWeight = FontWeight.SemiBold
@@ -957,7 +957,7 @@ private fun RowScope.SupportersTabButton(
             }
             .then(
                 if (leftFocusRequester != null) {
-                    Modifier.focusProperties { left = leftFocusRequester }
+                    Modifier.focusProperties { start = leftFocusRequester }
                 } else {
                     Modifier
                 }
@@ -967,20 +967,20 @@ private fun RowScope.SupportersTabButton(
                 if (state.isFocused) onClick()
             },
         colors = CardDefaults.colors(
-            containerColor = if (selected) Color.Black.copy(alpha = 0.85f) else NuvioTheme.colors.Background,
-            focusedContainerColor = Color.Black.copy(alpha = 0.85f)
+            containerColor = if (selected) NuvioTheme.colors.BackgroundCard else NuvioTheme.colors.Background,
+            focusedContainerColor = NuvioTheme.colors.BackgroundCard
         ),
         border = CardDefaults.border(
             border = if (selected) {
                 Border(
-                    border = BorderStroke(NuvioTheme.spacing.hairline, Color.White.copy(alpha = 0.8f)),
+                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.hairline, alpha = 0.8f),
                     shape = RoundedCornerShape(999.dp)
                 )
             } else {
                 Border.None
             },
             focusedBorder = Border(
-                border = BorderStroke(NuvioTheme.spacing.xxs, Color.White),
+                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
                 shape = RoundedCornerShape(999.dp)
             )
         ),
@@ -1060,17 +1060,15 @@ private fun SponsorDetailsDialog(
             Button(
                 onClick = {
                     val channelUrl = sponsor.channelUrl ?: return@Button
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(channelUrl)))
-                    }
+                    context.openLink(channelUrl)
                 },
                 enabled = sponsor.channelUrl != null,
                 modifier = Modifier.focusRequester(primaryFocusRequester),
                 colors = ButtonDefaults.colors(
-                    containerColor = Color.White.copy(alpha = 0.14f),
-                    focusedContainerColor = Color.White.copy(alpha = 0.24f),
-                    contentColor = Color.White,
-                    focusedContentColor = Color.White
+                    containerColor = NuvioTheme.colors.Secondary,
+                    focusedContainerColor = NuvioTheme.colors.SecondaryVariant,
+                    contentColor = NuvioTheme.colors.OnSecondary,
+                    focusedContentColor = NuvioTheme.colors.OnSecondaryVariant
                 ),
                 shape = ButtonDefaults.shape(RoundedCornerShape(50))
             ) {
@@ -1080,10 +1078,10 @@ private fun SponsorDetailsDialog(
             Button(
                 onClick = onDismiss,
                 colors = ButtonDefaults.colors(
-                    containerColor = Color.Black.copy(alpha = 0.85f),
-                    focusedContainerColor = Color.White.copy(alpha = 0.14f),
+                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    focusedContainerColor = NuvioTheme.colors.FocusBackground,
                     contentColor = NuvioTheme.colors.TextPrimary,
-                    focusedContentColor = Color.White
+                    focusedContentColor = NuvioTheme.colors.Primary
                 ),
                 shape = ButtonDefaults.shape(RoundedCornerShape(50))
             ) {
@@ -1134,16 +1132,14 @@ private fun SupporterDetailsDialog(
         Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
             Button(
                 onClick = {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SUPPORT_URL)))
-                    }
+                    context.openLink(SUPPORT_URL)
                 },
                 modifier = Modifier.focusRequester(primaryFocusRequester),
                 colors = ButtonDefaults.colors(
-                    containerColor = Color.White.copy(alpha = 0.14f),
-                    focusedContainerColor = Color.White.copy(alpha = 0.24f),
-                    contentColor = Color.White,
-                    focusedContentColor = Color.White
+                    containerColor = NuvioTheme.colors.Secondary,
+                    focusedContainerColor = NuvioTheme.colors.SecondaryVariant,
+                    contentColor = NuvioTheme.colors.OnSecondary,
+                    focusedContentColor = NuvioTheme.colors.OnSecondaryVariant
                 ),
                 shape = ButtonDefaults.shape(RoundedCornerShape(50))
             ) {
@@ -1153,10 +1149,10 @@ private fun SupporterDetailsDialog(
             Button(
                 onClick = onDismiss,
                 colors = ButtonDefaults.colors(
-                    containerColor = Color.Black.copy(alpha = 0.85f),
-                    focusedContainerColor = Color.White.copy(alpha = 0.14f),
+                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    focusedContainerColor = NuvioTheme.colors.FocusBackground,
                     contentColor = NuvioTheme.colors.TextPrimary,
-                    focusedContentColor = Color.White
+                    focusedContentColor = NuvioTheme.colors.Primary
                 ),
                 shape = ButtonDefaults.shape(RoundedCornerShape(50))
             ) {
@@ -1244,19 +1240,15 @@ private fun ContributorDetailsDialog(
             Button(
                 onClick = {
                     val profileUrl = contributor.profileUrl ?: return@Button
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(profileUrl))
-                        )
-                    }
+                    context.openLink(profileUrl)
                 },
                 enabled = contributor.profileUrl != null,
                 modifier = Modifier.focusRequester(primaryFocusRequester),
                 colors = ButtonDefaults.colors(
-                    containerColor = Color.White.copy(alpha = 0.14f),
-                    focusedContainerColor = Color.White.copy(alpha = 0.24f),
-                    contentColor = Color.White,
-                    focusedContentColor = Color.White
+                    containerColor = NuvioTheme.colors.Secondary,
+                    focusedContainerColor = NuvioTheme.colors.SecondaryVariant,
+                    contentColor = NuvioTheme.colors.OnSecondary,
+                    focusedContentColor = NuvioTheme.colors.OnSecondaryVariant
                 ),
                 shape = ButtonDefaults.shape(RoundedCornerShape(50))
             ) {
@@ -1267,10 +1259,10 @@ private fun ContributorDetailsDialog(
                 Button(
                     onClick = { showSupportQr = !showSupportQr },
                     colors = ButtonDefaults.colors(
-                        containerColor = Color.Black.copy(alpha = 0.85f),
-                        focusedContainerColor = Color.White.copy(alpha = 0.14f),
+                        containerColor = NuvioTheme.colors.BackgroundCard,
+                        focusedContainerColor = NuvioTheme.colors.FocusBackground,
                         contentColor = NuvioTheme.colors.TextPrimary,
-                        focusedContentColor = Color.White
+                        focusedContentColor = NuvioTheme.colors.Primary
                     ),
                     shape = ButtonDefaults.shape(RoundedCornerShape(50))
                 ) {
@@ -1289,10 +1281,10 @@ private fun ContributorDetailsDialog(
             Button(
                 onClick = onDismiss,
                 colors = ButtonDefaults.colors(
-                    containerColor = Color.Black.copy(alpha = 0.85f),
-                    focusedContainerColor = Color.White.copy(alpha = 0.14f),
+                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    focusedContainerColor = NuvioTheme.colors.FocusBackground,
                     contentColor = NuvioTheme.colors.TextPrimary,
-                    focusedContentColor = Color.White
+                    focusedContentColor = NuvioTheme.colors.Primary
                 ),
                 shape = ButtonDefaults.shape(RoundedCornerShape(50))
             ) {

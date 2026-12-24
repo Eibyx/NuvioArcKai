@@ -1,36 +1,26 @@
 package com.nuvio.tv.ui.theme
 
-import com.nuvio.tv.domain.model.DeviceUiPreferences
-import com.nuvio.tv.domain.model.InterfaceExperience
-import com.nuvio.tv.ui.v2.appearance.LocalDeviceUiPreferences
-import com.nuvio.tv.ui.v2.appearance.LocalResolvedAppearance
-import com.nuvio.tv.ui.v2.appearance.LocalUiScaleDecision
-import com.nuvio.tv.ui.v2.appearance.LocalV2Appearance
-import com.nuvio.tv.ui.v2.appearance.ResolvedAppearance
-import com.nuvio.tv.ui.v2.appearance.v2Palette
-import com.nuvio.tv.ui.v2.scale.UiScaleDecision
-import com.nuvio.tv.ui.v2.quality.GlassQualityTokens
-import com.nuvio.tv.ui.v2.quality.LocalGlassTokens
-import com.nuvio.tv.ui.v2.quality.LocalVisualQuality
-import com.nuvio.tv.ui.v2.quality.VisualQualityDecision
-import com.nuvio.tv.ui.v2.quality.VisualQualityTier
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Typography
 import androidx.tv.material3.darkColorScheme
+import androidx.tv.material3.lightColorScheme
+import com.nuvio.tv.core.fonts.OwnFontStore
 import com.nuvio.tv.domain.model.AppFont
 import com.nuvio.tv.domain.model.AppTheme
-import com.nuvio.tv.ui.brand.ArcPalette
 import com.nuvio.tv.domain.model.CustomThemeColors
+import com.nuvio.tv.ui.kai.KaiAppearance
 import com.nuvio.tv.domain.model.SettingsUiStyle
-import com.nuvio.tv.domain.model.SettingsPresentation
 
 data class NuvioExtendedColors(
     val backgroundElevated: Color,
@@ -60,11 +50,11 @@ val LocalNuvioExtendedColors = staticCompositionLocalOf {
 
 val LocalNuvioTextStyles = staticCompositionLocalOf { NuvioTextStyles }
 
-val LocalAppTheme = staticCompositionLocalOf { AppTheme.GLASS }
+val LocalAppTheme = staticCompositionLocalOf { AppTheme.NUVIO }
 
-val LocalThemePalette = staticCompositionLocalOf { ThemeColors.White }
+val LocalThemePalette = staticCompositionLocalOf { ThemeColors.Nuvio }
 
-val LocalArcPalette = staticCompositionLocalOf { ArcPalette.Glass }
+private val LocalDarkPalette = staticCompositionLocalOf { ThemeColors.Nuvio }
 
 val LocalSettingsUiStyle = staticCompositionLocalOf { SettingsUiStyle.CLASSIC }
 
@@ -75,58 +65,139 @@ val LocalNuvioFocusRingStyle = staticCompositionLocalOf {
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun NuvioTheme(
-    appTheme: AppTheme = AppTheme.GLASS,
+    appTheme: AppTheme = AppTheme.WHITE,
     appFont: AppFont = AppFont.INTER,
     amoledMode: Boolean = false,
     amoledSurfacesMode: Boolean = false,
     settingsUiStyle: SettingsUiStyle = SettingsUiStyle.CLASSIC,
     customThemeColors: CustomThemeColors = CustomThemeColors.Default,
-    uiScalePercent: Int = 100,
-    presentation: ResolvedAppearance? = null,
+    lightMode: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val appearance = presentation?.appearance?.takeIf {
-        presentation.device.interfaceExperience == InterfaceExperience.NUVIO_V2
-    }
-    val originalPalette = remember(appTheme, customThemeColors) {
+    val darkPalette = remember(appTheme, customThemeColors) {
         ThemeColors.getColorPalette(appTheme, customThemeColors)
     }
-    val palette = remember(originalPalette, appearance, appTheme) {
-        if (appearance == null) originalPalette else v2Palette(originalPalette, appearance, appTheme)
+    val ownFont = rememberOwnFont()
+    val typography = remember(appFont, ownFont) { buildNuvioTypography(ownFont ?: getFontFamily(appFont)) }
+    CompositionLocalProvider(
+        LocalAppTheme provides appTheme,
+        LocalDarkPalette provides darkPalette,
+        LocalSettingsUiStyle provides settingsUiStyle
+    ) {
+        ThemedColors(
+            palette = if (lightMode) remember(darkPalette) { darkPalette.toLight() } else darkPalette,
+            typography = typography,
+            amoledMode = amoledMode && !lightMode,
+            amoledSurfacesMode = amoledSurfacesMode && !lightMode,
+            isLight = lightMode,
+            content = content
+        )
     }
-    val quality = presentation?.quality ?: VisualQualityDecision(VisualQualityTier.PERFORMANCE, "Not assessed", false)
-    val glassTokens = remember(quality, presentation?.playbackActive, appearance?.visualStyle, appearance?.glassBlurStrengthPercent) {
-        val base = GlassQualityTokens.resolve(quality, presentation?.playbackActive == true)
-        if (appearance?.visualStyle == com.nuvio.tv.domain.model.VisualStyle.CINEMATIC_GLASS) {
-            base.withBlurStrength(appearance.glassBlurStrengthPercent)
-        } else base
+}
+
+/** The font the user brought, or null while the app uses one of its own. */
+@Composable
+private fun rememberOwnFont(): FontFamily? {
+    val family = KaiAppearance.ownFont ?: return null
+    val store = OwnFontStore.get(LocalContext.current)
+    val files by store.files.collectAsState()
+    return remember(family, files) { store.fontFamily(family) }
+}
+
+/**
+ * The same theme with see-through surfaces, for the screens that lie on the colours of an artwork:
+ * their cards, rows and fields become sheets of glass, and none of them paints its own background.
+ */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun NuvioGlassTheme(content: @Composable () -> Unit) {
+    val palette = NuvioTheme.palette
+    val light = NuvioTheme.colors.isLight
+    val cards = KaiAppearance.cards
+    if (palette.background == Color.Transparent) {
+        content()
+        return
     }
+    ThemedColors(
+        palette = remember(palette, light, cards) { palette.toGlass(light, cards) },
+        typography = MaterialTheme.typography,
+        amoledMode = false,
+        amoledSurfacesMode = false,
+        isLight = light,
+        content = content
+    )
+}
+
+/** The same theme on dark, whatever the app shows: what sits on top of a video. */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun NuvioDarkTheme(content: @Composable () -> Unit) {
+    if (!NuvioTheme.colors.isLight && NuvioTheme.palette.background != Color.Transparent) {
+        content()
+        return
+    }
+    ThemedColors(
+        palette = LocalDarkPalette.current,
+        typography = MaterialTheme.typography,
+        amoledMode = false,
+        amoledSurfacesMode = false,
+        isLight = false,
+        content = content
+    )
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun ThemedColors(
+    palette: ThemeColorPalette,
+    typography: Typography,
+    amoledMode: Boolean,
+    amoledSurfacesMode: Boolean,
+    isLight: Boolean,
+    content: @Composable () -> Unit
+) {
     val focusRingStyle = remember(palette) { createFocusRingStyle(palette) }
-    val arcPalette = remember(appTheme, customThemeColors) { ArcPalette.forTheme(appTheme, customThemeColors) }
-    // This identity-valued static local otherwise invalidates the whole destination
-    // when unrelated Activity state (for example playback ownership) changes.
-    val colorScheme = remember(palette, amoledMode, amoledSurfacesMode, appearance != null) { NuvioColorScheme(
-        palette = palette,
-        amoledMode = appearance == null && amoledMode,
-        amoledSurfacesMode = appearance == null && amoledSurfacesMode,
-        glassPresentation = appearance != null
-    ) }
-    val typography = remember(appFont) { buildNuvioTypography(getFontFamily(appFont)) }
+    val colorScheme = remember(palette, amoledMode, amoledSurfacesMode, isLight) {
+        NuvioColorScheme(
+            palette = palette,
+            amoledMode = amoledMode,
+            amoledSurfacesMode = amoledSurfacesMode,
+            isLight = isLight
+        )
+    }
     val textStyles = remember(typography) { buildNuvioTextStyles(typography) }
 
-    val materialColorScheme = darkColorScheme(
-        primary = colorScheme.Primary,
-        onPrimary = colorScheme.OnPrimary,
-        secondary = colorScheme.Secondary,
-        onSecondary = colorScheme.OnSecondary,
-        background = colorScheme.Background,
-        surface = colorScheme.Surface,
-        surfaceVariant = colorScheme.SurfaceVariant,
-        onBackground = colorScheme.TextPrimary,
-        onSurface = colorScheme.TextPrimary,
-        onSurfaceVariant = colorScheme.TextSecondary,
-        error = colorScheme.Error
-    )
+    val materialColorScheme = remember(colorScheme) {
+        if (isLight) {
+            lightColorScheme(
+                primary = colorScheme.Primary,
+                onPrimary = colorScheme.OnPrimary,
+                secondary = colorScheme.Secondary,
+                onSecondary = colorScheme.OnSecondary,
+                background = colorScheme.Background,
+                surface = colorScheme.Surface,
+                surfaceVariant = colorScheme.SurfaceVariant,
+                onBackground = colorScheme.TextPrimary,
+                onSurface = colorScheme.TextPrimary,
+                onSurfaceVariant = colorScheme.TextSecondary,
+                error = colorScheme.Error
+            )
+        } else {
+            darkColorScheme(
+                primary = colorScheme.Primary,
+                onPrimary = colorScheme.OnPrimary,
+                secondary = colorScheme.Secondary,
+                onSecondary = colorScheme.OnSecondary,
+                background = colorScheme.Background,
+                surface = colorScheme.Surface,
+                surfaceVariant = colorScheme.SurfaceVariant,
+                onBackground = colorScheme.TextPrimary,
+                onSurface = colorScheme.TextPrimary,
+                onSurfaceVariant = colorScheme.TextSecondary,
+                error = colorScheme.Error
+            )
+        }
+    }
 
     val extendedColors = NuvioExtendedColors(
         backgroundElevated = colorScheme.BackgroundElevated,
@@ -139,41 +210,17 @@ fun NuvioTheme(
     )
 
     CompositionLocalProvider(
-        com.nuvio.tv.ui.v2.components.LocalPopupGlassBackdrop provides remember { com.nuvio.tv.ui.v2.components.PopupGlassBackdrop() },
-        com.nuvio.tv.ui.v2.components.LocalGlassBackdrop provides remember { dev.chrisbanes.haze.HazeState() },
-        LocalV2Appearance provides appearance,
-        LocalVisualQuality provides quality,
-        LocalGlassTokens provides glassTokens,
-        LocalDeviceUiPreferences provides (presentation?.device ?: DeviceUiPreferences()),
-        LocalResolvedAppearance provides presentation,
-        LocalUiScaleDecision provides (presentation?.uiScale ?: UiScaleDecision(uiScalePercent, "Original Nuvio")),
         LocalNuvioColors provides colorScheme,
         LocalNuvioExtendedColors provides extendedColors,
         LocalNuvioTextStyles provides textStyles,
-        LocalAppTheme provides appTheme,
         LocalThemePalette provides palette,
-        LocalArcPalette provides arcPalette,
-        LocalSettingsUiStyle provides when (appearance?.settingsPresentation) {
-            SettingsPresentation.MINIMAL -> SettingsUiStyle.ZEN
-            SettingsPresentation.GLASS -> SettingsUiStyle.ZEN
-            null -> settingsUiStyle
-        },
         LocalNuvioFocusRingStyle provides focusRingStyle
     ) {
-        val baseDensity = LocalDensity.current
-        val scaledDensity = remember(baseDensity, uiScalePercent) {
-            Density(
-                density = baseDensity.density * (uiScalePercent / 100f),
-                fontScale = baseDensity.fontScale
-            )
-        }
-        CompositionLocalProvider(LocalDensity provides scaledDensity) {
-            MaterialTheme(
-                colorScheme = materialColorScheme,
-                typography = typography,
-                content = { com.nuvio.tv.ui.v2.components.PopupGlassSource(content) }
-            )
-        }
+        MaterialTheme(
+            colorScheme = materialColorScheme,
+            typography = typography,
+            content = content
+        )
     }
 }
 
@@ -243,11 +290,6 @@ object NuvioTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalAppTheme.current
-
-    val arcPalette: ArcPalette
-        @Composable
-        @ReadOnlyComposable
-        get() = LocalArcPalette.current
 
     val settingsUiStyle: SettingsUiStyle
         @Composable

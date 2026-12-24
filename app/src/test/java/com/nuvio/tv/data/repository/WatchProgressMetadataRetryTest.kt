@@ -54,8 +54,6 @@ class WatchProgressMetadataRetryTest {
 
         val profileManager = mockk<ProfileManager> {
             every { activeProfileId } returns activeProfile
-            every { profileSelectionRevision } returns MutableStateFlow(0L)
-            every { profileHistoryGenerationChanges } returns MutableStateFlow(0L)
         }
         val progressPreferences = mockk<WatchProgressPreferences>(relaxed = true) {
             every { observeAllProgress(1) } returns profileProgress
@@ -87,7 +85,8 @@ class WatchProgressMetadataRetryTest {
             trackingProgressProviders = TrackingProgressProviderRegistry(setOf(provider)),
             trackingHistoryWriters = TrackingHistoryWriterRegistry(emptySet()),
             mutationStore = mockk<WatchStateMutationStore>(relaxed = true),
-            serverWatched = mockk(relaxed = true)
+            serverWatched = mockk(relaxed = true),
+            addonEventDispatcher = mockk(relaxed = true)
         )
         repository.metadataRetryWindowMs = 0L
 
@@ -137,8 +136,6 @@ class WatchProgressMetadataRetryTest {
 
         val profileManager = mockk<ProfileManager> {
             every { activeProfileId } returns activeProfile
-            every { profileSelectionRevision } returns MutableStateFlow(0L)
-            every { profileHistoryGenerationChanges } returns MutableStateFlow(0L)
         }
         val progressPreferences = mockk<WatchProgressPreferences>(relaxed = true) {
             every { observeAllProgress(1) } returns profileProgress
@@ -171,7 +168,8 @@ class WatchProgressMetadataRetryTest {
             trackingProgressProviders = TrackingProgressProviderRegistry(setOf(provider)),
             trackingHistoryWriters = TrackingHistoryWriterRegistry(emptySet()),
             mutationStore = mockk<WatchStateMutationStore>(relaxed = true),
-            serverWatched = mockk(relaxed = true)
+            serverWatched = mockk(relaxed = true),
+            addonEventDispatcher = mockk(relaxed = true)
         )
         repository.metadataRetryWindowMs = 0L
 

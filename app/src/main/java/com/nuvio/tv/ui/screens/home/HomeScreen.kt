@@ -1,7 +1,9 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.ui.theme.NuvioTheme
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -12,20 +14,20 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,51 +38,51 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.tv.ui.components.Button
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.domain.model.HomeLayout
 import com.nuvio.tv.domain.model.LibraryListTab
-import com.nuvio.tv.domain.model.localizedMembershipTitle
 import com.nuvio.tv.domain.model.LibrarySourceMode
 import com.nuvio.tv.domain.model.MetaPreview
-import com.nuvio.tv.domain.model.WatchedTitlesMode
+import com.nuvio.tv.domain.model.isSeriesLikeType
+import com.nuvio.tv.ui.components.posteroptions.ChooseArtworkButton
+import com.nuvio.tv.ui.kai.ArtworkPicker
+import com.nuvio.tv.ui.kai.KaiAppearance
+import com.nuvio.tv.ui.kai.artworkTarget
+import com.nuvio.tv.ui.kai.KaiHomeSection
+import com.nuvio.tv.ui.kai.KaiPageBox
+import com.nuvio.tv.ui.kai.KaiPill
 import com.nuvio.tv.ui.components.ErrorState
 import com.nuvio.tv.ui.components.LoadingIndicator
-import com.nuvio.tv.ui.components.LocalDimWatchedPosters
-import com.nuvio.tv.ui.components.LocalLandscapePosterMode
 import com.nuvio.tv.ui.components.LocalStartupLoadingState
 import com.nuvio.tv.ui.components.LocalStartupSplashEnabled
 import com.nuvio.tv.ui.components.shouldShowHomeStartupLoader
 import com.nuvio.tv.ui.components.NuvioDialog
-import com.nuvio.tv.ui.components.PanelActionRow
-import com.nuvio.tv.ui.components.PlayerPanelRow
+import com.nuvio.tv.ui.components.PosterCardDefaults
 import com.nuvio.tv.ui.components.PosterCardStyle
-import com.nuvio.tv.ui.components.rememberPosterCardStyle
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
-import com.nuvio.tv.ui.support.SupporterThanksNote
+import com.nuvio.tv.ui.components.posteroptions.PosterListPickerDialog
 import com.nuvio.tv.core.tracking.LOCAL_LIBRARY_LIST_KEY
 import com.nuvio.tv.core.tracking.supportsMembershipFor
 import com.nuvio.tv.data.local.StartupAuthNotice
 import com.nuvio.tv.ui.components.posteroptions.TrackingRemovalConfirmationDialog
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 private data class HomePosterOptionsTarget(
     val item: MetaPreview,
     val addonBaseUrl: String
 )
 
-private const val HOME_STABLE_GATE_TIMEOUT_MS = 5_000L
-internal const val HOME_EMPTY_RETRY_MS = 20_000L
-
-/** Home that is still loading with nothing to show, or has rows its Modern layout never drew, gets one fresh load. */
-internal fun homeStillEmpty(loading: Boolean, hasContent: Boolean, hasError: Boolean, presentationReady: Boolean): Boolean =
-    !hasError && ((loading && !hasContent) || (hasContent && !presentationReady))
+private const val HOME_STABLE_GATE_TIMEOUT_MS = 2_500L
+private const val HOME_EMPTY_MESSAGE_DELAY_MS = 6_000L
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -110,28 +112,17 @@ fun HomeScreen(
     // Home was the only major screen without a lifecycle observer, so nothing ever told it to
     // look at its catalogs again.
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, viewModel) {
+    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.setTrailerPreviewActive(true)
                 viewModel.beginShuffleHomeVisit()
                 viewModel.refreshHomeCatalogsIfStale()
-            } else if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
-                com.nuvio.tv.core.performance.DetailEntryTrace.mark("home_paused", once = true)
-                // STOP can arrive after the destination has started its own search.
-                if (event == Lifecycle.Event.ON_PAUSE) com.nuvio.tv.core.stream.StreamPrefetchCache.cancelPending()
-                viewModel.setTrailerPreviewActive(false)
+                viewModel.refreshContinueWatchingIfReleased()
+                viewModel.refreshLibraryPremieresIfStale()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.setTrailerPreviewActive(false)
-        }
-    }
-    DisposableEffect(viewModel) {
-        viewModel.onHomeShown()
-        onDispose { viewModel.onHomeLeft() }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val modernPresentation by viewModel.modernHomePresentation.collectAsStateWithLifecycle()
     val initialCwResolved by viewModel.initialCwResolved.collectAsStateWithLifecycle()
@@ -180,8 +171,25 @@ fun HomeScreen(
         }
     }
 
-    val onNavigateToDetailStable = remember(onNavigateToDetail) { onNavigateToDetail }
-    val onContinueWatchingClickStable = remember(onContinueWatchingClick) { onContinueWatchingClick }
+    val onNavigateToDetailStable = remember(onNavigateToDetail, viewModel) {
+        { itemId: String, itemType: String, addonBaseUrl: String ->
+            viewModel.beginTrailerHandoff(itemId)
+            onNavigateToDetail(itemId, itemType, addonBaseUrl)
+        }
+    }
+    val latestContinueWatchingClickAction = androidx.compose.runtime.rememberUpdatedState(uiState.continueWatchingClickAction)
+    val onContinueWatchingClickStable = remember(onContinueWatchingClick, onNavigateToDetail) {
+        { item: ContinueWatchingItem ->
+            if (latestContinueWatchingClickAction.value.opensDetails(item)) {
+                when (item) {
+                    is ContinueWatchingItem.InProgress -> onNavigateToDetail(item.progress.contentId, item.progress.contentType, "")
+                    is ContinueWatchingItem.NextUp -> onNavigateToDetail(item.info.contentId, item.info.contentType, "")
+                }
+            } else {
+                onContinueWatchingClick(item)
+            }
+        }
+    }
     val onContinueWatchingStartFromBeginningStable = remember(onContinueWatchingStartFromBeginning) { onContinueWatchingStartFromBeginning }
     val onContinueWatchingPlayManuallyStable = remember(onContinueWatchingPlayManually) { onContinueWatchingPlayManually }
     val onNavigateToCatalogSeeAllStable = remember(onNavigateToCatalogSeeAll) { onNavigateToCatalogSeeAll }
@@ -231,7 +239,19 @@ fun HomeScreen(
         }
     }
 
-    val posterCardStyle = rememberPosterCardStyle(uiState.posterCardWidthDp, uiState.posterCardCornerRadiusDp)
+    val posterCardStyle = remember(
+        uiState.posterCardWidthDp,
+        uiState.posterCardCornerRadiusDp
+    ) {
+        val computedHeightDp = (uiState.posterCardWidthDp * 1.5f).roundToInt()
+        PosterCardStyle(
+            width = uiState.posterCardWidthDp.dp,
+            height = computedHeightDp.dp,
+            cornerRadius = uiState.posterCardCornerRadiusDp.dp,
+            focusedBorderWidth = PosterCardDefaults.Style.focusedBorderWidth,
+            focusedScale = PosterCardDefaults.Style.focusedScale
+        )
+    }
 
     val noAddonsError = stringResource(R.string.home_empty_no_sources_title)
     val noCatalogAddonsError = stringResource(R.string.home_error_no_catalog_addons)
@@ -239,22 +259,6 @@ fun HomeScreen(
         (uiState.continueWatchingEnabled && uiState.continueWatchingItems.isNotEmpty()) ||
         uiState.heroItems.isNotEmpty() ||
         hasCollectionContent
-    val viewModelOwner = androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner.current
-    LaunchedEffect(viewModel) {
-        Log.i("HOMEVM_LIFECYCLE", "SHOWN id=${viewModel.instanceId} owner=" +
-            viewModelOwner?.let { it.javaClass.simpleName + "@" + Integer.toHexString(System.identityHashCode(it)) })
-    }
-    val stillEmpty = androidx.compose.runtime.rememberUpdatedState(
-        homeStillEmpty(uiState.isLoading, hasAnyContent, uiState.error != null, modernPresentationReady)
-    )
-    LaunchedEffect(viewModel) {
-        delay(HOME_EMPTY_RETRY_MS)
-        if (stillEmpty.value) {
-            Log.w("HomeGate", "RETRY: Home still empty after ${HOME_EMPTY_RETRY_MS} ms id=${viewModel.instanceId} " +
-                "isLoading=${uiState.isLoading} rows=${uiState.catalogRows.size} presentation=$modernPresentationReady")
-            viewModel.onEvent(HomeEvent.OnRetry)
-        }
-    }
     val showStartupLoader = when {
         !uiState.layoutPreferencesReady -> true
         uiState.isLoading && !hasAnyContent -> true
@@ -266,21 +270,7 @@ fun HomeScreen(
     }
 
     // Reports the home screen as fully drawn once it leaves the loading state so startup timing is measurable and post-launch work can be deferred.
-    val profileEntry = com.nuvio.tv.ui.v2.profile.LocalProfileEntryState.current
-    LaunchedEffect(profileEntry?.pending, showStartupLoader) {
-        if (profileEntry?.pending == true) {
-            profileEntry.homeReady = false
-            if (!showStartupLoader) {
-                // Let the populated/error surface and its existing focus targets attach.
-                repeat(2) { androidx.compose.runtime.withFrameNanos { } }
-                kotlinx.coroutines.delay(700)
-                profileEntry.homeReady = true
-            }
-        }
-    }
-    LaunchedEffect(profileEntry?.pending) { viewModel.setTrailerIntroHold(profileEntry?.pending == true) }
-    ReportDrawnWhen { !showStartupLoader && profileEntry?.pending != true }
-    com.nuvio.tv.ui.screens.calendar.CalendarHomeSignal(contentShown = !showStartupLoader)
+    ReportDrawnWhen { !showStartupLoader }
 
     val startupLoadingState = LocalStartupLoadingState.current
     val showHomeLoader = shouldShowHomeStartupLoader(
@@ -288,10 +278,8 @@ fun HomeScreen(
         sharedSplashEnabled = LocalStartupSplashEnabled.current,
         startupComplete = startupLoadingState?.complete != false
     )
-    LaunchedEffect(Unit) { com.nuvio.tv.core.util.StartupLatencyTrace.coldOnce("home_composed") }
     LaunchedEffect(showStartupLoader, startupLoadingState) {
         if (!showStartupLoader) {
-            com.nuvio.tv.core.util.StartupLatencyTrace.coldOnce("home_content")
             startupLoadingState?.complete = true
         }
     }
@@ -352,7 +340,13 @@ fun HomeScreen(
             !uiState.isLoading && !hasAnyContent -> {
                 // Don't show "no catalogs" until the stable gate has released —
                 // addons may still be loading from remote after a cache clear.
-                if (!homeStableGateReleased) {
+                // On a slow TV there is also a moment between the end of the load and the first row.
+                var stillEmpty by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    delay(HOME_EMPTY_MESSAGE_DELAY_MS)
+                    stillEmpty = true
+                }
+                if (!homeStableGateReleased || !stillEmpty) {
                     Unit
                 } else {
                     Box(
@@ -405,12 +399,6 @@ fun HomeScreen(
                                 )
                         }
                     ) {
-                        CompositionLocalProvider(
-                            LocalLandscapePosterMode provides
-                                (LocalLandscapePosterMode.current || uiState.modernLandscapePostersEnabled),
-                            LocalDimWatchedPosters provides
-                                (uiState.watchedTitlesMode != WatchedTitlesMode.SHOW)
-                        ) {
                         when (uiState.homeLayout) {
                             HomeLayout.CLASSIC -> ClassicHomeRoute(
                                 viewModel = viewModel,
@@ -455,7 +443,6 @@ fun HomeScreen(
                                 onCatalogItemLongPress = onCatalogItemLongPress
                             )
                         }
-                        }
                     }
                 }
             }
@@ -492,47 +479,42 @@ fun HomeScreen(
                 )
             }
         }
-
-        SupporterThanksNote(enabled = !showHomeLoader, modifier = Modifier.align(Alignment.TopEnd))
     }
 
     val selectedPoster = posterOptionsTarget
     if (selectedPoster != null) {
         val item = selectedPoster.item
         val statusKey = homeItemStatusKey(item.id, item.apiType)
-        val isMovie = item.apiType.equals("movie", ignoreCase = true)
-        val isSeries = item.apiType.equals("series", ignoreCase = true) ||
-            item.apiType.equals("tv", ignoreCase = true) ||
-            item.apiType.equals("anime", ignoreCase = true)
+        val isSeries = isSeriesLikeType(item.apiType)
         HomePosterOptionsDialog(
             title = item.name,
             isInLibrary = uiState.posterLibraryMembership[statusKey] == true,
             isLibraryPending = statusKey in uiState.posterLibraryPending,
             showManageLists = uiState.librarySourceMode != LibrarySourceMode.LOCAL,
-            isMovie = isMovie,
-            isSeries = isSeries,
             isWatched = movieWatchedStatus[statusKey] == true,
             isWatchedPending = statusKey in uiState.movieWatchedPending,
-            scoutTitle = com.nuvio.tv.domain.model.ScoutTitle(item.id, item.apiType, item.name, item.poster),
-            mixItem = item,
             onDismiss = { posterOptionsTarget = null },
             onDetails = {
                 onNavigateToDetail(item.id, item.apiType, selectedPoster.addonBaseUrl)
                 posterOptionsTarget = null
             },
-            onToggleLibrary = {
-                viewModel.togglePosterLibrary(item, selectedPoster.addonBaseUrl)
+            onChooseArtwork = {
                 posterOptionsTarget = null
+                ArtworkPicker.open(item.artworkTarget())
             },
-            onManageLists = {
-                viewModel.openPosterListPicker(item, selectedPoster.addonBaseUrl)
+            onToggleLibrary = {
+                if (uiState.librarySourceMode != LibrarySourceMode.LOCAL) {
+                    viewModel.openPosterListPicker(item, selectedPoster.addonBaseUrl)
+                } else {
+                    viewModel.togglePosterLibrary(item, selectedPoster.addonBaseUrl)
+                }
                 posterOptionsTarget = null
             },
             onToggleWatched = {
-                if (isMovie) {
-                    viewModel.togglePosterMovieWatched(item)
-                } else {
+                if (isSeries) {
                     viewModel.togglePosterSeriesWatched(item)
+                } else {
+                    viewModel.togglePosterMovieWatched(item)
                 }
                 posterOptionsTarget = null
             }
@@ -549,7 +531,7 @@ fun HomeScreen(
         val destinationTabs = uiState.libraryListTabs.filter { tab ->
             tab.supportsMembershipFor(contentType)
         }
-        HomeLibraryListPickerDialog(
+        PosterListPickerDialog(
             title = uiState.posterListPickerTitle ?: stringResource(R.string.detail_lists_fallback),
             tabs = listOf(localTab) + destinationTabs,
             membership = uiState.posterListPickerMembership,
@@ -627,12 +609,46 @@ private fun ClassicHomeRoute(
         },
         onRequestLazyCatalogLoad = remember(viewModel) {
             { catalogKey: String -> viewModel.requestLazyCatalogLoad(catalogKey) }
-        },
-        // Focus-dwell stream prefetch for CW cards.
-        onContinueWatchingItemFocused = remember(viewModel) {
-            { index: Int -> viewModel.onContinueWatchingItemFocused(index) }
         }
     )
+}
+
+@Composable
+private fun KaiEmptySection(section: KaiHomeSection, loading: Boolean, onShowAll: () -> Unit) {
+    val requester = com.nuvio.tv.LocalContentFocusRequester.current
+    LaunchedEffect(section) {
+        repeat(2) { withFrameNanos { } }
+        runCatching { requester.requestFocus() }
+    }
+    KaiPageBox {
+        Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            val name = when (section) {
+                KaiHomeSection.MOVIES -> tr("películas", "movies")
+                KaiHomeSection.SERIES -> "series"
+                else -> "anime"
+            }
+            Text(
+                text = if (loading) tr("Cargando $name…", "Loading $name…") else tr("Todavía no hay catálogos de $name", "There are no $name catalogs yet"),
+                style = MaterialTheme.typography.headlineSmall,
+                color = NuvioTheme.colors.TextPrimary
+            )
+            Text(
+                text = tr("Instala un complemento con catálogos de $name en Ajustes, Complementos y servicios.", "Install an add-on with $name catalogs in Settings, Add-ons and services."),
+                style = MaterialTheme.typography.bodyMedium,
+                color = NuvioTheme.colors.TextSecondary
+            )
+            KaiPill(
+                text = tr("Ver todo", "See all"),
+                onClick = onShowAll,
+                height = 36.dp,
+                modifier = Modifier.focusRequester(requester)
+            )
+        }
+    }
 }
 
 @Composable
@@ -683,19 +699,9 @@ private fun GridHomeRoute(
             }
         },
         onSaveGridFocusState = remember(viewModel) {
-            { vi, vo, key, slot ->
-                viewModel.saveGridFocusState(
-                    vi,
-                    vo,
-                    focusedItemIndex = slot?.index ?: 0,
-                    focusedItemKey = key,
-                    focusedRowKey = slot?.sectionKey
-                )
+            { vi, vo, key ->
+                viewModel.saveGridFocusState(vi, vo, focusedItemKey = key)
             }
-        },
-        // Focus-dwell stream prefetch for CW cards.
-        onContinueWatchingItemFocused = remember(viewModel) {
-            { index: Int -> viewModel.onContinueWatchingItemFocused(index) }
         }
     )
 }
@@ -716,10 +722,10 @@ private fun ModernHomeRoute(
     val focusState by viewModel.focusState.collectAsStateWithLifecycle()
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
     val modernPresentation by viewModel.modernHomePresentation.collectAsStateWithLifecycle()
-    // Only the hero and the cards' ratings use these, so they are read there and not here.
+    // Passed down as State, not values: enrichment changes on most focus moves, and reading it
+    // here recomposed all of the home content for each one.
     val enrichingItemId = viewModel.enrichingItemId.collectAsStateWithLifecycle()
     val enrichedPreviews = viewModel.enrichedPreviews.collectAsStateWithLifecycle()
-    val heroSeriesFacts = viewModel.heroSeriesFacts.collectAsStateWithLifecycle()
     val failedEnrichmentIds = viewModel.failedEnrichmentIds.collectAsStateWithLifecycle()
     val requestTrailerPreview = remember(viewModel) {
         { itemId: String, title: String, releaseInfo: String?, apiType: String ->
@@ -736,9 +742,28 @@ private fun ModernHomeRoute(
             viewModel.onEvent(HomeEvent.OnRemoveContinueWatching(contentId, season, episode, isNextUp))
         }
     }
-    val saveModernFocusState = remember(viewModel) {
+    val section = KaiAppearance.homeSection
+    val sectionPresentation = remember(modernPresentation, section) { modernPresentation.only(section) }
+    val saveModernFocusState = remember(viewModel, section) {
         { vi: Int, vo: Int, rk: String?, ikm: Map<String, String>, m: Map<String, Int>, ma: Map<String, String>, ri: Int, ii: Int ->
-            viewModel.saveFocusState(vi, vo, rk, ikm, m, ma, ri, ii)
+            if (section == KaiHomeSection.ALL) {
+                viewModel.saveFocusState(vi, vo, rk, ikm, m, ma, ri, ii)
+            } else {
+                HomeSectionFocus.save(
+                    section,
+                    HomeScreenFocusState(
+                        verticalScrollIndex = vi,
+                        verticalScrollOffset = vo,
+                        focusedRowKey = rk,
+                        focusedItemKeyByRow = ikm,
+                        focusedRowIndex = ri,
+                        focusedItemIndex = ii,
+                        catalogRowScrollStates = m,
+                        catalogRowScrollAnchors = ma,
+                        hasSavedFocus = true
+                    )
+                )
+            }
             // Authoritative: this is the row that actually held focus when Home went away.
             viewModel.setLiveFocusedRowKey(rk)
         }
@@ -748,16 +773,25 @@ private fun ModernHomeRoute(
             viewModel.preloadAdjacentItem(item)
         }
     }
+    // Back leaves a section before it opens the menu.
+    BackHandler(enabled = section != KaiHomeSection.ALL) { KaiAppearance.homeSection = KaiHomeSection.ALL }
+    if (section != KaiHomeSection.ALL && sectionPresentation.rows.list.isEmpty()) {
+        KaiEmptySection(
+            section = section,
+            loading = uiState.isLoading,
+            onShowAll = { KaiAppearance.homeSection = KaiHomeSection.ALL }
+        )
+        return
+    }
+    key(section) {
     ModernHomeContent(
         uiState = uiState,
-        modernPresentation = modernPresentation,
-        focusState = focusState,
+        modernPresentation = sectionPresentation,
+        focusState = if (section == KaiHomeSection.ALL) focusState else HomeSectionFocus.of(section),
         scrollToTopTrigger = scrollToTopTrigger,
-        enrichingItemId = { enrichingItemId.value },
-        enrichedPreviews = { enrichedPreviews.value },
-        failedEnrichmentIds = { failedEnrichmentIds.value },
-        heroSeriesFacts = { heroSeriesFacts.value },
-        onSeriesHeroSettled = remember(viewModel) { { ref: HeroSeriesRef -> viewModel.onSeriesHeroSettled(ref) } },
+        enrichingItemId = enrichingItemId,
+        enrichedPreviews = enrichedPreviews,
+        failedEnrichmentIds = failedEnrichmentIds,
         trailerPreviewUrls = viewModel.trailerPreviewUrls,
         trailerPreviewAudioUrls = viewModel.trailerPreviewAudioUrls,
         onNavigateToDetail = onNavigateToDetail,
@@ -767,12 +801,10 @@ private fun ModernHomeRoute(
         showContinueWatchingManualPlayOption = showContinueWatchingManualPlayOption,
         onRequestTrailerPreview = requestTrailerPreview,
         onLoadMoreCatalog = loadMoreCatalog,
-        onServerArtworkWindow = remember(viewModel) { { rows -> viewModel.requestServerArtwork(rows) } },
         onMarkContinueWatchingWatched = remember(viewModel) {
             { item -> viewModel.onEvent(HomeEvent.OnMarkContinueWatchingWatched(item)) }
         },
         onRemoveContinueWatching = removeContinueWatching,
-        onHideFromComingUp = remember(viewModel) { { item: ContinueWatchingItem -> viewModel.hideFromComingUp(item) } },
         isCatalogItemWatched = isCatalogItemWatched,
         onCatalogItemLongPress = onCatalogItemLongPress,
         onNavigateToFolderDetail = onNavigateToFolderDetail,
@@ -781,26 +813,14 @@ private fun ModernHomeRoute(
         },
         onPreloadAdjacentItem = preloadAdjacentItem,
         onSaveFocusState = saveModernFocusState,
-        onSaveRowScrollOffsets = remember(viewModel) {
-            { offsets: Map<String, Int> -> viewModel.saveCatalogRowScrollOffsets(offsets) }
-        },
         onFocusedRowKeyChanged = remember(viewModel) {
             { key: String? -> viewModel.setLiveFocusedRowKey(key) }
         },
         onRequestLazyCatalogLoad = remember(viewModel) {
             { catalogKey: String -> viewModel.requestLazyCatalogLoad(catalogKey) }
-        },
-        // Focus-dwell stream prefetch for CW cards. Gated on the CW
-        // row KEY, not the isCw flag -- ModernHomeRows sets that flag for the
-        // Upcoming row too, whose cards are unaired and must not be scraped.
-        onRowItemFocusedCallback = remember(viewModel) {
-            { rowKey: String, index: Int, _: Boolean ->
-                if (rowKey == MODERN_CONTINUE_WATCHING_ROW_KEY) {
-                    viewModel.onContinueWatchingItemFocused(index)
-                }
-            }
         }
     )
+    }
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -810,17 +830,13 @@ private fun HomePosterOptionsDialog(
     isInLibrary: Boolean,
     isLibraryPending: Boolean,
     showManageLists: Boolean,
-    isMovie: Boolean,
-    isSeries: Boolean = false,
     isWatched: Boolean,
     isWatchedPending: Boolean,
     onDismiss: () -> Unit,
     onDetails: () -> Unit,
     onToggleLibrary: () -> Unit,
-    onManageLists: () -> Unit,
     onToggleWatched: () -> Unit,
-    scoutTitle: com.nuvio.tv.domain.model.ScoutTitle? = null,
-    mixItem: com.nuvio.tv.domain.model.MetaPreview? = null
+    onChooseArtwork: () -> Unit
 ) {
     val primaryFocusRequester = remember { FocusRequester() }
 
@@ -833,100 +849,60 @@ private fun HomePosterOptionsDialog(
         title = title,
         subtitle = stringResource(R.string.home_poster_dialog_subtitle)
     ) {
-        PanelActionRow(
-            label = stringResource(R.string.cw_action_go_to_details),
+        Button(
             onClick = onDetails,
-            focusRequester = primaryFocusRequester
-        )
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(primaryFocusRequester),
+            colors = ButtonDefaults.colors(
+                containerColor = NuvioTheme.colors.BackgroundCard,
+                contentColor = NuvioTheme.colors.TextPrimary
+            )
+        ) {
+            Text(stringResource(R.string.cw_action_go_to_details))
+        }
 
-        PanelActionRow(
-            label = if (isInLibrary) {
-                stringResource(R.string.hero_remove_from_library)
-            } else {
-                stringResource(R.string.hero_add_to_library)
-            },
+        ChooseArtworkButton(onChooseArtwork)
+
+        Button(
             onClick = onToggleLibrary,
-            enabled = !isLibraryPending
-        )
-
-        if (showManageLists) {
-            PanelActionRow(
-                label = stringResource(R.string.library_manage_lists),
-                onClick = onManageLists,
-                enabled = !isLibraryPending
+            enabled = !isLibraryPending,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.colors(
+                containerColor = NuvioTheme.colors.BackgroundCard,
+                contentColor = NuvioTheme.colors.TextPrimary
+            )
+        ) {
+            Text(
+                if (showManageLists) {
+                    stringResource(R.string.library_manage_lists)
+                } else {
+                    if (isInLibrary) {
+                        stringResource(R.string.hero_remove_from_library)
+                    } else {
+                        stringResource(R.string.hero_add_to_library)
+                    }
+                }
             )
         }
 
-        if (isMovie || isSeries) {
-            PanelActionRow(
-                label = if (isWatched) {
+        Button(
+            onClick = onToggleWatched,
+            enabled = !isWatchedPending,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.colors(
+                containerColor = NuvioTheme.colors.BackgroundCard,
+                contentColor = NuvioTheme.colors.TextPrimary
+            )
+        ) {
+            Text(
+                if (isWatched) {
                     stringResource(R.string.hero_mark_unwatched)
                 } else {
                     stringResource(R.string.hero_mark_watched)
-                },
-                onClick = onToggleWatched,
-                enabled = !isWatchedPending
+                }
             )
         }
-
-        scoutTitle?.let { com.nuvio.tv.ui.scout.ScoutPosterRateLine(it, onDone = onDismiss) }
-        mixItem?.let { com.nuvio.tv.ui.screens.scout.ScoutAddToMixLine(it, onDone = onDismiss) }
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun HomeLibraryListPickerDialog(
-    title: String,
-    tabs: List<LibraryListTab>,
-    membership: Map<String, Boolean>,
-    isPending: Boolean,
-    error: String?,
-    onToggle: (String) -> Unit,
-    onSave: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val primaryFocusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) {
-        primaryFocusRequester.requestFocus()
-    }
-
-    NuvioDialog(
-        onDismiss = onDismiss,
-        title = title,
-        subtitle = stringResource(R.string.detail_lists_subtitle),
-        width = 500.dp
-    ) {
-        if (!error.isNullOrBlank()) {
-            Text(
-                text = error,
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFFFFB6B6)
-            )
-        }
-
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 300.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            items(tabs, key = { it.key }) { tab ->
-                val selected = membership[tab.key] == true
-                PlayerPanelRow(
-                    title = if (selected) "\u2713 ${tab.localizedMembershipTitle()}" else tab.localizedMembershipTitle(),
-                    selected = selected,
-                    onClick = { if (!isPending) onToggle(tab.key) },
-                    focusRequester = if (tab.key == tabs.firstOrNull()?.key) primaryFocusRequester else null
-                )
-            }
-        }
-
-        PanelActionRow(
-            label = if (isPending) stringResource(R.string.action_saving) else stringResource(R.string.action_save),
-            onClick = onSave,
-            enabled = !isPending
-        )
-    }
-}

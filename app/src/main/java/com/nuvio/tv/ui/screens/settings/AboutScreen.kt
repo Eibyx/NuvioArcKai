@@ -2,10 +2,9 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.util.openLink
 import com.nuvio.tv.ui.theme.NuvioTheme
 
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -44,11 +44,9 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
-import com.nuvio.tv.ui.support.SupportNuvioViewModel
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.tv.core.build.AppFeaturePolicy
 import com.nuvio.tv.ui.components.MemberBrandWordmark
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 
 @Composable
 fun AboutScreen(
@@ -95,10 +93,7 @@ fun AboutSettingsContent(
         }
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    Column(modifier = SettingsPageFrame, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SettingsDetailHeader(
             title = stringResource(R.string.about_title),
             subtitle = stringResource(R.string.about_subtitle)
@@ -115,7 +110,8 @@ fun AboutSettingsContent(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(aboutScrollState),
+                            .verticalScroll(aboutScrollState)
+                            .padding(top = 7.dp, bottom = 30.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -150,7 +146,7 @@ fun AboutSettingsContent(
                             SettingsActionRow(
                                 title = stringResource(R.string.about_privacy_policy),
                                 subtitle = stringResource(R.string.about_privacy_policy_subtitle),
-                                trailingIcon = Icons.Default.OpenInNew,
+                                trailingIcon = Icons.AutoMirrored.Filled.OpenInNew,
                                 modifier = if (!AppFeaturePolicy.inAppUpdatesEnabled) {
                                     firstRowModifier.then(
                                         if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester)
@@ -160,11 +156,7 @@ fun AboutSettingsContent(
                                     Modifier
                                 },
                                 onClick = {
-                                    val intent = Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse("https://nuvio.tv/privacy-policy")
-                                    )
-                                    context.startActivity(intent)
+                                    context.openLink("https://nuvio.tv/privacy-policy")
                                 }
                             )
 
@@ -174,14 +166,6 @@ fun AboutSettingsContent(
                                     subtitle = stringResource(R.string.about_supporters_contributors_subtitle),
                                     trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                     onClick = onNavigateToSupportersContributors
-                                )
-                                val supportViewModel: SupportNuvioViewModel = hiltViewModel()
-                                val supportState by supportViewModel.uiState.collectAsStateWithLifecycle()
-                                SettingsToggleRow(
-                                    title = stringResource(R.string.support_nuvio_suggestions_setting),
-                                    subtitle = stringResource(R.string.support_nuvio_suggestions_setting_subtitle),
-                                    checked = !supportState.suggestionsHidden,
-                                    onToggle = supportViewModel::toggleSuggestionsHidden
                                 )
                             }
 

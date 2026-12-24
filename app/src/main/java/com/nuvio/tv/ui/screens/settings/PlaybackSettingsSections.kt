@@ -1,301 +1,155 @@
 package com.nuvio.tv.ui.screens.settings
 
-import com.nuvio.tv.ui.theme.NuvioTheme
-
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import com.nuvio.tv.core.util.tr
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.FolderSpecial
+import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import com.nuvio.tv.R
-import com.nuvio.tv.core.player.thumbnail.MemoryGovernor
-import com.nuvio.tv.core.player.thumbnail.SeekThumbMode
-import com.nuvio.tv.core.player.thumbnail.SeekThumbnailPreferences
-import com.nuvio.tv.core.player.thumbnail.SeekThumbnails
-import com.nuvio.tv.core.player.thumbnail.ThumbPrepareMode
-import com.nuvio.tv.core.player.thumbnail.ThumbsBeforePlay
-import com.nuvio.tv.core.player.thumbnail.ThumbnailCache
-import com.nuvio.tv.data.local.PlayerPreference
 import com.nuvio.tv.data.local.PlayerSettings
-import com.nuvio.tv.data.local.RemoteButtonMap
-import com.nuvio.tv.data.local.SeekingMode
-import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.components.P2pConsentDialog
-import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 internal object PlaybackSettingsTestTags {
     fun section(section: PlaybackSection): String = "playback_section_${section.name.lowercase()}"
 }
 
-@Composable
-internal fun PlaybackSettingsSections(
-    playerSettings: PlayerSettings,
-    p2p: P2pSettingsUi,
-    transparentLetterbox: Boolean,
-    releaseDecoderOnBackground: Boolean,
-    onUpdate: PlaybackSettingsUpdate,
-    onOpenDialog: (PlaybackDialog) -> Unit,
-    onMemorySettingChanged: () -> Unit,
-    onClearTorrentCache: () -> Unit,
-    remoteButtons: RemoteButtonMap = RemoteButtonMap.DEFAULT,
-    initialFocusRequester: FocusRequester? = null,
-    onOpenConnectedServices: (() -> Unit)? = null,
-    onShowControlLayoutEditor: (() -> Unit)? = null,
-    returnToQualityRules: Boolean = false
-) {
-    val sections = visiblePlaybackSections(playerSettings)
-    var expandedSections by rememberSaveable {
-        mutableStateOf(
-            if (returnToQualityRules) listOf(PlaybackSection.STREAM_SELECTION.name) else emptyList()
-        )
-    }
-    val qualityRulesFocusRequester = initialFocusRequester.takeIf { returnToQualityRules }
-    val headerFocusRequester = initialFocusRequester.takeIf { !returnToQualityRules }
-    val listState = rememberLazyListState()
-    val jumpTarget = LocalSettingsJump.current?.target?.entry?.playback
-    LaunchedEffect(jumpTarget) {
-        if (jumpTarget != null && jumpTarget.name !in expandedSections) expandedSections = expandedSections + jumpTarget.name
-    }
-    SettingsJumpScroll(listState, SettingsCategory.PLAYBACK, sections.indexOf(jumpTarget))
+/** What the playback pages show and what they do. */
+internal class PlaybackPagesState(
+    val playerSettings: PlayerSettings,
+    val p2p: P2pSettingsUi,
+    val transparentLetterbox: Boolean,
+    val zeroDoviLevel5: Boolean,
+    val releaseDecoderOnBackground: Boolean,
+    val onUpdate: PlaybackSettingsUpdate,
+    val onOpenDialog: (PlaybackDialog) -> Unit,
+    val onMemorySettingChanged: () -> Unit,
+    val onClearTorrentCache: () -> Unit
+)
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = NuvioTheme.spacing.xs, bottom = NuvioTheme.spacing.xxl),
-            verticalArrangement = Arrangement.spacedBy(if (isV2Settings()) 6.dp else NuvioTheme.spacing.md)
-        ) {
-            items(items = sections, key = { it.name }) { section ->
-                val expanded = section.name in expandedSections
-                SettingsCollapsibleSection(
-                    title = stringResource(section.title),
-                    description = stringResource(section.description),
-                    icon = section.icon,
-                    expanded = expanded,
-                    onToggle = {
-                        expandedSections = if (expanded) {
-                            expandedSections - section.name
-                        } else {
-                            expandedSections + section.name
-                        }
-                    },
-                    focusRequester = if (section == sections.first()) headerFocusRequester else null,
-                    modifier = Modifier.testTag(PlaybackSettingsTestTags.section(section))
-                ) {
-                    PlaybackSectionContent(
-                        section = section,
-                        playerSettings = playerSettings,
-                        p2p = p2p,
-                        transparentLetterbox = transparentLetterbox,
-                        remoteButtons = remoteButtons,
-                        releaseDecoderOnBackground = releaseDecoderOnBackground,
-                        onUpdate = onUpdate,
-                        onOpenDialog = onOpenDialog,
-                        onMemorySettingChanged = onMemorySettingChanged,
-                        onClearTorrentCache = onClearTorrentCache,
-                        onOpenConnectedServices = onOpenConnectedServices,
-                        onShowControlLayoutEditor = onShowControlLayoutEditor,
-                        qualityRulesFocusRequester = qualityRulesFocusRequester
-                    )
-                }
-            }
-        }
-        SettingsVerticalScrollIndicators(state = listState)
+/** The pages of "Reproducción": the player, its subtitles, and what the app does by itself. */
+@Composable
+internal fun PlaybackPagesState.playbackPages(animeSkip: SettingsPage): List<SettingsPage> {
+    val pages = pages(PlaybackPart.PLAYBACK, group = tr("Reproductor", "Player")) +
+        subtitlePages() +
+        pages(PlaybackPart.AUTOMATIC, group = animeSkip.group)
+    return pages + animeSkip
+}
+
+/** One page for each section of [part], in their order. */
+@Composable
+internal fun PlaybackPagesState.pages(part: PlaybackPart, group: String? = null): List<SettingsPage> =
+    visiblePlaybackSections(playerSettings).filter { it.part == part }.map { section ->
+        SettingsPage(
+            group = group,
+            id = section.name,
+            name = section.plainName() ?: stringResource(section.title),
+            explanation = section.plainExplanation() ?: stringResource(section.description),
+            icon = section.icon,
+            tag = PlaybackSettingsTestTags.section(section)
+        ) { PlaybackSectionContent(section, this@pages) }
     }
+
+/** What each page is about, in the words of somebody who only wants to watch something. */
+private fun PlaybackSection.plainName(): String? = when (this) {
+    PlaybackSection.PLAYER -> tr("Motor de reproducción", "Playback engine")
+    PlaybackSection.PLAYER_INTERFACE -> tr("Qué se ve en el reproductor", "What the player shows")
+    PlaybackSection.AUDIO -> tr("Sonido", "Sound")
+    PlaybackSection.VIDEO -> tr("Imagen", "Picture")
+    PlaybackSection.STREAM_SELECTION -> tr("Elegir la fuente", "Picking the source")
+    PlaybackSection.UP_NEXT -> tr("Siguiente episodio", "Next episode")
+    PlaybackSection.SKIP_SEGMENTS -> tr("Saltar intro, resumen y créditos", "Skip intro, recap and credits")
+    else -> null
+}
+
+private fun PlaybackSection.plainExplanation(): String? = when (this) {
+    PlaybackSection.PLAYER -> tr("Con qué se reproduce: ExoPlayer, mpv o un reproductor de fuera, y qué hace la app si uno no puede con el video.", "What plays the video: ExoPlayer, mpv or an outside player, and what the app does if one cannot handle it.")
+    PlaybackSection.PLAYER_INTERFACE -> tr("El reloj, los datos del video y los avisos que salen encima mientras ves algo.", "The clock, the facts of the video and the notices over it while you watch.")
+    PlaybackSection.AUDIO -> tr("En qué idioma sale el audio, por cuántos parlantes, y el modo noche para que las explosiones no despierten a nadie.", "The language of the audio, how many speakers it uses, and the night mode so explosions wake nobody up.")
+    PlaybackSection.VIDEO -> tr("Dolby Vision, HDR, los cuadros por segundo de la TV y quién decodifica la imagen.", "Dolby Vision, HDR, the frame rate of the TV and what decodes the picture.")
+    PlaybackSection.STREAM_SELECTION -> tr("Si te muestra la lista de fuentes o elige una sola al presionar Ver, y con qué reglas.", "Whether you get the list of sources or one is picked when you press Watch, and with which rules.")
+    PlaybackSection.UP_NEXT -> tr("Si el que sigue empieza solo, cuándo sale el aviso, y qué te sugiere al terminar.", "Whether the next one starts by itself, when the notice shows, and what is suggested at the end.")
+    PlaybackSection.SKIP_SEGMENTS -> tr("El botón para saltarlos, o que la app los salte sola.", "The button to skip them, or letting the app skip them by itself.")
+    else -> null
+}
+
+/** The subtitles have enough options to be five short pages instead of a long one. */
+@Composable
+internal fun PlaybackPagesState.subtitlePages(): List<SettingsPage> {
+    var showFolders by remember { mutableStateOf(false) }
+    val style = playerSettings.subtitleStyle
+    val group = tr("Subtítulos", "Subtitles")
+    if (showFolders) SubtitleFoldersDialog(onDismiss = { showFolders = false })
+    return listOf(
+        SettingsPage(
+            group = group,
+            id = "subtitle_language",
+            name = tr("Idioma de los subtítulos", "Subtitle language"),
+            explanation = tr("En qué idioma se ponen solos, cuál usar si no hay de ese, y si se esconden los demás idiomas de la lista.", "Which language is picked by itself, which one to use if it is missing, and whether other languages are hidden from the list."),
+            icon = Icons.Default.Translate,
+            value = subtitleLanguageLabel(style),
+            tag = PlaybackSettingsTestTags.section(PlaybackSection.SUBTITLES)
+        ) { SubtitleLanguageOptions(playerSettings, onUpdate, onOpenDialog) },
+        SettingsPage(
+            group = group,
+            id = "subtitle_folders",
+            name = tr("Mis carpetas de subtítulos", "My subtitle folders"),
+            explanation = tr("Las carpetas donde guardas los tuyos: TeraBox, Google Drive, WebDAV (también la de tu celular) o un USB. La app busca ahí el del episodio que ves.", "The folders where you keep yours: TeraBox, Google Drive, WebDAV (your phone too) or a USB drive. The app looks there for the episode you are watching."),
+            icon = Icons.Default.FolderSpecial,
+            onOpen = { showFolders = true }
+        ),
+        SettingsPage(
+            group = group,
+            id = "subtitle_look",
+            name = tr("Letra, tamaño y color", "Font, size and color"),
+            explanation = tr("Cómo se ven los subtítulos: letra, borde, sombra y altura en la pantalla. Aquí también se elige cómo salen en videos HDR para que no encandilen.", "How the subtitles look: font, outline, shadow and height on the screen. You also choose here how they show on HDR videos so they do not dazzle."),
+            icon = Icons.Default.FormatSize
+        ) { SubtitleLookOptions(playerSettings, onUpdate, onOpenDialog) },
+        SettingsPage(
+            group = group,
+            id = "subtitle_sync",
+            name = tr("Sincronizar con el audio", "Sync with the sound"),
+            explanation = tr("Compara los subtítulos con el audio del video y los adelanta o atrasa solo, para que no tengas que hacerlo a mano.", "Compares the subtitles with the sound of the video and moves them by itself, so you do not have to do it by hand."),
+            icon = Icons.Default.Sync
+        ) { SubtitleSyncOptions(playerSettings) },
+        SettingsPage(
+            group = group,
+            id = "subtitle_anime",
+            name = tr("Subtítulos de anime (ASS)", "Anime subtitles (ASS)"),
+            explanation = tr("Los de los fansubs, con letras propias, colores, carteles traducidos y karaoke. Aquí se activan y se elige qué tan nítidos se dibujan.", "The ones from fansubs, with their own fonts, colors, translated signs and karaoke. Turn them on here and choose how sharp they are drawn."),
+            icon = Icons.Default.AutoAwesome
+        ) { SubtitleAnimeOptions(playerSettings, onUpdate, onOpenDialog) }
+    )
 }
 
 @Composable
-private fun PlaybackSectionContent(
-    section: PlaybackSection,
-    playerSettings: PlayerSettings,
-    p2p: P2pSettingsUi,
-    transparentLetterbox: Boolean,
-    remoteButtons: RemoteButtonMap,
-    releaseDecoderOnBackground: Boolean,
-    onUpdate: PlaybackSettingsUpdate,
-    onOpenDialog: (PlaybackDialog) -> Unit,
-    onMemorySettingChanged: () -> Unit,
-    onClearTorrentCache: () -> Unit,
-    onOpenConnectedServices: (() -> Unit)?,
-    onShowControlLayoutEditor: (() -> Unit)?,
-    qualityRulesFocusRequester: FocusRequester?
-) {
+private fun ColumnScope.PlaybackSectionContent(section: PlaybackSection, state: PlaybackPagesState) {
+    val playerSettings = state.playerSettings
+    val onUpdate = state.onUpdate
+    val onOpenDialog = state.onOpenDialog
     when (section) {
-        PlaybackSection.PLAYER -> PlaybackPlayerSection(playerSettings, releaseDecoderOnBackground, onUpdate, onOpenDialog)
-        PlaybackSection.STREAM_SELECTION -> PlaybackStreamSelectionSection(
-            playerSettings,
-            onUpdate,
-            onOpenDialog,
-            onOpenConnectedServices,
-            qualityRulesFocusRequester
-        )
+        PlaybackSection.PLAYER -> PlaybackPlayerSection(playerSettings, state.releaseDecoderOnBackground, onUpdate, onOpenDialog)
+        PlaybackSection.STREAM_SELECTION -> PlaybackStreamSelectionSection(playerSettings, onUpdate, onOpenDialog)
         PlaybackSection.UP_NEXT -> PlaybackUpNextSection(playerSettings, onUpdate, onOpenDialog)
         PlaybackSection.SKIP_SEGMENTS -> PlaybackSkipSegmentsSection(playerSettings, onUpdate)
-        PlaybackSection.PLAYER_INTERFACE -> {
-            SettingsActionRow(
-                title = stringResource(R.string.playback_seeking),
-                subtitle = null,
-                value = stringResource(seekingLabel(playerSettings.seekingMode)),
-                enabled = playerSettings.playerPreference != PlayerPreference.EXTERNAL,
-                onClick = { onOpenDialog(PlaybackDialog.SEEKING) }
-            )
-            PlaybackThumbnailRows(playerSettings, onOpenDialog)
-            PlaybackPlayerInterfaceSection(playerSettings, onUpdate)
-            SettingsActionRow(
-                title = stringResource(R.string.player_layout_title),
-                subtitle = stringResource(R.string.player_layout_settings_subtitle),
-                onClick = { onShowControlLayoutEditor?.invoke() },
-                enabled = onShowControlLayoutEditor != null
-            )
-        }
-        PlaybackSection.REMOTE_BUTTONS -> PlaybackRemoteButtonsSection(remoteButtons) { map ->
-            onUpdate { setRemoteButtons(map) }
-        }
+        PlaybackSection.PLAYER_INTERFACE -> PlaybackPlayerInterfaceSection(playerSettings, onUpdate)
         PlaybackSection.AUDIO -> PlaybackAudioSection(playerSettings, onUpdate, onOpenDialog)
-        PlaybackSection.SUBTITLES -> PlaybackSubtitlesSection(playerSettings, onUpdate, onOpenDialog)
-        PlaybackSection.VIDEO -> PlaybackVideoSection(playerSettings, transparentLetterbox, onUpdate, onOpenDialog)
-        PlaybackSection.BUFFER_NETWORK -> PlaybackBufferNetworkSection(playerSettings, onUpdate, onMemorySettingChanged)
-        PlaybackSection.P2P -> PlaybackP2pSection(p2p, onUpdate, onOpenDialog, onClearTorrentCache)
-    }
-}
-
-@Composable
-private fun PlaybackThumbnailRows(
-    settings: PlayerSettings,
-    onOpenDialog: (PlaybackDialog) -> Unit
-) {
-    val context = LocalContext.current
-    val internalPlayer = settings.playerPreference != PlayerPreference.EXTERNAL
-    // Null until the store has answered: the rows below are not greyed out for that first frame.
-    val seekThumbModeRead by SeekThumbnailPreferences.modeFlow(context)
-        .collectAsState<SeekThumbMode, SeekThumbMode?>(initial = null)
-    val seekThumbsOn = seekThumbModeRead != SeekThumbMode.OFF
-    val seekThumbPrepareRead by SeekThumbnailPreferences.prepareModeFlow(context)
-        .collectAsState<ThumbPrepareMode, ThumbPrepareMode?>(initial = null)
-    val seekThumbPrepare = seekThumbPrepareRead ?: ThumbPrepareMode.OFF
-    val seekThumbBeforePlay by SeekThumbnailPreferences.beforePlayFlow(context)
-        .collectAsState(initial = ThumbsBeforePlay.FASTER)
-    val seekThumbHardware by SeekThumbnailPreferences.hardwareFlow(context).collectAsState(initial = true)
-    var seekThumbStoredBytes by remember { mutableStateOf(-1L) }
-    val seekThumbScope = rememberCoroutineScope()
-    var showClearSeekThumbs by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        seekThumbStoredBytes = withContext(Dispatchers.IO) { SeekThumbnails.storedBytes(context) }
-    }
-
-    SettingsToggleRow(
-        title = stringResource(R.string.seek_thumbnails_title),
-        subtitle = stringResource(R.string.seek_thumbnails_mode_all_desc),
-        checked = seekThumbModeRead == SeekThumbMode.ALL,
-        onToggle = {
-            val read = seekThumbModeRead ?: return@SettingsToggleRow
-            seekThumbScope.launch {
-                SeekThumbnailPreferences.setMode(context, if (read == SeekThumbMode.OFF) SeekThumbMode.ALL else SeekThumbMode.OFF)
-            }
-        },
-        enabled = internalPlayer
-    )
-    SettingsActionRow(
-        title = stringResource(R.string.seek_thumbnails_prepare_title),
-        subtitle = null,
-        value = stringResource(seekThumbPrepare.label),
-        enabled = internalPlayer && seekThumbsOn,
-        onClick = { onOpenDialog(PlaybackDialog.SEEK_THUMBNAIL_PREPARE) }
-    )
-    SettingsActionRow(
-        title = stringResource(R.string.seek_thumbnails_before_play_title),
-        subtitle = null,
-        value = stringResource(seekThumbBeforePlay.label),
-        enabled = internalPlayer && seekThumbsOn && seekThumbPrepareRead != ThumbPrepareMode.OFF,
-        onClick = { onOpenDialog(PlaybackDialog.SEEK_THUMBNAILS_BEFORE_PLAY) }
-    )
-    SettingsToggleRow(
-        title = stringResource(R.string.seek_thumbnails_hardware_title),
-        subtitle = stringResource(R.string.seek_thumbnails_hardware_subtitle),
-        checked = seekThumbHardware,
-        onToggle = { seekThumbScope.launch { SeekThumbnailPreferences.setHardware(context, !seekThumbHardware) } },
-        enabled = internalPlayer && seekThumbsOn
-    )
-    val seekThumbStoredLabel = when {
-        seekThumbStoredBytes < 0L -> null
-        seekThumbStoredBytes == 0L -> stringResource(R.string.seek_thumbnails_stored_empty)
-        seekThumbStoredBytes < 1024L * 1024L -> stringResource(R.string.seek_thumbnails_stored_under_1mb)
-        else -> stringResource(
-            R.string.seek_thumbnails_stored_mb,
-            ((seekThumbStoredBytes + 512L * 1024L) / (1024L * 1024L)).toInt()
-        )
-    }
-    SettingsActionRow(
-        title = stringResource(R.string.seek_thumbnails_clear_title),
-        subtitle = stringResource(R.string.seek_thumbnails_clear_subtitle),
-        value = seekThumbStoredLabel,
-        trailingIcon = null,
-        onClick = { showClearSeekThumbs = true }
-    )
-    if (showClearSeekThumbs) {
-        ClearSeekThumbnailsDialog(
-            storedLabel = seekThumbStoredLabel,
-            onConfirm = {
-                showClearSeekThumbs = false
-                seekThumbScope.launch {
-                    withContext(Dispatchers.IO) { ThumbnailCache.clearAll(context) }
-                    seekThumbStoredBytes = 0L
-                }
-            },
-            onDismiss = { showClearSeekThumbs = false }
-        )
-    }
-}
-
-@Composable
-private fun ClearSeekThumbnailsDialog(
-    storedLabel: String?,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val cancelFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        cancelFocusRequester.requestFocusAfterFrames()
-    }
-    NuvioDialog(
-        onDismiss = onDismiss,
-        title = stringResource(R.string.seek_thumbnails_clear_title),
-        subtitle = storedLabel,
-        suppressFirstKeyUp = false
-    ) {
-        SettingsDialogActionRow {
-            SettingsDialogActionButton(
-                text = stringResource(R.string.action_cancel),
-                onClick = onDismiss,
-                modifier = Modifier.focusRequester(cancelFocusRequester)
-            )
-            SettingsDialogActionButton(
-                text = stringResource(R.string.action_clear),
-                onClick = onConfirm,
-                primary = true
-            )
+        PlaybackSection.SUBTITLES -> {
+            SubtitleLanguageOptions(playerSettings, onUpdate, onOpenDialog)
+            SubtitleSyncOptions(playerSettings)
+            SubtitleLookOptions(playerSettings, onUpdate, onOpenDialog)
+            SubtitleAnimeOptions(playerSettings, onUpdate, onOpenDialog)
         }
+        PlaybackSection.VIDEO -> PlaybackVideoSection(playerSettings, state.transparentLetterbox, state.zeroDoviLevel5, onUpdate, onOpenDialog)
+        PlaybackSection.BUFFER_NETWORK -> PlaybackBufferNetworkSection(playerSettings, onUpdate, state.onMemorySettingChanged)
+        PlaybackSection.P2P -> PlaybackP2pSection(state.p2p, onUpdate, onOpenDialog, state.onClearTorrentCache)
     }
 }
 
@@ -334,9 +188,6 @@ internal fun PlaybackSettingsDialogs(
             },
             onDismiss = onDismiss
         )
-        PlaybackDialog.SEEK_THUMBNAIL_PREPARE -> SeekThumbnailPrepareDialog(onUpdate = onUpdate, onDismiss = onDismiss)
-        PlaybackDialog.SEEK_THUMBNAILS_BEFORE_PLAY -> SeekThumbnailBeforePlayDialog(onUpdate = onUpdate, onDismiss = onDismiss)
-        PlaybackDialog.SEEKING -> SeekingDialog(settings.seekingMode, onUpdate = onUpdate, onDismiss = onDismiss)
         else -> {
             AutoPlaySettingsDialogs(dialog, settings, installedAddonNames, enabledPluginNames, onUpdate, onDismiss)
             AudioSettingsDialogs(dialog, settings, onUpdate, onDismiss)
@@ -345,77 +196,4 @@ internal fun PlaybackSettingsDialogs(
             P2pSettingsDialogs(dialog, p2p, onUpdate, onDismiss)
         }
     }
-}
-
-@Composable
-private fun SeekThumbnailPrepareDialog(onUpdate: PlaybackSettingsUpdate, onDismiss: () -> Unit) {
-    val context = LocalContext.current.applicationContext
-    val prepare by SeekThumbnailPreferences.prepareModeFlow(context).collectAsState(initial = ThumbPrepareMode.OFF)
-    val smallBox = remember(context) { MemoryGovernor.isSmallHardware(context) }
-    val smallBoxNote = stringResource(R.string.seek_thumbnails_prepare_on_small_desc)
-    SettingsSingleChoiceDialog(
-        title = stringResource(R.string.seek_thumbnails_prepare_title),
-        subtitle = stringResource(R.string.seek_thumbnails_prepare_subtitle),
-        options = ThumbPrepareMode.entries.filter { it != ThumbPrepareMode.ASK }.map {
-            val description = stringResource(it.description)
-            SettingsPickerOption(it, stringResource(it.label),
-                if (smallBox && it != ThumbPrepareMode.OFF) "$description $smallBoxNote" else description)
-        },
-        selectedValue = prepare,
-        onOptionSelected = { chosen ->
-            onUpdate { SeekThumbnailPreferences.setPrepareMode(context, chosen) }
-            onDismiss()
-        },
-        onDismiss = onDismiss
-    )
-}
-
-@Composable
-private fun SeekThumbnailBeforePlayDialog(onUpdate: PlaybackSettingsUpdate, onDismiss: () -> Unit) {
-    val context = LocalContext.current.applicationContext
-    val choice by SeekThumbnailPreferences.beforePlayFlow(context).collectAsState(initial = ThumbsBeforePlay.FASTER)
-    SettingsSingleChoiceDialog(
-        title = stringResource(R.string.seek_thumbnails_before_play_title),
-        subtitle = stringResource(R.string.seek_thumbnails_before_play_subtitle),
-        options = ThumbsBeforePlay.entries.map {
-            SettingsPickerOption(it, stringResource(it.label), stringResource(it.description))
-        },
-        selectedValue = choice,
-        onOptionSelected = { chosen ->
-            onUpdate { SeekThumbnailPreferences.setBeforePlay(context, chosen) }
-            onDismiss()
-        },
-        onDismiss = onDismiss
-    )
-}
-
-private fun seekingLabel(mode: SeekingMode): Int = when (mode) {
-    SeekingMode.GENTLE -> R.string.playback_seeking_gentle
-    SeekingMode.BALANCED -> R.string.playback_seeking_balanced
-    SeekingMode.FAST -> R.string.playback_seeking_fast
-    SeekingMode.CONFIRM -> R.string.playback_seeking_confirm
-}
-
-private fun seekingDescription(mode: SeekingMode): Int = when (mode) {
-    SeekingMode.GENTLE -> R.string.playback_seeking_gentle_desc
-    SeekingMode.BALANCED -> R.string.playback_seeking_balanced_desc
-    SeekingMode.FAST -> R.string.playback_seeking_fast_desc
-    SeekingMode.CONFIRM -> R.string.playback_seeking_confirm_desc
-}
-
-@Composable
-private fun SeekingDialog(current: SeekingMode, onUpdate: PlaybackSettingsUpdate, onDismiss: () -> Unit) {
-    SettingsSingleChoiceDialog(
-        title = stringResource(R.string.playback_seeking),
-        subtitle = stringResource(R.string.playback_seeking_sub),
-        options = SeekingMode.entries.map {
-            SettingsPickerOption(it, stringResource(seekingLabel(it)), stringResource(seekingDescription(it)))
-        },
-        selectedValue = current,
-        onOptionSelected = { chosen ->
-            onUpdate { setSeekingMode(chosen) }
-            onDismiss()
-        },
-        onDismiss = onDismiss
-    )
 }

@@ -2,28 +2,22 @@ package com.nuvio.tv.ui.screens.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.nuvio.tv.R
 import com.nuvio.tv.data.local.AVAILABLE_SUBTITLE_LANGUAGES
-import com.nuvio.tv.data.local.LibassRenderScale
 import com.nuvio.tv.data.local.LibassRenderMode
+import com.nuvio.tv.data.local.LibassRenderScale
 import com.nuvio.tv.data.local.PlayerPreference
 import com.nuvio.tv.data.local.PlayerSettings
-import com.nuvio.tv.data.local.MAX_SUBTITLE_SHADOW_OPACITY
-import com.nuvio.tv.data.local.MIN_SUBTITLE_SHADOW_OPACITY
-import com.nuvio.tv.data.local.SubtitleOutlineSize
 import com.nuvio.tv.data.local.SubtitleLanguageOption
 import com.nuvio.tv.data.local.SubtitleStyleSettings
 import com.nuvio.tv.data.local.displayName
 import com.nuvio.tv.ui.theme.NuvioPrimitives
 
-private val subtitleColors = listOf(
+internal val SubtitleSettingsTextColors = listOf(
     Color.White,
     Color(0xFFD9D9D9),
     Color.Yellow,
@@ -35,32 +29,26 @@ private val subtitleColors = listOf(
     Color(0xFF90EE90)
 )
 
-private val subtitleBackgroundColors = listOf(
-    Color.Transparent,
-    Color.Black,
-    Color(0x80000000),
-    NuvioPrimitives.neutral900,
-    NuvioPrimitives.neutral800
-)
-
-private val subtitleOutlineColors = listOf(
+internal val SubtitleSettingsOutlineColors = listOf(
     Color.Black,
     NuvioPrimitives.neutral900,
     NuvioPrimitives.neutral750,
     Color.White
 )
 
+/** An external player draws its own subtitles, so these options do nothing there. */
+private val PlayerSettings.ownSubtitles: Boolean get() = playerPreference != PlayerPreference.EXTERNAL
+
 @Composable
-internal fun PlaybackSubtitlesSection(
+internal fun SubtitleLanguageOptions(
     settings: PlayerSettings,
     onUpdate: PlaybackSettingsUpdate,
     onOpenDialog: (PlaybackDialog) -> Unit
 ) {
     val style = settings.subtitleStyle
-    val enabled = settings.playerPreference != PlayerPreference.EXTERNAL
+    val enabled = settings.ownSubtitles
     val languageSelectionEnabled = enabled || settings.externalPlayerForwardSubtitles
 
-    SettingsSectionLabel(text = stringResource(R.string.sub_languages_label))
     SettingsActionRow(
         title = stringResource(R.string.sub_preferred_lang),
         subtitle = null,
@@ -77,17 +65,6 @@ internal fun PlaybackSubtitlesSection(
         enabled = languageSelectionEnabled,
         onClick = { onOpenDialog(PlaybackDialog.SECONDARY_SUBTITLE_LANGUAGE) }
     )
-    SettingsActionRow(
-        title = stringResource(R.string.sub_tertiary_lang),
-        subtitle = null,
-        value = style.tertiaryPreferredLanguage
-            ?.let { code -> AVAILABLE_SUBTITLE_LANGUAGES.find { it.code == code }?.displayName }
-            ?: stringResource(R.string.sub_not_set),
-        enabled = languageSelectionEnabled,
-        onClick = { onOpenDialog(PlaybackDialog.TERTIARY_SUBTITLE_LANGUAGE) }
-    )
-    autoSyncSettingsItems(enabled = enabled) // AutoSync hook
-
     SettingsToggleRow(
         title = stringResource(R.string.sub_use_forced_subtitles),
         subtitle = stringResource(R.string.sub_use_forced_subtitles_desc),
@@ -97,17 +74,16 @@ internal fun PlaybackSubtitlesSection(
     )
     SettingsToggleRow(
         title = stringResource(R.string.sub_show_only_preferred_languages),
-        subtitle = stringResource(R.string.sub_show_only_preferred_languages_desc),
-        checked = style.showOnlyPreferredLanguages,
-        onToggle = { onUpdate { setSubtitleShowOnlyPreferredLanguages(!style.showOnlyPreferredLanguages) } },
-        enabled = enabled
-    )
-    SettingsToggleRow(
-        title = stringResource(R.string.sub_addon_subtitles),
-        subtitle = stringResource(R.string.sub_addon_subtitles_desc),
-        checked = settings.addonSubtitlesEnabled,
-        onToggle = { onUpdate { setAddonSubtitlesEnabled(!settings.addonSubtitlesEnabled) } },
-        enabled = enabled
+        subtitle = stringResource(
+            if (style.hasPreferredSubtitleLanguage) {
+                R.string.sub_show_only_preferred_languages_desc
+            } else {
+                R.string.sub_show_only_preferred_languages_needs_language
+            }
+        ),
+        checked = style.filtersToPreferredLanguages,
+        onToggle = { onUpdate { setSubtitleShowOnlyPreferredLanguages(!style.filtersToPreferredLanguages) } },
+        enabled = enabled && style.hasPreferredSubtitleLanguage
     )
     SettingsToggleRow(
         title = stringResource(R.string.sub_strip_sdh),
@@ -116,99 +92,29 @@ internal fun PlaybackSubtitlesSection(
         onToggle = { onUpdate { setSubtitleStripSdh(!style.stripSdh) } },
         enabled = enabled
     )
+}
 
-    SettingsSectionLabel(text = stringResource(R.string.sub_style_label))
-    var showFontPicker by remember { mutableStateOf(false) }
+@Composable
+internal fun SubtitleSyncOptions(settings: PlayerSettings) {
+    autoSyncSettingsItems(enabled = settings.ownSubtitles) // AutoSync hook
+    audioSyncSettingsItems(enabled = settings.ownSubtitles)
+}
+
+@Composable
+internal fun SubtitleLookOptions(
+    settings: PlayerSettings,
+    onUpdate: PlaybackSettingsUpdate,
+    onOpenDialog: (PlaybackDialog) -> Unit
+) {
+    val style = settings.subtitleStyle
+    val enabled = settings.ownSubtitles
+
     SettingsActionRow(
-        title = stringResource(R.string.subtitle_font_family),
-        subtitle = null,
-        value = subtitleFontName(style.font),
-        enabled = enabled,
-        onClick = { showFontPicker = true }
-    )
-    if (showFontPicker && enabled) {
-        SubtitleFontDialog(style.font, { font -> onUpdate { setSubtitleFont(font) } }) { showFontPicker = false }
-    }
-    SliderSettingsItem(
-        title = stringResource(R.string.sub_size),
-        value = style.size,
-        valueText = "${style.size}%",
-        minValue = 50,
-        maxValue = 200,
-        step = 5,
-        onValueChange = { size -> onUpdate { setSubtitleSize(size) } },
+        title = stringResource(R.string.sub_appearance),
+        subtitle = stringResource(R.string.sub_appearance_desc),
+        onClick = { onOpenDialog(PlaybackDialog.SUBTITLE_APPEARANCE) },
         enabled = enabled
     )
-    SliderSettingsItem(
-        title = stringResource(R.string.sub_vertical_offset),
-        value = style.verticalOffset,
-        valueText = "${style.verticalOffset}%",
-        minValue = -20,
-        maxValue = 50,
-        step = 1,
-        onValueChange = { offset -> onUpdate { setSubtitleVerticalOffset(offset) } },
-        enabled = enabled
-    )
-    SettingsToggleRow(
-        title = stringResource(R.string.sub_bold),
-        subtitle = stringResource(R.string.sub_bold_sub),
-        checked = style.bold,
-        onToggle = { onUpdate { setSubtitleBold(!style.bold) } },
-        enabled = enabled
-    )
-    ColorSettingsItem(
-        title = stringResource(R.string.sub_text_color),
-        currentColor = Color(style.textColor),
-        onClick = { onOpenDialog(PlaybackDialog.SUBTITLE_TEXT_COLOR) },
-        enabled = enabled
-    )
-    ColorSettingsItem(
-        title = stringResource(R.string.sub_bg_color),
-        currentColor = Color(style.backgroundColor),
-        showTransparent = style.backgroundColor == Color.Transparent.toArgb(),
-        onClick = { onOpenDialog(PlaybackDialog.SUBTITLE_BACKGROUND_COLOR) },
-        enabled = enabled
-    )
-    var showOutlinePicker by remember { mutableStateOf(false) }
-    SettingsActionRow(
-        title = stringResource(R.string.subtitle_style_outline),
-        subtitle = stringResource(R.string.subtitle_outline_sub),
-        value = subtitleOutlineSizeName(style.effectiveOutlineSize),
-        enabled = enabled,
-        onClick = { showOutlinePicker = true }
-    )
-    if (showOutlinePicker && enabled) {
-        SubtitleOutlineSizeDialog(style.effectiveOutlineSize, { size -> onUpdate { setSubtitleOutlineSize(size) } }) {
-            showOutlinePicker = false
-        }
-    }
-    if (style.effectiveOutlineSize != SubtitleOutlineSize.OFF) {
-        ColorSettingsItem(
-            title = stringResource(R.string.sub_outline_color),
-            currentColor = Color(style.outlineColor),
-            onClick = { onOpenDialog(PlaybackDialog.SUBTITLE_OUTLINE_COLOR) },
-            enabled = enabled
-        )
-    }
-    SettingsToggleRow(
-        title = stringResource(R.string.subtitle_shadow),
-        subtitle = stringResource(R.string.subtitle_shadow_sub),
-        checked = style.effectiveShadowEnabled,
-        onToggle = { onUpdate { setSubtitleShadowEnabled(!style.effectiveShadowEnabled) } },
-        enabled = enabled
-    )
-    if (style.effectiveShadowEnabled) {
-        SliderSettingsItem(
-            title = stringResource(R.string.subtitle_shadow_opacity),
-            value = style.shadowOpacity,
-            valueText = "${style.shadowOpacity}%",
-            minValue = MIN_SUBTITLE_SHADOW_OPACITY,
-            maxValue = MAX_SUBTITLE_SHADOW_OPACITY,
-            step = 10,
-            onValueChange = { opacity -> onUpdate { setSubtitleShadowOpacity(opacity) } },
-            enabled = enabled
-        )
-    }
     SettingsToggleRow(
         title = stringResource(R.string.sub_hdr_style),
         subtitle = stringResource(R.string.sub_hdr_style_sub),
@@ -233,9 +139,24 @@ internal fun PlaybackSubtitlesSection(
             onValueChange = { brightness -> onUpdate { setSubtitleHdrBrightness(brightness) } },
             enabled = enabled
         )
+        SettingsToggleRow(
+            title = stringResource(R.string.sub_hdr_dim_player_controls),
+            subtitle = stringResource(R.string.sub_hdr_dim_player_controls_sub),
+            checked = style.hdrDimPlayerControls,
+            onToggle = { onUpdate { setSubtitleHdrDimPlayerControls(!style.hdrDimPlayerControls) } },
+            enabled = enabled
+        )
     }
+}
 
-    SettingsSectionLabel(text = stringResource(R.string.sub_advanced_section))
+@Composable
+internal fun SubtitleAnimeOptions(
+    settings: PlayerSettings,
+    onUpdate: PlaybackSettingsUpdate,
+    onOpenDialog: (PlaybackDialog) -> Unit
+) {
+    val enabled = settings.ownSubtitles
+
     SettingsToggleRow(
         title = stringResource(R.string.sub_libass),
         subtitle = stringResource(R.string.sub_libass_sub),
@@ -261,8 +182,7 @@ internal fun PlaybackSubtitlesSection(
             title = stringResource(R.string.sub_libass_render_scale),
             subtitle = stringResource(R.string.sub_libass_render_scale_sub),
             value = settings.libassRenderScale.label,
-            onClick = { onOpenDialog(PlaybackDialog.LIBASS_RENDER_SCALE) },
-            enabled = enabled
+            onClick = { onOpenDialog(PlaybackDialog.LIBASS_RENDER_SCALE) }
         )
     }
 }
@@ -315,50 +235,14 @@ internal fun SubtitleSettingsDialogs(
             },
             onDismiss = onDismiss
         )
-        PlaybackDialog.TERTIARY_SUBTITLE_LANGUAGE -> LanguageSelectionDialog(
-            title = stringResource(R.string.sub_tertiary_lang),
-            selectedLanguage = style.tertiaryPreferredLanguage,
-            showNoneOption = true,
-            onLanguageSelected = { language ->
-                onUpdate { setSubtitleTertiaryLanguage(language) }
-                onDismiss()
-            },
-            onDismiss = onDismiss
-        )
-        PlaybackDialog.SUBTITLE_TEXT_COLOR -> ColorSelectionDialog(
-            title = stringResource(R.string.sub_text_color),
-            colors = subtitleColors,
-            selectedColor = Color(style.textColor),
-            onColorSelected = { color ->
-                onUpdate { setSubtitleTextColor(color.toArgb()) }
-                onDismiss()
-            },
-            onDismiss = onDismiss
-        )
-        PlaybackDialog.SUBTITLE_BACKGROUND_COLOR -> ColorSelectionDialog(
-            title = stringResource(R.string.sub_bg_color),
-            colors = subtitleBackgroundColors,
-            selectedColor = Color(style.backgroundColor),
-            showTransparentOption = true,
-            onColorSelected = { color ->
-                onUpdate { setSubtitleBackgroundColor(color.toArgb()) }
-                onDismiss()
-            },
-            onDismiss = onDismiss
-        )
-        PlaybackDialog.SUBTITLE_OUTLINE_COLOR -> ColorSelectionDialog(
-            title = stringResource(R.string.sub_outline_color),
-            colors = subtitleOutlineColors,
-            selectedColor = Color(style.outlineColor),
-            onColorSelected = { color ->
-                onUpdate { setSubtitleOutlineColor(color.toArgb()) }
-                onDismiss()
-            },
+        PlaybackDialog.SUBTITLE_APPEARANCE -> SubtitleAppearanceDialog(
+            style = style,
+            onUpdate = onUpdate,
             onDismiss = onDismiss
         )
         PlaybackDialog.SUBTITLE_HDR_TEXT_COLOR -> ColorSelectionDialog(
             title = stringResource(R.string.sub_hdr_text_color),
-            colors = subtitleColors,
+            colors = SubtitleSettingsTextColors,
             selectedColor = Color(style.hdrTextColor),
             onColorSelected = { color ->
                 onUpdate { setSubtitleHdrTextColor(color.toArgb()) }

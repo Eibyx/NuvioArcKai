@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.screens.home
 
 import android.content.Context
 import androidx.lifecycle.viewModelScope
+import com.nuvio.tv.core.tmdb.TmdbService
 import com.nuvio.tv.data.remote.api.AddonApi
 import com.nuvio.tv.data.remote.dto.MetaDto
 import com.nuvio.tv.data.remote.dto.MetaResponseDto
@@ -16,7 +17,9 @@ import com.nuvio.tv.domain.repository.AddonRepository
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +28,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -84,11 +89,8 @@ class HomeEnrichmentRepositoryBoundaryTest {
         // The failed lookup came back as a codeless Error, so the item was never marked prefetched
         // and the focus gate let it through again.
         awaitAtLeast(metaCalls, 2)
-        // The API counter advances before the response has reached the enrichment
-        // collector. Await that observable outcome instead of racing its dispatcher.
-        withTimeout(5_000) {
-            while (itemId !in viewModel.prefetchedExternalMetaIds) delay(25)
-        }
+        // The request is counted when it goes out; its answer is kept a moment later.
+        withTimeoutOrNull(5_000) { while (itemId !in viewModel.prefetchedExternalMetaIds) delay(25) }
         assertEquals(
             "the resolved item should now be cached",
             true,
@@ -96,59 +98,59 @@ class HomeEnrichmentRepositoryBoundaryTest {
         )
     }
 
-
+    /** Right and left again on a busy TV: the first visit is still being closed when the second one begins. */
     @Test
-    fun `rapid focus on cached titles only warms full metadata for the settled title`() = runBlocking {
-        val transientId = "tt9000011"
-        val settledId = "tt9000012"
-        val requested = java.util.concurrent.ConcurrentLinkedQueue<String>()
+    fun `an earlier visit that ends late does not stop the next one to the same title`() = runBlocking {
+        val lookups = AtomicInteger()
+        val closing = CompletableDeferred<Unit>()
+        val api = mockk<AddonApi>()
+        coEvery { api.getMeta(any()) } answers {
+            Response.success(MetaResponseDto(meta = MetaDto(id = itemId, type = "series", name = "Test Meta")))
+        }
+        val tmdb = mockk<TmdbService> {
+            coEvery { ensureTmdbId(any(), any()) } coAnswers {
+                if (lookups.incrementAndGet() == 1) withContext(NonCancellable) { closing.await() }
+                null
+            }
+        }
+        val viewModel = newViewModel(realRepository(api), tmdb)
+        viewModel.currentTmdbSettings = TmdbSettings(enabled = true, modernHomeEnabled = true)
+        viewModel.seedCatalog(item(itemId))
+
+        viewModel.onItemFocusPipeline(item(itemId))
+        awaitAtLeast(lookups, 1)
+        viewModel.onItemFocusPipeline(item(otherId))
+        viewModel.onItemFocusPipeline(item(itemId))
+        closing.complete(Unit)
+
+        withTimeoutOrNull(5_000) { while (itemId !in viewModel.prefetchedExternalMetaIds) delay(25) }
+        assertEquals("the second visit fetches the details", true, itemId in viewModel.prefetchedExternalMetaIds)
+    }
+
+    /** Along a row the next title is fetched ahead, and that is called off when the one after it takes the turn. */
+    @Test
+    fun `a title keeps its own request when the one made ahead for it is called off`() = runBlocking {
+        val metaCalls = AtomicInteger()
+        val answer = CompletableDeferred<Unit>()
         val api = mockk<AddonApi>()
         coEvery { api.getMeta(any()) } coAnswers {
-            requested.add(firstArg<String>())
-            Response.success(MetaResponseDto(meta = MetaDto(id = settledId, type = "series", name = "Settled")))
+            metaCalls.incrementAndGet()
+            answer.await()
+            Response.success(MetaResponseDto(meta = MetaDto(id = itemId, type = "series", name = "Test Meta")))
         }
         val viewModel = newViewModel(realRepository(api))
-        viewModel.externalMetaPrefetchEnabled = false
-        viewModel.prefetchedTmdbIds.addAll(listOf(transientId, settledId))
-        viewModel.onItemFocusPipeline(item(transientId))
-        viewModel.onItemFocusPipeline(item(settledId))
-        withTimeout(5_000) { while (requested.isEmpty()) delay(25) }
-        delay(HomeViewModel.EXTERNAL_META_PREFETCH_FOCUS_DEBOUNCE_MS + 100)
-        assertEquals(1, requested.size)
-        assertEquals(true, requested.single().contains(settledId))
-    }
+        viewModel.seedCatalog(item(itemId))
 
-    @Test
-    fun `details prefetch prefers catalogue source and shares that result with Details`() = runBlocking {
-        val requested = mutableListOf<String>()
-        val api = mockk<AddonApi>()
-        coEvery { api.getMeta(any()) } coAnswers {
-            requested += firstArg<String>()
-            Response.success(MetaResponseDto(meta = MetaDto(id = itemId, type = "series", name = "Source")))
-        }
-        val repository = realRepository(api)
-        val vm = newViewModel(repository)
-        vm.externalMetaPrefetchEnabled = false
-        vm.prefetchDetailsMeta(item(itemId))
-        repository.getMeta(catalogSourceUrl, "series", itemId).collect { }
-        assertEquals(1, requested.size)
-        assertEquals(true, requested.single().startsWith(catalogSourceUrl))
-    }
+        viewModel.preloadAdjacentItemPipeline(item(itemId))
+        awaitAtLeast(metaCalls, 1)
+        delay(200)
+        focusAndSettle(viewModel, item(itemId))
+        viewModel.preloadAdjacentItemPipeline(item(otherId))
+        delay(200)
+        answer.complete(Unit)
 
-    @Test
-    fun `failed full metadata prefetch is not marked complete and can retry`() = runBlocking {
-        val reachable = AtomicBoolean(false)
-        val api = mockk<AddonApi>()
-        coEvery { api.getMeta(any()) } coAnswers {
-            if (!reachable.get()) throw IOException("offline")
-            Response.success(MetaResponseDto(meta = MetaDto(id = itemId, type = "series", name = "Recovered")))
-        }
-        val vm = newViewModel(realRepository(api))
-        vm.prefetchDetailsMeta(item(itemId))
-        assertEquals(false, itemId in vm.backgroundMetaPrefetchedIds)
-        reachable.set(true)
-        vm.prefetchDetailsMeta(item(itemId))
-        assertEquals(true, itemId in vm.backgroundMetaPrefetchedIds)
+        withTimeoutOrNull(5_000) { while (itemId !in viewModel.prefetchedExternalMetaIds) delay(25) }
+        assertEquals("the title on screen has its details", true, itemId in viewModel.prefetchedExternalMetaIds)
     }
 
     private suspend fun focusAndSettle(viewModel: HomeViewModel, item: MetaPreview) {
@@ -171,7 +173,7 @@ class HomeEnrichmentRepositoryBoundaryTest {
         val addonRepository = mockk<AddonRepository>(relaxed = true) {
             every { getInstalledAddons() } returns flowOf(listOf(metaAddon()))
         }
-        return MetaRepositoryImpl(context = context, api = api, addonRepository = addonRepository, healthStore = mockk(relaxed = true), serverCatalog = mockk(relaxed = true))
+        return MetaRepositoryImpl(context = context, api = api, addonRepository = addonRepository, serverCatalog = mockk(relaxed = true))
     }
 
     /** Deliberately not the catalog source, or the lookup short-circuits as source-sufficient. */
@@ -222,7 +224,10 @@ class HomeEnrichmentRepositoryBoundaryTest {
         sourceAddonBaseUrl = catalogSourceUrl
     )
 
-    private fun newViewModel(metaRepository: MetaRepositoryImpl): HomeViewModel {
+    private fun newViewModel(
+        metaRepository: MetaRepositoryImpl,
+        tmdbService: TmdbService = mockk(relaxed = true)
+    ): HomeViewModel {
         val profileManager = mockk<com.nuvio.tv.core.profile.ProfileManager>(relaxed = true) {
             every { activeProfileReady } returns MutableStateFlow(false)
             every { activeProfileId } returns MutableStateFlow(1)
@@ -252,7 +257,7 @@ class HomeEnrichmentRepositoryBoundaryTest {
             mdbListSettingsDataStore = mockk(relaxed = true),
             traktSettingsDataStore = mockk(relaxed = true),
             authSessionNoticeDataStore = mockk(relaxed = true),
-            tmdbService = mockk(relaxed = true),
+            tmdbService = tmdbService,
             tmdbMetadataService = mockk(relaxed = true),
             mdbListRepository = mockk(relaxed = true),
             imdbEpisodeRatingsRepository = mockk(relaxed = true),
@@ -261,11 +266,15 @@ class HomeEnrichmentRepositoryBoundaryTest {
             cwEnrichmentCache = cwEnrichmentCache,
             profileManager = profileManager,
             tvRecommendationManager = mockk(relaxed = true),
-            homeRefreshSignal = mockk(relaxed = true),
-            prefetchSelectionSupplier = mockk(relaxed = true),
-            streamRepository = mockk(relaxed = true),
-            trailerSettingsDataStore = mockk(relaxed = true),
-            serverCatalog = mockk(relaxed = true)
+            simklSyncRepository = mockk(relaxed = true),
+            simklRewatchWriter = mockk(relaxed = true),
+            serverCatalog = mockk(relaxed = true),
+            calendarRepository = mockk(relaxed = true) {
+                every { premieres } returns kotlinx.coroutines.flow.flowOf(emptyList())
+                every { premiereRefreshIds } returns kotlinx.coroutines.flow.flowOf(emptySet())
+            },
+            trailerPlayerPool = mockk(relaxed = true),
+            backgroundTrailerController = mockk(relaxed = true)
         )
         viewModel.startupGracePeriodActive = false
         viewModel.externalMetaPrefetchEnabled = true

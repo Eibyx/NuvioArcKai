@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.LocaleCache
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,125 +9,94 @@ import org.junit.Test
 class SettingsCatalogTest {
 
     @Test
-    fun `primary profile in advanced debug build sees every category in group order`() {
-        val categories = visibleSettingsCategories(
-            isPrimaryProfile = true,
-            isEssentialMode = false,
-            isDebugBuild = true
-        )
-
+    fun `advanced debug build sees every section in order`() {
         assertEquals(
             listOf(
-                SettingsCategory.ACCOUNT,
-                SettingsCategory.PROFILES,
+                SettingsCategory.PROFILE,
                 SettingsCategory.APPEARANCE,
-                SettingsCategory.LAYOUT,
-                SettingsCategory.CONTENT_DISCOVERY,
+                SettingsCategory.HOME,
+                SettingsCategory.DETAILS,
                 SettingsCategory.PLAYBACK,
-                SettingsCategory.INTEGRATION,
+                SettingsCategory.ADDONS,
                 SettingsCategory.TRACKING,
-                SettingsCategory.ADVANCED,
-                SettingsCategory.BACKUP,
+                SettingsCategory.PHONE,
+                SettingsCategory.NETWORK,
                 SettingsCategory.ABOUT,
                 SettingsCategory.DEBUG
             ),
-            categories - SettingsCategory.SCOUT - SettingsCategory.SEARCH
+            visibleSettingsCategories(isEssentialMode = false, isDebugBuild = true)
         )
-        assertEquals(com.nuvio.tv.domain.model.ScoutFeature.available, SettingsCategory.SCOUT in categories)
-    }
-
-    @Test
-    fun `secondary profile does not see account or profiles`() {
-        val categories = visibleSettingsCategories(
-            isPrimaryProfile = false,
-            isEssentialMode = false,
-            isDebugBuild = false
-        )
-
-        assertFalse(SettingsCategory.ACCOUNT in categories)
-        assertFalse(SettingsCategory.PROFILES in categories)
-        assertEquals(SettingsCategory.SEARCH, categories.first())
-        assertEquals(SettingsCategory.APPEARANCE, categories[1])
     }
 
     @Test
     fun `debug is hidden in release builds and in essential mode`() {
-        assertFalse(SettingsCategory.DEBUG in visibleSettingsCategories(true, isEssentialMode = false, isDebugBuild = false))
-        assertFalse(SettingsCategory.DEBUG in visibleSettingsCategories(true, isEssentialMode = true, isDebugBuild = true))
+        assertFalse(SettingsCategory.DEBUG in visibleSettingsCategories(isEssentialMode = false, isDebugBuild = false))
+        assertFalse(SettingsCategory.DEBUG in visibleSettingsCategories(isEssentialMode = true, isDebugBuild = true))
     }
 
     @Test
-    fun `experience never appears in the rail`() {
+    fun `essential mode leaves out only the fine tuning`() {
+        val all = visibleSettingsCategories(isEssentialMode = false, isDebugBuild = false)
+        val essential = visibleSettingsCategories(isEssentialMode = true, isDebugBuild = false)
+
+        assertEquals(setOf(SettingsCategory.DETAILS), all.toSet() - essential.toSet())
+        assertTrue(all.containsAll(essential))
+    }
+
+    @Test
+    fun `profile is first and about is the last regular section`() {
         allCombinations().forEach { categories ->
-            assertFalse(SettingsCategory.EXPERIENCE in categories)
+            assertEquals(SettingsCategory.PROFILE, categories.first())
+            assertEquals(SettingsCategory.ABOUT, (categories - SettingsCategory.DEBUG).last())
         }
     }
 
     @Test
-    fun `report a problem sits next to about, and only when reports are available`() {
-        val shown = visibleSettingsCategories(true, isEssentialMode = true, isDebugBuild = false, reportsAvailable = true)
-        assertEquals(shown.indexOf(SettingsCategory.ABOUT) - 1, shown.indexOf(SettingsCategory.REPORT))
-        assertFalse(SettingsCategory.REPORT in visibleSettingsCategories(true, isEssentialMode = true, isDebugBuild = false))
-    }
-
-    @Test
-    fun `about is the last regular category`() {
+    fun `account, tracking and addons are reachable in every configuration`() {
         allCombinations().forEach { categories ->
-            val withoutDebug = categories - SettingsCategory.DEBUG
-            assertEquals(SettingsCategory.ABOUT, withoutDebug.last())
+            assertTrue(SettingsCategory.PROFILE in categories)
+            assertTrue(SettingsCategory.TRACKING in categories)
+            assertTrue(SettingsCategory.ADDONS in categories)
+            assertTrue(SettingsCategory.PLAYBACK in categories)
         }
     }
 
     @Test
-    fun `each group is contiguous in every configuration`() {
+    fun `no section is listed twice and the order never changes`() {
         allCombinations().forEach { categories ->
-            val groupRuns = categories.map { it.group }.fold(mutableListOf<SettingsRailGroup>()) { runs, group ->
-                if (runs.lastOrNull() != group) runs.add(group)
-                runs
+            assertEquals(categories.distinct(), categories)
+            assertEquals(categories.sortedBy { it.ordinal }, categories)
+        }
+    }
+
+    @Test
+    fun `every section has its own name`() {
+        val titles = SettingsCategory.entries.map { settingsSection(it).title }
+
+        assertTrue(titles.all(String::isNotBlank))
+        assertEquals(titles.distinct(), titles)
+        SettingsCategory.entries.forEach { assertEquals(it, settingsSection(it).category) }
+    }
+
+    @Test
+    fun `no section has the name of a brand, in either language`() {
+        val before = LocaleCache.localeTag
+        try {
+            listOf("es-419", "en").forEach { language ->
+                LocaleCache.localeTag = language
+                val titles = SettingsCategory.entries.map { settingsSection(it).title }
+                assertEquals(titles.distinct(), titles)
+                titles.forEach { title ->
+                    assertFalse(title, listOf("TorBox", "Trakt", "AniList", "TMDB").any { title.contains(it, ignoreCase = true) })
+                }
             }
-            assertEquals(groupRuns.distinct(), groupRuns)
+        } finally {
+            LocaleCache.localeTag = before
         }
-    }
-
-    @Test
-    fun `dividers are placed only where the group changes`() {
-        val categories = visibleSettingsCategories(
-            isPrimaryProfile = true,
-            isEssentialMode = false,
-            isDebugBuild = true
-        )
-        val dividerBefore = categories.indices.filter { categories.startsNewGroup(it) }.map { categories[it] }
-
-        assertEquals(
-            listOf(
-                SettingsCategory.ACCOUNT,
-                SettingsCategory.APPEARANCE,
-                SettingsCategory.CONTENT_DISCOVERY,
-                SettingsCategory.INTEGRATION,
-                SettingsCategory.ADVANCED
-            ),
-            dividerBefore
-        )
-        assertFalse(categories.startsNewGroup(0))
-    }
-
-    @Test
-    fun `secondary profile rail starts without a divider`() {
-        val categories = visibleSettingsCategories(
-            isPrimaryProfile = false,
-            isEssentialMode = true,
-            isDebugBuild = false
-        )
-        assertFalse(categories.startsNewGroup(0))
-        assertTrue(categories.startsNewGroup(categories.indexOf(SettingsCategory.CONTENT_DISCOVERY)))
     }
 
     private fun allCombinations(): List<List<SettingsCategory>> =
-        listOf(true, false).flatMap { primary ->
-            listOf(true, false).flatMap { essential ->
-                listOf(true, false).map { debug ->
-                    visibleSettingsCategories(primary, essential, debug)
-                }
-            }
+        listOf(true, false).flatMap { essential ->
+            listOf(true, false).map { debug -> visibleSettingsCategories(essential, debug) }
         }
 }

@@ -11,6 +11,7 @@ import com.lagradost.cloudstream3.plugins.Plugin
 import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
 import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.extractorApis
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.plugin.TestDiagnostics
 import dalvik.system.DexClassLoader
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -164,26 +165,6 @@ private class ReflectivePluginWrapper(private val foreignInstance: Any) : Plugin
 
 private const val MAX_DEX_SIZE = 10 * 1024 * 1024L // 10MB max per .cs3 file
 
-/** Only touches [target] once the new bytes are safely on disk, so a failed update keeps the working file. */
-internal fun replaceFileKeepingOldOnFailure(target: File, bytes: ByteArray, readOnly: Boolean) {
-    val temp = File(target.parentFile, "${target.name}.tmp")
-    try {
-        temp.delete()
-        temp.writeBytes(bytes)
-        if (readOnly) temp.setReadOnly()
-        if (!temp.renameTo(target)) {
-            target.setWritable(true)
-            target.delete()
-            if (!temp.renameTo(target)) throw java.io.IOException("Could not replace ${target.name}")
-        }
-    } finally {
-        if (temp.exists()) {
-            temp.setWritable(true)
-            temp.delete()
-        }
-    }
-}
-
 /**
  * Manages downloading, loading, and caching of DEX-based external extensions (.cs3 files).
  */
@@ -199,8 +180,8 @@ class ExternalExtensionLoader @Inject constructor(
         .followRedirects(true)
         .build()
 
-    /** Every MainAPI an extension registered, by scraper ID. An empty list means it registered none. */
-    private val apiCache = ConcurrentHashMap<String, List<MainAPI>>()
+    /** Cache of loaded MainAPI instances by scraper ID */
+    private val apiCache = ConcurrentHashMap<String, MainAPI>()
 
     /** Cache of loaded class loaders by scraper ID */
     private val classLoaderCache = ConcurrentHashMap<String, DexClassLoader>()
@@ -229,7 +210,8 @@ class ExternalExtensionLoader @Inject constructor(
 
             val request = Request.Builder()
                 .url(downloadUrl)
-                .header("User-Agent", "NuvioTV/1.0")
+                .header("User-Agent", "Nuvio/${BuildConfig.VERSION_NAME.ifBlank { "dev" }} NuvioTV/1.0")
+                .header("Cache-Control", "no-cache")
                 .build()
 
             httpClient.newCall(request).execute().use { response ->
@@ -250,13 +232,27 @@ class ExternalExtensionLoader @Inject constructor(
                     return@withContext null
                 }
 
+                val partialFile = File(extensionsDir, "${safeFileName(scraperId)}.cs3.part")
+                partialFile.writeBytes(bytes)
+
+                // Remove existing read-only file before writing (DEX files are set
+                // read-only for API 28+ compat, so overwriting would fail with EACCES)
+                if (targetFile.exists()) {
+                    targetFile.setWritable(true)
+                    targetFile.delete()
+                }
+                if (!partialFile.renameTo(targetFile)) {
+                    partialFile.delete()
+                    Log.e(TAG, "Failed to install extension $scraperId")
+                    return@withContext null
+                }
+
                 // Fix for Android API 28+: DEX files must be read-only
                 // Writing writable DEX files is blocked on newer Android versions
-                replaceFileKeepingOldOnFailure(
-                    targetFile,
-                    bytes,
-                    readOnly = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    targetFile.setReadOnly()
+                    Log.d(TAG, "Set DEX file read-only for API ${Build.VERSION.SDK_INT}")
+                }
 
                 Log.d(TAG, "Downloaded extension $scraperId: ${bytes.size} bytes -> ${targetFile.absolutePath}")
                 targetFile
@@ -272,7 +268,7 @@ class ExternalExtensionLoader @Inject constructor(
      */
     fun loadExtension(scraperId: String): List<MainAPI> {
         // Check cache first
-        apiCache[scraperId]?.let { return it }
+        apiCache[scraperId]?.let { return listOf(it) }
         com.nuvio.tv.core.runtime.PluginRuntimeHooks.ensureCloudstreamInitialized()
 
         val dexFile = File(extensionsDir, "${safeFileName(scraperId)}.cs3")
@@ -403,7 +399,14 @@ class ExternalExtensionLoader @Inject constructor(
                 }
             }
 
-            apiCache[scraperId] = apis.toList()
+            apis.forEach { api ->
+                apiCache["$scraperId:${api.name}"] = api
+            }
+
+            // Also cache the first API under the plain scraper ID
+            if (apis.isNotEmpty()) {
+                apiCache[scraperId] = apis.first()
+            }
 
             Log.d(TAG, "Loaded extension $scraperId: ${apis.size} providers (${apis.joinToString { it.name }})")
             apis
@@ -422,12 +425,22 @@ class ExternalExtensionLoader @Inject constructor(
     }
 
     /**
+     * Get a cached MainAPI for the given scraper ID, loading if necessary.
+     */
+    fun getApi(scraperId: String): MainAPI? {
+        return apiCache[scraperId] ?: run {
+            val apis = loadExtension(scraperId)
+            apis.firstOrNull()
+        }
+    }
+
+    /**
      * Load extension with diagnostic output.
      */
     fun loadExtensionWithDiagnostics(scraperId: String, diagnostics: TestDiagnostics): List<MainAPI> {
-        apiCache[scraperId]?.let { cached ->
-            diagnostics.addStep("MainAPIs cached: ${cached.joinToString { it.name }}")
-            return cached
+        apiCache[scraperId]?.let {
+            diagnostics.addStep("MainAPI cached: ${it.name}")
+            return listOf(it)
         }
         com.nuvio.tv.core.runtime.PluginRuntimeHooks.ensureCloudstreamInitialized()
 
@@ -546,7 +559,12 @@ class ExternalExtensionLoader @Inject constructor(
                 }
             }
 
-            apiCache[scraperId] = apis.toList()
+            apis.forEach { api ->
+                apiCache["$scraperId:${api.name}"] = api
+            }
+            if (apis.isNotEmpty()) {
+                apiCache[scraperId] = apis.first()
+            }
 
             apis
         } catch (e: Exception) {
@@ -667,7 +685,11 @@ class ExternalExtensionLoader @Inject constructor(
         }
     }
 
-    private fun extractMissingClassName(e: Error): String? = missingClassName(e.message)
+    private fun extractMissingClassName(e: Error): String? {
+        val msg = e.message ?: return null
+        val match = Regex("""(?:L?)([\w/.]+)(?:;)?""").find(msg)
+        return match?.groupValues?.get(1)?.replace('/', '.')
+    }
 
     private fun findAndLoadPlugin(classLoader: DexClassLoader, cs3File: File): Plugin? {
         val pluginClassName = readPluginClassNameFromZip(cs3File)

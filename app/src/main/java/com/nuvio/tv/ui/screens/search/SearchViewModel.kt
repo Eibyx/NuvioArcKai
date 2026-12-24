@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.search
 
+import com.nuvio.tv.core.network.forPeople
 import com.nuvio.tv.domain.model.catalogRowLegacyKey
 import android.content.Context
 import androidx.lifecycle.ViewModel
@@ -33,7 +34,6 @@ import com.nuvio.tv.domain.repository.CatalogRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,7 +46,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 @HiltViewModel
@@ -61,7 +60,6 @@ class SearchViewModel @Inject constructor(
     private val watchedSeriesStateHolder: com.nuvio.tv.data.local.WatchedSeriesStateHolder,
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
     private val serverCatalog: ServerCatalog,
-    private val catalogSpeed: SearchCatalogSpeed,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -94,68 +92,30 @@ class SearchViewModel @Inject constructor(
     private var searchGeneration = 0L
     private var discoverJob: Job? = null
     private var catalogRowsUpdateJob: Job? = null
+    private var suggestionJob: Job? = null
     private var liveSearchJob: Job? = null
-    private var serversHeldBackQuery: String? = null
+    private var clearFieldJob: Job? = null
     private var lastRequestKey: String? = null
     private var lastCompletedRequestKey: String? = null
     private var hasRenderedFirstCatalog = false
-
-    /** The query whose answers [catalogsMap] holds. */
-    private var runQuery: String? = null
-    private val answeredKeys = mutableSetOf<String>()
-    private var searchSettled = false
-    private var focusGraceElapsed = false
-    private var updatingLabelsShown = false
-
-    /** Rows already marked as updating when this run started keep the mark instead of blinking off. */
-    private var carriedUpdatingKeys: Set<String> = emptySet()
-
-    /** A submit that landed while a live run for the same query was still under way. */
-    private var explicitSubmitQuery: String? = null
-    private var historyQuery: String? = null
-
-    /** Completed by a submit, so catalogs held back while typing start at once. */
-    private var slowCatalogGate: CompletableDeferred<Unit>? = null
-
-    /** Live search fills the keyboard strip from its own answers, keyed by catalog position. */
-    private var feedSuggestions = false
-    private val suggestionNames = mutableMapOf<Int, List<String>>()
-    private var suggestionCatalogCount = 0
+    private var pendingCatalogResponses = 0
+    private var lastNonEmptyQuery: String = ""
     private var revealBatchAfterNextDiscoverFetch = false
     private var hideUnreleasedContent = false
 
     private companion object {
         const val DISCOVER_INITIAL_LIMIT = 100
         const val DISCOVER_SHOW_MORE_BATCH = 50
+        const val SUGGESTION_DEBOUNCE_MS = 150L
+
         /**
          * Live search fires while typing, but each run fans out to every enabled addon catalog, so
          * it waits longer than the suggestion debounce to avoid a request storm per keystroke.
          */
-        const val LIVE_SEARCH_DEBOUNCE_MS = 350L
+        const val LIVE_SEARCH_DEBOUNCE_MS = 250L
 
-        /** Catalogs known to be slow wait this much longer while typing, so a half-typed word skips them. */
-        const val SLOW_CATALOG_TYPING_WAIT_MS = 800L
-
-        /**
-         * Media servers search their own database, and some slow right down on short words, so while
-         * typing they wait for a longer pause and are not asked about a word shorter than this.
-         */
-        const val SERVER_TYPING_WAIT_MS = 250L
-        const val SERVER_MIN_TYPED_LENGTH = 3
-
-        /** Rows are up but a catalog above them has not answered: focus moves in after this anyway. */
-        const val FOCUS_GRACE_MS = 1_500L
-
-        /** A catalog still out after this stops holding the loading state. Its rows are still added if they come. */
-        const val SEARCH_SETTLE_CAP_MS = 12_000L
-
-        const val ROWS_UPDATE_INTERVAL_MS = 150L
-
-        /** More search catalogs than this on one server and their answer times are not used. */
-        const val CATALOGS_PER_HOST_TIMED = 5
-
-        /** Rows from the previous query are only marked once they have been out of date this long, so quick answers do not flicker. */
-        const val UPDATING_LABEL_DELAY_MS = 600L
+        /** How long an emptied field waits for its text to return before the results go. */
+        const val EMPTY_FIELD_SETTLE_MS = 60L
 
         const val MAX_SUGGESTIONS = 8
         /** Splits titles and queries into words. */
@@ -185,12 +145,10 @@ class SearchViewModel @Inject constructor(
                             selectedDiscoverType = "movie",
                             selectedDiscoverCatalogKey = null,
                             selectedDiscoverGenre = null,
-                            selectedDiscoverLetter = null,
-                            discoverUnwatchedOnly = false,
                             discoverResults = emptyList(),
                             pendingDiscoverResults = emptyList(),
                             discoverHasMore = true,
-                            discoverPage = 1
+                            discoverNextSkip = 0
                         )
                     }
                 }
@@ -266,12 +224,9 @@ class SearchViewModel @Inject constructor(
             delay(150)
             if (id in metaPrefetchedIds) return@launch
             metaPrefetchedIds.add(id)
-            val meta = metaRepository.getMetaFromAllAddons(type = type, id = id)
+            metaRepository.getMetaFromAllAddons(type = type, id = id)
                 .first { it !is com.nuvio.tv.core.network.NetworkResult.Loading }
             watchProgressRepository.getAllEpisodeProgress(id.substringBefore(":")).first()
-            (meta as? com.nuvio.tv.core.network.NetworkResult.Success)?.data?.let {
-                com.nuvio.tv.core.image.warmDetailArtworkOnDisk(context, it.background, it.logo)
-            }
         }
     }
 
@@ -297,8 +252,6 @@ class SearchViewModel @Inject constructor(
             is SearchEvent.SelectDiscoverType -> selectDiscoverType(event.type)
             is SearchEvent.SelectDiscoverCatalog -> selectDiscoverCatalog(event.catalogKey)
             is SearchEvent.SelectDiscoverGenre -> selectDiscoverGenre(event.genre)
-            is SearchEvent.SelectDiscoverLetter -> selectDiscoverFilter { it.copy(selectedDiscoverLetter = event.letter) }
-            is SearchEvent.SetDiscoverUnwatched -> selectDiscoverFilter { it.copy(discoverUnwatchedOnly = event.unwatched) }
             SearchEvent.LoadNextDiscoverResults -> loadNextDiscoverResults()
             SearchEvent.Retry -> {
                 // An explicit retry must refetch even though nothing about the request changed.
@@ -311,6 +264,36 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun onQueryChanged(query: String) {
+        // Skip if query is exactly the same (no change at all)
+        if (query == _uiState.value.query) {
+            return
+        }
+        
+        // When the focus moves, the text field can report an empty text and put the same one back at
+        // once. So an emptied field shows as empty right away, and what it had found is retired a
+        // moment later: if the text returns before that, nothing has been lost or asked for again.
+        val textCameBack = query == lastNonEmptyQuery && clearFieldJob?.isActive == true
+        clearFieldJob?.cancel()
+        if (query.isEmpty()) {
+            _uiState.update { it.copy(query = query) }
+            clearFieldJob = viewModelScope.launch {
+                kotlinx.coroutines.delay(EMPTY_FIELD_SETTLE_MS)
+                liveSearchJob?.cancel()
+                cancelSearchRun()
+                // Emptying the field has to retire the submitted query too. Leaving it set kept the
+                // screen in its results state with nothing to show, instead of falling back to
+                // recent searches, until the screen was rebuilt by navigating away and back.
+                performSearch(query)
+                fetchSuggestions(query)
+            }
+            return
+        }
+        lastNonEmptyQuery = query
+        if (textCameBack) {
+            _uiState.update { it.copy(query = query) }
+            return
+        }
+
         _uiState.update {
             val trimmedInput = query.trim()
             // Narrow the strip to what still matches before anything is fetched, so a letter
@@ -332,8 +315,6 @@ class SearchViewModel @Inject constructor(
 
         // Drop in-flight requests for the previous keystroke before scheduling the next run.
         cancelSearchRun()
-        explicitSubmitQuery = null
-        historyQuery = null
 
         // Live search: results follow what you type, like mobile. Debounced because each run hits
         // every enabled addon catalog.
@@ -345,11 +326,11 @@ class SearchViewModel @Inject constructor(
                 performSearch(query, keepSuggestions = true)
             }
         } else {
-            // Emptying the field has to retire the submitted query too. Leaving it set kept the
-            // screen in its results state with nothing to show, instead of falling back to recent
-            // searches, until the screen was rebuilt by navigating away and back.
+            // Too short to search: it also retires what the previous text had found.
             performSearch(query)
         }
+
+        fetchSuggestions(trimmed)
     }
 
     /** Match rank for [title], lower being better, or null when it does not match [queryLower]. */
@@ -400,25 +381,97 @@ class SearchViewModel @Inject constructor(
         return merged.toList()
     }
 
-    private fun offerSuggestions(catalogIndex: Int, names: List<String>, query: String) {
-        if (_uiState.value.query.trim() != query) return
-        val previous = suggestionNames.put(catalogIndex, names)
-        // Answers arrive independently and are merged, so a batch whose titles all fail the filter
-        // ranks to nothing while the batch holding the match is still out. Only the settle at the
-        // end of the run may empty the strip: an empty push tells the keyboard there are no
-        // completions, and it does not always take them back when the next batch lands.
-        if (names == previous) return
-        val ranked = rankedSuggestions(mergedCatalogNames(suggestionNames, suggestionCatalogCount), query.lowercase())
-        if (ranked.isNotEmpty()) {
-            _uiState.update { it.copy(suggestions = ranked) }
-        }
-    }
+    private fun fetchSuggestions(query: String) {
+        suggestionJob?.cancel()
 
-    /** Every catalog has answered, so this is the first point the query is known to have no suggestions. */
-    private fun settleSuggestions(query: String) {
-        if (!feedSuggestions || _uiState.value.query.trim() != query) return
-        val ranked = rankedSuggestions(mergedCatalogNames(suggestionNames, suggestionCatalogCount), query.lowercase())
-        _uiState.update { it.copy(suggestions = ranked) }
+        if (query.length < MIN_SEARCH_QUERY_LENGTH) {
+            _uiState.update { it.copy(suggestions = emptyList()) }
+            return
+        }
+
+        // Already searched, so a fetch would repeat itself and the strip is current. Leave it
+        // standing: live search submits as the user types, so typing a space between words
+        // trims back to the submitted query and lands here mid-query.
+        if (query == _uiState.value.submittedQuery.trim() && _uiState.value.catalogRows.isNotEmpty()) {
+            return
+        }
+
+        suggestionJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(SUGGESTION_DEBOUNCE_MS)
+
+            val addons = try {
+                searchAddons()
+            } catch (_: Exception) {
+                return@launch
+            }
+
+            val allTargets = buildSearchTargets(addons)
+            val firstAddonId = allTargets.firstOrNull()?.first?.id
+            val searchTargets = if (firstAddonId != null) allTargets.filter { it.first.id == firstAddonId } else emptyList()
+            if (searchTargets.isEmpty()) {
+                _uiState.update { it.copy(suggestions = emptyList()) }
+                return@launch
+            }
+
+            // Each catalog's titles in the order it returned them, keyed by its place in searchTargets.
+            val namesByCatalog = java.util.concurrent.ConcurrentHashMap<Int, List<String>>()
+            val queryLower = query.lowercase()
+            val suggestionJobs = searchTargets.mapIndexed { catalogIndex, (addon, catalog) ->
+                launch {
+                    try {
+                        catalogRepository.getCatalog(
+                            addonBaseUrl = addon.baseUrl,
+                            addonId = addon.id,
+                            addonName = addon.displayName,
+                            catalogId = catalog.id,
+                            catalogName = catalog.name,
+                            type = catalog.apiType,
+                            skip = 0,
+                            skipStep = 100,
+                            extraArgs = mapOf("search" to query),
+                            supportsSkip = false,
+                            posterScreen = com.nuvio.tv.core.poster.CustomPosterScreen.SEARCH
+                        ).collect { result ->
+                            if (result is NetworkResult.Success && _uiState.value.query.trim() == query) {
+                                val names = result.data.items.map { it.name }
+                                val previous = namesByCatalog.put(catalogIndex, names)
+                                // Catalog results arrive independently and are merged, so a batch
+                                // whose titles all fail the filter ranks to nothing while the batch
+                                // holding the match is still in flight. Only the settle below may
+                                // empty the strip: an empty push tells the keyboard there are no
+                                // completions, and it does not always take them back when the next
+                                // batch lands.
+                                if (names != previous) {
+                                    val ranked = rankedSuggestions(
+                                        mergedCatalogNames(namesByCatalog, searchTargets.size),
+                                        queryLower
+                                    )
+                                    if (ranked.isNotEmpty()) {
+                                        _uiState.update { it.copy(suggestions = ranked) }
+                                    }
+                                }
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        // The settle below treats joinAll() as "collection is over".
+                        throw e
+                    } catch (_: Exception) {
+                        // Ignore per-catalog errors for suggestions
+                    }
+                }
+            }
+
+            suggestionJobs.joinAll()
+
+            // Every catalog job has completed, so this is the first point the query is known
+            // to have no suggestions. Until here the strip keeps the previous query's titles
+            // rather than blinking on every keystroke. It must be cleared here or it would go
+            // on captioning text the field no longer contains.
+            if (_uiState.value.query.trim() == query) {
+                val ranked = rankedSuggestions(mergedCatalogNames(namesByCatalog, searchTargets.size), queryLower)
+                _uiState.update { it.copy(suggestions = ranked) }
+            }
+        }
     }
 
     private fun submitSearch() {
@@ -434,7 +487,6 @@ class SearchViewModel @Inject constructor(
      * avoids losing useful history while still not recording every keystroke prefix.
      */
     private fun rememberSearchFromTextInput() {
-        askHeldBackServers()
         val state = _uiState.value
         val query = state.submittedQuery.trim().ifBlank { state.query.trim() }
         if (query.length < MIN_SEARCH_QUERY_LENGTH) return
@@ -446,31 +498,6 @@ class SearchViewModel @Inject constructor(
         if (!hasRealResults) return
         viewModelScope.launch {
             searchHistoryDataStore.saveRecentSearch(query, MAX_RECENT_SEARCHES)
-        }
-    }
-
-    /** Moving into the results confirms a short word, so the media servers held back from it are asked now. */
-    private fun askHeldBackServers() {
-        val query = runQuery ?: return
-        val generation = searchGeneration
-        if (serversHeldBackQuery != query || !isCurrentSearch(generation, query)) return
-        serversHeldBackQuery = null
-        val allTargets = buildSearchTargets(_uiState.value.installedAddons)
-        catalogOrder.clear()
-        allTargets.mapTo(catalogOrder) { (addon, catalog) -> catalogKey(addon.id, addon.baseUrl, catalog.apiType, catalog.id) }
-        val jobs = allTargets.mapIndexedNotNull { catalogIndex, (addon, catalog) ->
-            if (!ServerCatalog.isServerAddon(addon.baseUrl)) return@mapIndexedNotNull null
-            viewModelScope.launch { loadCatalog(addon, catalog, query, generation, catalogIndex, timed = true) }
-        }
-        activeSearchJobs = activeSearchJobs + jobs
-        val requestKey = buildRequestKey(query, allTargets)
-        lastRequestKey = requestKey
-        viewModelScope.launch {
-            jobs.joinAll()
-            if (isCurrentSearch(generation, query) && lastRequestKey == requestKey) {
-                lastCompletedRequestKey = requestKey
-                updateCatalogRowsNow()
-            }
         }
     }
 
@@ -490,13 +517,7 @@ class SearchViewModel @Inject constructor(
         catalogsMap.clear()
         catalogOrder.clear()
         hasRenderedFirstCatalog = false
-        runQuery = null
-        answeredKeys.clear()
-        searchSettled = false
-        focusGraceElapsed = false
-        updatingLabelsShown = false
-        carriedUpdatingKeys = emptySet()
-        suggestionNames.clear()
+        pendingCatalogResponses = 0
     }
 
     private fun cancelSearchRun() {
@@ -508,9 +529,6 @@ class SearchViewModel @Inject constructor(
         activeLoadMoreJobs.forEach { it.cancel() }
         activeLoadMoreJobs.clear()
         activeSearchQuery = null
-        if (_uiState.value.focusReadyQuery.isNotEmpty() || _uiState.value.focusTargetRowKey != null) {
-            _uiState.update { it.copy(focusReadyQuery = "", focusTargetRowKey = null) }
-        }
     }
 
     /**
@@ -546,10 +564,7 @@ class SearchViewModel @Inject constructor(
     ) {
         val query = rawQuery.trim()
         if (!keepSuggestions) {
-            feedSuggestions = false
-            slowCatalogGate?.complete(Unit)
-            explicitSubmitQuery = query
-            if (rememberToHistory) historyQuery = query
+            suggestionJob?.cancel()
         }
         _uiState.update {
             it.copy(
@@ -578,9 +593,7 @@ class SearchViewModel @Inject constructor(
 
         // Submit can immediately follow the debounced live-search launch. Reuse an active run for
         // the same query, but cancel a different query's entire scope before starting this one.
-        if (activeSearchQuery == query && searchRunJob?.isActive == true &&
-            (keepSuggestions || serversHeldBackQuery != query)
-        ) return
+        if (activeSearchQuery == query && searchRunJob?.isActive == true) return
         cancelSearchRun()
         val generation = searchGeneration
         activeSearchQuery = query
@@ -599,16 +612,7 @@ class SearchViewModel @Inject constructor(
 
             if (generation != searchGeneration || activeSearchQuery != query) return@launch
 
-            // A submit can land while this live run is still looking up the addons.
-            val explicit = !keepSuggestions || explicitSubmitQuery == query
-            val allTargets = buildSearchTargets(addons)
-            val addonTargets = allTargets.filterNot { (addon, _) -> ServerCatalog.isServerAddon(addon.baseUrl) }
-            // With only media servers to search, holding them back would leave nothing to show.
-            val searchTargets = if (explicit || query.length >= SERVER_MIN_TYPED_LENGTH || addonTargets.isEmpty()) {
-                allTargets
-            } else {
-                addonTargets
-            }
+            val searchTargets = buildSearchTargets(addons)
 
             // Same query against the same catalogs, and that run either finished or is still
             // arriving, so there is nothing new to fetch. Without this, pressing Done after live
@@ -627,29 +631,19 @@ class SearchViewModel @Inject constructor(
                         searchHistoryDataStore.saveRecentSearch(query, MAX_RECENT_SEARCHES)
                     }
                 }
-                // Starting this run cleared the ready mark; the rows it refers to are still here.
-                updateCatalogRowsNow()
                 return@launch
             }
             lastRequestKey = requestKey
-            serversHeldBackQuery = query.takeIf { searchTargets.size < allTargets.size }
 
             // Committed to a new run: drop the previous query's work and accumulated rows.
             activeSearchJobs.forEach { it.cancel() }
             activeSearchJobs = emptyList()
             catalogRowsUpdateJob?.cancel()
-            val previousUpdatingKeys = _uiState.value.updatingRowKeys
             resetCatalogAccumulator()
-            runQuery = query
-            carriedUpdatingKeys = previousUpdatingKeys
-            feedSuggestions = !explicit
-            suggestionCatalogCount = searchTargets.size
 
             // Rows are left alone here. Clearing them produced an empty frame between the old
             // results and the placeholders below, which is the flash this screen used to show.
-            _uiState.update {
-                it.copy(isSearching = true, error = null, installedAddons = addons, focusReadyQuery = "")
-            }
+            _uiState.update { it.copy(isSearching = true, error = null, installedAddons = addons) }
 
             if (searchTargets.isEmpty()) {
                 _uiState.update {
@@ -727,88 +721,30 @@ class SearchViewModel @Inject constructor(
                 if (showingRealRows) state else state.copy(catalogRows = placeholderRows)
             }
 
-            // A submit opens the gate at once. While typing, slow catalogs wait for a longer pause.
-            val gate = CompletableDeferred<Unit>()
-            if (explicit) gate.complete(Unit)
-            slowCatalogGate = gate
-
-            // A server answers a few requests at a time, so with many catalogs on one server the
-            // later ones mostly wait their turn. That wait says nothing about the catalog.
-            val crowdedHosts = searchTargets
-                .groupingBy { (addon, _) -> hostOf(addon.baseUrl) }
-                .eachCount()
-                .filterValues { it > CATALOGS_PER_HOST_TIMED }
-                .keys
-            val jobs = searchTargets.mapIndexed { catalogIndex, (addon, catalog) ->
+            val jobs = searchTargets.map { (addon, catalog) ->
                 launch {
-                    val typingWaitMs = when {
-                        catalogSpeed.isSlow(SearchCatalogSpeed.key(addon.baseUrl, catalog.apiType, catalog.id)) ->
-                            SLOW_CATALOG_TYPING_WAIT_MS
-                        ServerCatalog.isServerAddon(addon.baseUrl) -> SERVER_TYPING_WAIT_MS
-                        else -> 0L
-                    }
-                    if (typingWaitMs > 0) withTimeoutOrNull(typingWaitMs) { gate.await() }
-                    loadCatalog(
-                        addon, catalog, query, generation, catalogIndex,
-                        timed = hostOf(addon.baseUrl) !in crowdedHosts
-                    )
+                    loadCatalog(addon, catalog, query, generation)
                 }
             }
+            pendingCatalogResponses = jobs.size
             activeSearchJobs = jobs
-
-            val updatingLabels = launch {
-                delay(UPDATING_LABEL_DELAY_MS)
-                if (isCurrentSearch(generation, query)) {
-                    updatingLabelsShown = true
-                    updateCatalogRowsNow()
-                }
-            }
-            val focusGrace = launch {
-                delay(FOCUS_GRACE_MS)
-                if (isCurrentSearch(generation, query)) {
-                    focusGraceElapsed = true
-                    updateCatalogRowsNow()
-                }
-            }
-            val settleCap = launch {
-                delay(SEARCH_SETTLE_CAP_MS)
-                if (isCurrentSearch(generation, query)) {
-                    settleSuggestions(query)
-                    // With nothing to show yet, the skeleton stays rather than a "no results" that
-                    // a late answer would contradict.
-                    if (catalogsMap.values.any { it.items.isNotEmpty() }) {
-                        searchSettled = true
-                        _uiState.update { it.copy(isSearching = false) }
-                        updateCatalogRowsNow()
-                    }
-                }
-            }
 
             // Wait for all jobs to complete so we can stop showing the global loading state.
             try {
                 jobs.joinAll()
             } finally {
-                updatingLabels.cancel()
-                focusGrace.cancel()
-                settleCap.cancel()
                 if (
                     generation == searchGeneration &&
                     activeSearchQuery == query &&
                     uiState.value.submittedQuery.trim() == query
                 ) {
-                    if (lastRequestKey == requestKey) lastCompletedRequestKey = requestKey
-                    searchSettled = true
+                    lastCompletedRequestKey = requestKey
                     _uiState.update { it.copy(isSearching = false) }
-                    updateCatalogRowsNow()
-                    settleSuggestions(query)
                     // Only explicit submit (or moving into results from the text input — see
                     // rememberSearchFromTextInput)
                     // writes history. Live search fires per keystroke and would otherwise record
                     // every prefix ("do", "dog") even when the user never confirmed the search.
-                    if (
-                        (rememberToHistory || historyQuery == query) &&
-                        catalogsMap.values.any { row -> row.items.isNotEmpty() }
-                    ) {
+                    if (rememberToHistory && catalogsMap.values.any { row -> row.items.isNotEmpty() }) {
                         viewModelScope.launch {
                             searchHistoryDataStore.saveRecentSearch(query, MAX_RECENT_SEARCHES)
                         }
@@ -823,66 +759,49 @@ class SearchViewModel @Inject constructor(
         addon: Addon,
         catalog: CatalogDescriptor,
         query: String,
-        generation: Long,
-        catalogIndex: Int,
-        timed: Boolean
+        generation: Long
     ) {
         val supportsSkip = catalog.supportsExtra("skip")
         val skipStep = catalog.skipStep()
-        val key = catalogKey(
-            addonId = addon.id,
+        catalogRepository.getCatalog(
             addonBaseUrl = addon.baseUrl,
+            addonId = addon.id,
+            addonName = addon.displayName,
+            catalogId = catalog.id,
+            catalogName = catalog.name,
             type = catalog.apiType,
-            catalogId = catalog.id
-        )
-        val speedKey = SearchCatalogSpeed.key(addon.baseUrl, catalog.apiType, catalog.id)
-        val started = catalogSpeed.markNow()
-        var answered = false
-        try {
-            catalogRepository.getCatalog(
-                addonBaseUrl = addon.baseUrl,
-                addonId = addon.id,
-                addonName = addon.displayName,
-                catalogId = catalog.id,
-                catalogName = catalog.name,
-                type = catalog.apiType,
-                skip = 0,
-                skipStep = skipStep,
-                extraArgs = mapOf("search" to query),
-                supportsSkip = supportsSkip,
-                posterScreen = com.nuvio.tv.core.poster.CustomPosterScreen.SEARCH
-            ).collect { result ->
-                if (result !is NetworkResult.Loading && !answered) {
-                    answered = true
-                    if (timed) catalogSpeed.recordAnswer(speedKey, started.elapsedNow().inWholeMilliseconds)
+            skip = 0,
+            skipStep = skipStep,
+            extraArgs = mapOf("search" to query),
+            supportsSkip = supportsSkip,
+            posterScreen = com.nuvio.tv.core.poster.CustomPosterScreen.SEARCH
+        ).collect { result ->
+            when (result) {
+                is NetworkResult.Success -> {
+                    if (!isCurrentSearch(generation, query)) return@collect
+                    val key = catalogKey(
+                        addonId = addon.id,
+                        addonBaseUrl = addon.baseUrl,
+                        type = catalog.apiType,
+                        catalogId = catalog.id
+                    )
+                    catalogsMap[key] = result.data
+                    pendingCatalogResponses = (pendingCatalogResponses - 1).coerceAtLeast(0)
+                    scheduleCatalogRowsUpdate()
                 }
-                when (result) {
-                    is NetworkResult.Success -> {
-                        if (!isCurrentSearch(generation, query)) return@collect
-                        catalogsMap[key] = result.data
-                        answeredKeys += key
-                        if (feedSuggestions) {
-                            offerSuggestions(catalogIndex, result.data.items.map { it.name }, query)
-                        }
-                        scheduleCatalogRowsUpdate()
+                is NetworkResult.Error -> {
+                    if (!isCurrentSearch(generation, query)) return@collect
+                    pendingCatalogResponses = (pendingCatalogResponses - 1).coerceAtLeast(0)
+                    // Ignore per-catalog errors unless we have nothing to show.
+                    if (catalogsMap.isEmpty()) {
+                        _uiState.update { it.copy(error = result.forPeople()) }
                     }
-                    is NetworkResult.Error -> {
-                        if (!isCurrentSearch(generation, query)) return@collect
-                        answeredKeys += key
-                        // Ignore per-catalog errors unless we have nothing to show.
-                        if (catalogsMap.isEmpty()) {
-                            _uiState.update { it.copy(error = result.message ?: context.getString(com.nuvio.tv.R.string.search_error_failed)) }
-                        }
-                        scheduleCatalogRowsUpdate()
-                    }
-                    NetworkResult.Loading -> {
-                        // No-op; screen shows global loading when empty.
-                    }
+                    scheduleCatalogRowsUpdate()
+                }
+                NetworkResult.Loading -> {
+                    // No-op; screen shows global loading when empty.
                 }
             }
-        } catch (e: CancellationException) {
-            if (!answered && timed) catalogSpeed.recordUnanswered(speedKey, started.elapsedNow().inWholeMilliseconds)
-            throw e
         }
     }
 
@@ -961,38 +880,31 @@ class SearchViewModel @Inject constructor(
         scheduleCatalogRowsUpdate()
     }
 
-    /**
-     * The first answer shows at once; after that the rows refresh at most every
-     * [ROWS_UPDATE_INTERVAL_MS]. A pending refresh is not restarted by later answers, which could
-     * otherwise hold back rows that have already arrived while answers keep coming in.
-     */
     private fun scheduleCatalogRowsUpdate() {
-        if (catalogRowsUpdateJob?.isActive == true) return
+        catalogRowsUpdateJob?.cancel()
         catalogRowsUpdateJob = viewModelScope.launch {
             if (!hasRenderedFirstCatalog && catalogsMap.isNotEmpty()) {
                 hasRenderedFirstCatalog = true
                 updateCatalogRowsNow()
                 return@launch
             }
-            delay(ROWS_UPDATE_INTERVAL_MS)
+            val debounceMs = when {
+                pendingCatalogResponses > 5 -> 220L
+                pendingCatalogResponses > 0 -> 140L
+                else -> 90L
+            }
+            kotlinx.coroutines.delay(debounceMs)
             updateCatalogRowsNow()
         }
     }
 
     private fun updateCatalogRowsNow() {
         _uiState.update { state ->
-            // A catalog that has not answered this query yet keeps what it showed before. Once it has
-            // answered, or the run has settled, that older row goes: it belongs to another query.
-            val updatingKeys = mutableSetOf<String>()
             val orderedRows = catalogOrder.map { key ->
                 catalogsMap[key]
                     ?: state.catalogRows.find {
                         it.stableKey() == key
-                    }?.takeIf { key !in answeredKeys && !searchSettled }
-                        ?.also { row ->
-                            val isPlaceholder = row.items.firstOrNull()?.id?.startsWith("__placeholder_") == true
-                            if ((updatingLabelsShown || key in carriedUpdatingKeys) && !isPlaceholder) updatingKeys += key
-                        }
+                    }
             }.filterNotNull().filter { row ->
                 // Keep placeholder rows (shimmer) and rows with real items.
                 // Drop rows that came back empty from the API.
@@ -1012,31 +924,10 @@ class SearchViewModel @Inject constructor(
             } else {
                 orderedRows
             }
-            val targetKey = runQuery
-                ?.takeIf { it == state.submittedQuery.trim() && it == activeSearchQuery }
-                ?.let { focusTargetKey(filteredRows) }
             state.copy(
-                catalogRows = filteredRows,
-                focusReadyQuery = if (targetKey != null) runQuery.orEmpty() else "",
-                focusTargetRowKey = targetKey,
-                updatingRowKeys = updatingKeys
+                catalogRows = filteredRows
             )
         }
-    }
-
-    /**
-     * The first row holding this run's own results, once nothing can still land above it or the
-     * grace period is over; null before that. A later row may then appear above it.
-     */
-    private fun focusTargetKey(rows: List<CatalogRow>): String? {
-        val rowsWithTitles = rows.asSequence()
-            .filter { it.items.isNotEmpty() }
-            .map { it.stableKey() }
-            .toSet()
-        val firstReal = catalogOrder.indexOfFirst { key -> key in catalogsMap && key in rowsWithTitles }
-        if (firstReal < 0) return null
-        val ready = searchSettled || focusGraceElapsed || catalogOrder.take(firstReal).all { it in answeredKeys }
-        return if (ready) catalogOrder[firstReal] else null
     }
 
     private suspend fun searchAddons(): List<Addon> =
@@ -1063,7 +954,6 @@ class SearchViewModel @Inject constructor(
                         .firstOrNull { it.name.equals("genre", ignoreCase = true) }
                         ?.options
                         .orEmpty()
-                    val server = ServerCatalog.isServerAddon(addon.baseUrl)
                     DiscoverCatalog(
                         key = catalogRowLegacyKey(addon.id, catalog.apiType, catalog.id),
                         addonId = addon.id,
@@ -1074,9 +964,7 @@ class SearchViewModel @Inject constructor(
                         type = catalog.apiType,
                         genres = genres,
                         supportsSkip = catalog.supportsExtra("skip"),
-                        skipStep = catalog.skipStep(),
-                        letters = if (server) catalog.extra.firstOrNull { it.name == ServerCatalog.LETTER_EXTRA }?.options.orEmpty() else emptyList(),
-                        offersUnwatched = server && catalog.supportsExtra(ServerCatalog.UNWATCHED_EXTRA)
+                        skipStep = catalog.skipStep()
                     )
                 }
         }
@@ -1096,14 +984,12 @@ class SearchViewModel @Inject constructor(
                 selectedDiscoverType = selectedType,
                 selectedDiscoverCatalogKey = selectedCatalog?.key,
                 selectedDiscoverGenre = selectedGenre,
-                selectedDiscoverLetter = null,
-                discoverUnwatchedOnly = false,
                 discoverInitialized = true,
                 discoverLoading = false,
                 discoverResults = emptyList(),
                 pendingDiscoverResults = emptyList(),
                 discoverHasMore = true,
-                discoverPage = 1
+                discoverNextSkip = 0
             )
         }
         selectedCatalog?.let { catalog ->
@@ -1127,11 +1013,9 @@ class SearchViewModel @Inject constructor(
                 selectedDiscoverType = type,
                 selectedDiscoverCatalogKey = selectedCatalog?.key,
                 selectedDiscoverGenre = selectedGenre,
-                selectedDiscoverLetter = null,
-                discoverUnwatchedOnly = false,
                 discoverResults = emptyList(),
                 pendingDiscoverResults = emptyList(),
-                discoverPage = 1,
+                discoverNextSkip = 0,
                 discoverHasMore = true
             )
         }
@@ -1150,11 +1034,9 @@ class SearchViewModel @Inject constructor(
                 selectedDiscoverCatalogKey = catalog.key,
                 selectedDiscoverType = catalog.type,
                 selectedDiscoverGenre = null,
-                selectedDiscoverLetter = null,
-                discoverUnwatchedOnly = false,
                 discoverResults = emptyList(),
                 pendingDiscoverResults = emptyList(),
-                discoverPage = 1,
+                discoverNextSkip = 0,
                 discoverHasMore = true
             )
         }
@@ -1170,19 +1052,7 @@ class SearchViewModel @Inject constructor(
                 selectedDiscoverGenre = genre,
                 discoverResults = emptyList(),
                 pendingDiscoverResults = emptyList(),
-                discoverPage = 1,
-                discoverHasMore = true
-            )
-        }
-        fetchDiscoverContent(reset = true)
-    }
-
-    private fun selectDiscoverFilter(change: (SearchUiState) -> SearchUiState) {
-        _uiState.update {
-            change(it).copy(
-                discoverResults = emptyList(),
-                pendingDiscoverResults = emptyList(),
-                discoverPage = 1,
+                discoverNextSkip = 0,
                 discoverHasMore = true
             )
         }
@@ -1233,7 +1103,7 @@ class SearchViewModel @Inject constructor(
                         discoverLoading = true,
                         discoverResults = emptyList(),
                         pendingDiscoverResults = emptyList(),
-                        discoverPage = 1,
+                        discoverNextSkip = 0,
                         discoverHasMore = true
                     )
                 }
@@ -1241,13 +1111,10 @@ class SearchViewModel @Inject constructor(
                 _uiState.update { it.copy(discoverLoadingMore = true) }
             }
 
-            val currentPage = if (reset) 1 else state.discoverPage + 1
-            val skip = if (currentPage <= 1) 0 else (currentPage - 1) * selectedCatalog.skipStep
+            val skip = if (reset) 0 else state.discoverNextSkip
             val visibleCountBeforeRequest = state.discoverResults.size
             val extraArgs = buildMap<String, String> {
                 state.selectedDiscoverGenre?.takeIf { it.isNotBlank() }?.let { put("genre", it) }
-                state.selectedDiscoverLetter?.takeIf { it in selectedCatalog.letters }?.let { put(ServerCatalog.LETTER_EXTRA, it) }
-                if (state.discoverUnwatchedOnly && selectedCatalog.offersUnwatched) put(ServerCatalog.UNWATCHED_EXTRA, "true")
             }
 
             catalogRepository.getCatalog(
@@ -1305,7 +1172,7 @@ class SearchViewModel @Inject constructor(
                                 discoverResults = visible,
                                 pendingDiscoverResults = pending,
                                 discoverHasMore = if (shouldStopPagination) false else result.data.hasMore,
-                                discoverPage = if (shouldStopPagination) it.discoverPage else currentPage
+                                discoverNextSkip = if (shouldStopPagination) it.discoverNextSkip else result.data.nextCatalogSkip()
                             )
                         }
                         revealBatchAfterNextDiscoverFetch = false
@@ -1342,10 +1209,7 @@ class SearchViewModel @Inject constructor(
                 .map { catalog -> addon to catalog }
         }
 
-        // A catalog listed twice would be asked twice and give the screen two rows with one key.
-        return allSearchTargets.distinctBy { (addon, catalog) ->
-            catalogKey(addon.id, addon.baseUrl, catalog.apiType, catalog.id)
-        }
+        return allSearchTargets
     }
 
     /**
@@ -1358,9 +1222,6 @@ class SearchViewModel @Inject constructor(
             extra.none { property ->
                 property.isRequired && !property.name.equals("search", ignoreCase = true)
             }
-
-    private fun hostOf(baseUrl: String): String =
-        runCatching { java.net.URI(baseUrl).host }.getOrNull() ?: baseUrl
 
     private fun catalogKey(addonId: String, addonBaseUrl: String, type: String, catalogId: String): String {
         return catalogRowStableKey(addonId, addonBaseUrl, type, catalogId)

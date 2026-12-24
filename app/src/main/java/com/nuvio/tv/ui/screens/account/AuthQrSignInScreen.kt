@@ -2,23 +2,14 @@
 
 package com.nuvio.tv.ui.screens.account
 
-import com.nuvio.tv.ui.theme.NuvioTheme
-
-import android.content.Intent
-import android.net.Uri
+import com.nuvio.tv.core.util.openLink
+import com.nuvio.tv.core.util.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,13 +19,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -47,17 +35,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -65,35 +52,31 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
-import com.nuvio.tv.domain.model.MemberTier
-import com.nuvio.tv.ui.support.SupportNuvioDialog
-import com.nuvio.tv.ui.support.SupportNuvioViewModel
-import com.nuvio.tv.ui.support.SupportStatus
 import com.nuvio.tv.domain.model.AuthState
 import com.nuvio.tv.ui.components.BrandWordmark
 import com.nuvio.tv.ui.components.SkeletonBar
-import com.nuvio.tv.ui.components.rememberShimmerFill
+import com.nuvio.tv.ui.components.rememberShimmerBrush
+import com.nuvio.tv.ui.kai.KaiFullPage
+import com.nuvio.tv.ui.kai.KaiPill
+import com.nuvio.tv.ui.kai.KaiPressable
+import com.nuvio.tv.ui.kai.kaiGlass
+import com.nuvio.tv.ui.kai.kaiGlassPanel
+import com.nuvio.tv.ui.kai.kaiInk
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
+import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 
-private val AuthTextPrimary = Color(0xFFF5F7F8)
-private val AuthTextSecondary = Color(0xFF969CA3)
-private val AuthPaneBackground = Color.White.copy(alpha = 0.022f)
-private val AuthPaneBorder = Color.White.copy(alpha = 0.07f)
-private val AuthSecondaryButtonBackground = Color.White.copy(alpha = 0.05f)
-private val AuthSecondaryButtonBorder = Color.White.copy(alpha = 0.09f)
+private val AuthTextPrimary: Color @Composable get() = kaiInk()
+private val AuthTextSecondary: Color @Composable get() = kaiInk().copy(alpha = 0.78f)
+private val AuthPane = RoundedCornerShape(34.dp)
 
 @Composable
 fun AuthQrSignInScreen(
@@ -114,14 +97,6 @@ fun AuthQrSignInScreen(
     var exitRequested by remember { mutableStateOf(false) }
     var showSignOutConfirmation by remember { mutableStateOf(false) }
     val loginFocusRequester = remember { FocusRequester() }
-    val supportViewModel: SupportNuvioViewModel = hiltViewModel()
-    val supportState by supportViewModel.uiState.collectAsState()
-    var showSupportDialog by remember { mutableStateOf(false) }
-    var refocusLogin by remember { mutableStateOf(false) }
-    val backupViewModel: com.nuvio.tv.ui.screens.backup.BackupViewModel = hiltViewModel()
-    val backupState by backupViewModel.state.collectAsState()
-    val restoreFocus = remember { FocusRequester() }
-    com.nuvio.tv.ui.screens.backup.ReturnFocusWhenClosed(backupState, restoreFocus)
 
     fun leaveAuthScreen() {
         exitRequested = true
@@ -188,12 +163,7 @@ fun AuthQrSignInScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .authGradientBackground()
-    ) {
+    KaiFullPage {
         Row(
             modifier = Modifier
                 .fillMaxSize(),
@@ -202,28 +172,18 @@ fun AuthQrSignInScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(start = 56.dp, end = 56.dp),
+                    .padding(start = 56.dp, end = 40.dp),
                 isSignedIn = isSignedIn,
                 fullAccount = fullAccount,
-                useEmailLogin = useEmailLogin,
-                showRestore = isOnboardingMode && !isSignedIn,
-                onRestore = backupViewModel::openWhereFrom,
-                restoreFocusRequester = restoreFocus
+                useEmailLogin = useEmailLogin
             )
 
             AuthQrLoginPane(
                 modifier = Modifier
-                    .width(460.dp)
+                    .padding(top = 24.dp, bottom = 24.dp, end = 30.dp)
+                    .width(410.dp)
                     .fillMaxHeight()
-                    .background(AuthPaneBackground)
-                    .drawBehind {
-                        drawLine(
-                            color = AuthPaneBorder,
-                            start = Offset(0f, 0f),
-                            end = Offset(0f, size.height),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                    },
+                    .kaiGlassPanel(AuthPane),
                 uiState = uiState,
                 isSignedIn = isSignedIn,
                 isOnboardingMode = isOnboardingMode,
@@ -243,10 +203,7 @@ fun AuthQrSignInScreen(
                         leaveAuthScreen()
                     }
                 },
-                initialFocusRequester = loginFocusRequester,
-                showSupportButton = supportState.showSupportButton && !(isSignedIn && isOnboardingMode),
-                supporterTier = supportState.tier.takeIf { supportState.status == SupportStatus.SUPPORTER },
-                onSupport = { showSupportDialog = true }
+                initialFocusRequester = loginFocusRequester
             )
         }
 
@@ -258,39 +215,10 @@ fun AuthQrSignInScreen(
                     .padding(28.dp)
             )
         }
-        com.nuvio.tv.ui.screens.backup.BackupPhoneOverlay(backupState, backupViewModel)
     }
-    com.nuvio.tv.ui.screens.backup.BackupFlow(backupState, backupViewModel)
 
     LaunchedEffect(Unit) {
         loginFocusRequester.requestFocusAfterFrames(frames = 3)
-    }
-
-    LaunchedEffect(refocusLogin) {
-        if (refocusLogin) {
-            loginFocusRequester.requestFocusAfterFrames(frames = 3)
-            refocusLogin = false
-        }
-    }
-
-    if (showSupportDialog) {
-        SupportNuvioDialog(
-            onDismiss = { showSupportDialog = false },
-            onSignIn = if (!isSignedIn) {
-                {
-                    showSupportDialog = false
-                    refocusLogin = true
-                }
-            } else null,
-            onContinueWithoutAccount = if (isOnboardingMode && !isSignedIn) {
-                {
-                    showSupportDialog = false
-                    continueFromAuthScreen()
-                }
-            } else null,
-            onSuggestionsHidden = { refocusLogin = true },
-            viewModel = supportViewModel
-        )
     }
 
     if (showSignOutConfirmation) {
@@ -309,10 +237,7 @@ private fun AuthQrBrandPanel(
     modifier: Modifier,
     isSignedIn: Boolean,
     fullAccount: AuthState.FullAccount?,
-    useEmailLogin: Boolean,
-    showRestore: Boolean = false,
-    onRestore: () -> Unit = {},
-    restoreFocusRequester: FocusRequester? = null
+    useEmailLogin: Boolean
 ) {
     Column(
         modifier = modifier,
@@ -320,7 +245,7 @@ private fun AuthQrBrandPanel(
         verticalArrangement = Arrangement.Center
     ) {
         BrandWordmark(
-            contentDescription = stringResource(R.string.cd_nuvio_logo),
+            contentDescription = stringResource(R.string.cd_nuvio),
             modifier = Modifier.height(60.dp),
             contentScale = ContentScale.Fit
         )
@@ -335,29 +260,27 @@ private fun AuthQrBrandPanel(
                 fontWeight = FontWeight.SemiBold
             )
         )
-        if (isSignedIn || useEmailLogin) {
-            Spacer(modifier = Modifier.height(18.dp))
-            Text(
-                text = if (isSignedIn) {
-                    stringResource(R.string.auth_qr_connected)
-                } else {
-                    stringResource(R.string.auth_email_hint)
-                },
-                modifier = Modifier.widthIn(max = 400.dp),
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    color = AuthTextSecondary,
-                    fontSize = 17.sp,
-                    lineHeight = 26.sp,
-                    fontWeight = FontWeight.Normal
-                )
+        Spacer(modifier = Modifier.height(18.dp))
+        Text(
+            text = when {
+                isSignedIn -> stringResource(R.string.auth_qr_connected)
+                useEmailLogin -> stringResource(R.string.auth_email_hint)
+                else -> stringResource(R.string.auth_qr_scan_instruction)
+            },
+            modifier = Modifier.widthIn(max = 400.dp),
+            style = MaterialTheme.typography.bodyLarge.copy(
+                color = AuthTextSecondary,
+                fontSize = 17.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.Normal
             )
-        }
+        )
         if (isSignedIn && fullAccount != null) {
             Spacer(modifier = Modifier.height(24.dp))
             Text(
                 text = fullAccount.email,
                 style = MaterialTheme.typography.titleMedium,
-                color = Color(0xFF7CFF9B)
+                color = AuthTextPrimary
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
@@ -365,38 +288,6 @@ private fun AuthQrBrandPanel(
                 style = MaterialTheme.typography.bodySmall,
                 color = AuthTextSecondary
             )
-        }
-        if (showRestore) {
-            Spacer(modifier = Modifier.height(18.dp))
-            Text(
-                text = stringResource(R.string.backup_signin_hint),
-                modifier = Modifier.widthIn(max = 400.dp),
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    color = AuthTextSecondary,
-                    fontSize = 17.sp,
-                    lineHeight = 26.sp,
-                    fontWeight = FontWeight.Normal
-                )
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-            Button(
-                onClick = onRestore,
-                modifier = if (restoreFocusRequester != null) Modifier.focusRequester(restoreFocusRequester) else Modifier,
-                colors = ButtonDefaults.colors(
-                    containerColor = AuthSecondaryButtonBackground,
-                    focusedContainerColor = Color.White,
-                    contentColor = AuthTextPrimary,
-                    focusedContentColor = Color.Black
-                ),
-                border = ButtonDefaults.border(
-                    border = androidx.tv.material3.Border(
-                        border = androidx.compose.foundation.BorderStroke(1.dp, AuthSecondaryButtonBorder),
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                )
-            ) {
-                Text(stringResource(R.string.backup_signin_button))
-            }
         }
     }
 }
@@ -411,34 +302,31 @@ private fun AuthQrLoginPane(
     onSignIn: (String, String) -> Unit,
     onRefreshOrSignOut: () -> Unit,
     onBackOrContinue: () -> Unit,
-    initialFocusRequester: FocusRequester,
-    showSupportButton: Boolean,
-    supporterTier: MemberTier?,
-    onSupport: () -> Unit
+    initialFocusRequester: FocusRequester
 ) {
     val focusEmail = useEmailLogin && !isSignedIn
     val focusMainAction = !focusEmail && !uiState.isLoading
     Column(
-        modifier = modifier.padding(horizontal = 48.dp),
+        modifier = modifier.padding(horizontal = 34.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(
-            text = if (isSignedIn) {
-                stringResource(R.string.auth_qr_synced_data)
-            } else if (useEmailLogin) {
-                stringResource(R.string.auth_email_instruction)
-            } else {
-                stringResource(R.string.auth_qr_scan_instruction)
-            },
-            style = MaterialTheme.typography.bodyLarge.copy(
-                color = AuthTextSecondary,
-                fontSize = 15.sp,
-                lineHeight = 21.sp
-            ),
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(28.dp))
+        if (isSignedIn || useEmailLogin) {
+            Text(
+                text = if (isSignedIn) {
+                    stringResource(R.string.auth_qr_synced_data)
+                } else {
+                    stringResource(R.string.auth_email_instruction)
+                },
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    color = AuthTextSecondary,
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp
+                ),
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(28.dp))
+        }
 
         if (isSignedIn && !isOnboardingMode) {
             AccountConnectedStatsStrip(
@@ -448,7 +336,7 @@ private fun AuthQrLoginPane(
         } else if (isSignedIn && isOnboardingMode) {
             StatusPill(
                 text = stringResource(R.string.auth_qr_finishing),
-                containerColor = AuthSecondaryButtonBackground,
+                containerColor = Color.Transparent,
                 contentColor = AuthTextSecondary
             )
         } else if (useEmailLogin) {
@@ -461,117 +349,35 @@ private fun AuthQrLoginPane(
             AuthQrCodeBlock(uiState = uiState)
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
-        Column(
-            modifier = Modifier.width(IntrinsicSize.Max),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (isSignedIn || !useEmailLogin) {
-                    Button(
-                        onClick = onRefreshOrSignOut,
-                        enabled = !uiState.isLoading,
-                        modifier = if (focusMainAction) Modifier.focusRequester(initialFocusRequester) else Modifier,
-                        colors = ButtonDefaults.colors(
-                            containerColor = AuthSecondaryButtonBackground,
-                            focusedContainerColor = Color.White,
-                            contentColor = AuthTextPrimary,
-                            focusedContentColor = Color.Black,
-                            disabledContainerColor = AuthSecondaryButtonBackground.copy(alpha = 0.45f)
-                        ),
-                        border = ButtonDefaults.border(
-                            border = androidx.tv.material3.Border(
-                                border = androidx.compose.foundation.BorderStroke(1.dp, AuthSecondaryButtonBorder),
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                        )
-                    ) {
-                        Text(
-                            when {
-                                isSignedIn -> stringResource(R.string.account_sign_out)
-                                uiState.isLoading -> stringResource(R.string.auth_qr_please_wait)
-                                else -> stringResource(R.string.auth_qr_refresh)
-                            }
-                        )
-                    }
-                }
-                Button(
-                    onClick = onBackOrContinue,
-                    modifier = if (!focusEmail && !focusMainAction) {
-                        Modifier.focusRequester(initialFocusRequester)
-                    } else {
-                        Modifier
-                    },
-                    colors = ButtonDefaults.colors(
-                        containerColor = AuthSecondaryButtonBackground,
-                        focusedContainerColor = Color.White,
-                        contentColor = AuthTextPrimary,
-                        focusedContentColor = Color.Black
-                    ),
-                    border = ButtonDefaults.border(
-                        border = androidx.tv.material3.Border(
-                            border = androidx.compose.foundation.BorderStroke(1.dp, AuthSecondaryButtonBorder),
-                            shape = RoundedCornerShape(16.dp)
-                        )
-                    )
-                ) {
-                    Text(
-                        if (isOnboardingMode) {
-                            if (isSignedIn) stringResource(R.string.auth_qr_continue) else stringResource(R.string.auth_qr_continue_without_account)
-                        } else {
-                            stringResource(R.string.auth_qr_back)
-                        }
-                    )
-                }
-            }
-            if (showSupportButton) {
-                AuthSupportButton(supporterTier = supporterTier, onClick = onSupport)
-            }
-        }
-    }
-}
-
-@Composable
-private fun AuthSupportButton(
-    supporterTier: MemberTier?,
-    onClick: () -> Unit
-) {
-    Button(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        colors = ButtonDefaults.colors(
-            containerColor = AuthSecondaryButtonBackground,
-            focusedContainerColor = Color.White,
-            contentColor = AuthTextPrimary,
-            focusedContentColor = Color.Black
-        ),
-        border = ButtonDefaults.border(
-            border = androidx.tv.material3.Border(
-                border = androidx.compose.foundation.BorderStroke(1.dp, AuthSecondaryButtonBorder),
-                shape = RoundedCornerShape(16.dp)
-            )
-        )
-    ) {
+        Spacer(modifier = Modifier.height(24.dp))
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = if (supporterTier != null) Icons.Filled.CheckCircle else Icons.Filled.Favorite,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                when (supporterTier) {
-                    MemberTier.SUPPORTER -> stringResource(R.string.supporter_membership_tier_supporter)
-                    MemberTier.SUPPORTER_PLUS -> stringResource(R.string.supporter_membership_tier_supporter_plus)
-                    null -> stringResource(R.string.support_nuvio_button)
-                }
+            if (isSignedIn || !useEmailLogin) {
+                KaiPill(
+                    text = when {
+                        isSignedIn -> tr("Cerrar sesión", "Sign out")
+                        uiState.isLoading -> tr("Un momento", "One moment")
+                        else -> tr("Otro código", "New code")
+                    },
+                    onClick = onRefreshOrSignOut,
+                    enabled = !uiState.isLoading,
+                    height = 40.dp,
+                    fontSize = 14.sp,
+                    modifier = if (focusMainAction) Modifier.focusRequester(initialFocusRequester) else Modifier
+                )
+            }
+            KaiPill(
+                text = when {
+                    !isOnboardingMode -> tr("Volver", "Back")
+                    isSignedIn -> tr("Continuar", "Continue")
+                    else -> tr("Entrar sin cuenta", "Continue without an account")
+                },
+                onClick = onBackOrContinue,
+                height = 40.dp,
+                fontSize = 14.sp,
+                modifier = if (!focusEmail && !focusMainAction) Modifier.focusRequester(initialFocusRequester) else Modifier
             )
         }
     }
@@ -665,17 +471,16 @@ private fun AuthQrCodeBlock(
             bitmap = qrBitmap,
             contentDescription = stringResource(R.string.cd_qr_login),
             modifier = Modifier
-                .size(206.dp)
-                .background(Color.White, RoundedCornerShape(8.dp))
-                .padding(8.dp),
+                .size(198.dp)
+                .background(Color.White, RoundedCornerShape(26.dp))
+                .padding(15.dp),
             contentScale = ContentScale.Fit
         )
     } else {
         Box(
             modifier = Modifier
-                .size(206.dp)
-                .background(AuthSecondaryButtonBackground, RoundedCornerShape(8.dp))
-                .border(1.dp, AuthSecondaryButtonBorder, RoundedCornerShape(8.dp)),
+                .size(198.dp)
+                .kaiGlass(RoundedCornerShape(26.dp)),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -755,7 +560,7 @@ private fun AuthQrManualCodeDetails(
                 AuthQrExpiresText(expiresAtMillis = expiresAtMillis)
             }
         } else if (isLoading) {
-            val shimmerBrush = rememberShimmerFill(backdropAware = true)
+            val shimmerBrush = rememberShimmerBrush(backdropAware = true)
             Spacer(modifier = Modifier.height(18.dp))
             Box(
                 modifier = Modifier
@@ -828,21 +633,22 @@ private fun AuthTermsAcknowledgement() {
                 lineHeight = 18.sp
             )
         )
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = stringResource(R.string.auth_qr_terms_link),
-            modifier = Modifier
-                .clickable {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://nuvio.tv/terms")))
-                }
-                .semantics { role = Role.Button },
-            style = MaterialTheme.typography.bodyMedium.copy(
-                color = AuthTextPrimary,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                fontWeight = FontWeight.SemiBold
+        KaiPressable(
+            onClick = { context.openLink("https://nuvio.tv/terms") },
+            shape = RoundedCornerShape(50),
+            focusedScale = 1f
+        ) {
+            Text(
+                text = stringResource(R.string.auth_qr_terms_link),
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = AuthTextPrimary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             )
-        )
+        }
     }
 }
 
@@ -955,39 +761,6 @@ private fun AccountStatItem(
             color = NuvioTheme.colors.TextSecondary,
             textAlign = TextAlign.Center
         )
-    }
-}
-
-private fun Modifier.authGradientBackground(): Modifier = drawWithCache {
-    val angleRadians = 122.0 * PI / 180.0
-    val directionX = sin(angleRadians).toFloat()
-    val directionY = (-cos(angleRadians)).toFloat()
-    val halfLength = (abs(size.width * directionX) + abs(size.height * directionY)) / 2f
-    val center = Offset(size.width / 2f, size.height / 2f)
-    val start = Offset(
-        x = center.x - directionX * halfLength,
-        y = center.y - directionY * halfLength
-    )
-    val end = Offset(
-        x = center.x + directionX * halfLength,
-        y = center.y + directionY * halfLength
-    )
-    val brush = Brush.linearGradient(
-        colorStops = arrayOf(
-            0f to Color(0xFF21113B),
-            0.14f to Color(0xFF21113B),
-            0.26f to Color(0xFF1A0E2F),
-            0.36f to Color(0xFF130A23),
-            0.48f to Color(0xFF0A060F),
-            0.60f to Color(0xFF050408),
-            0.70f to Color.Black,
-            1f to Color.Black
-        ),
-        start = start,
-        end = end
-    )
-    onDrawBehind {
-        drawRect(brush = brush)
     }
 }
 

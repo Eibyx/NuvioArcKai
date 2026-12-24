@@ -20,7 +20,7 @@ object DebridFormatterWebPage {
         val appName = context?.getString(R.string.app_name) ?: "NuvioTV"
         return """
 <!DOCTYPE html>
-<html lang="en">
+<html ${WebPageDirection.htmlAttributes(rawContext)}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
@@ -53,9 +53,11 @@ object DebridFormatterWebPage {
     margin-bottom: 2.5rem;
   }
   .header-logo {
-    height: 48px;
+    height: 40px;
     width: auto;
     margin-bottom: 0.5rem;
+    filter: brightness(0) invert(1);
+    opacity: 0.9;
   }
   .header p {
     font-size: 0.875rem;
@@ -264,7 +266,7 @@ object DebridFormatterWebPage {
   @media (max-width: 480px) {
     .page { padding: 0 1rem 5rem; }
     .header { padding: 2rem 0 2rem; }
-    .header-logo { height: 40px; }
+    .header-logo { height: 32px; }
     .grid { grid-template-columns: 1fr; }
     .actions { flex-direction: column; }
     .tabs { grid-template-columns: 1fr; }
@@ -275,7 +277,7 @@ object DebridFormatterWebPage {
 <body>
 <div class="page">
   <div class="header">
-    <img src="/logo.png" alt="$appName" class="header-logo">
+    <img src="/logo.png" alt="NuvioTV" class="header-logo">
     <p>${s(R.string.web_debrid_title, "Direct Debrid Settings").html()}</p>
   </div>
 
@@ -298,6 +300,10 @@ object DebridFormatterWebPage {
       <span class="chip">{stream.audioTags::join(' | ')}</span>
       <span class="chip">{stream.rseMatched::join(' | ')}</span>
       <span class="chip">{stream.size::bytes}</span>
+      <span class="chip">{stream.bitrate}</span>
+      <span class="chip">{stream.age}</span>
+      <span class="chip">{stream.tier}</span>
+      <span class="chip">{stream.languageEmojis::join(' ')}</span>
       <span class="chip">{service.cached::istrue["Ready"||"Not Ready"]}</span>
     </div>
 
@@ -363,6 +369,7 @@ object DebridFormatterWebPage {
   </div>
 
   <div class="actions">
+    <button class="btn" id="detailed">${s(R.string.web_debrid_preset_detailed, "Detailed Preset").html()}</button>
     <button class="btn" id="defaults">${s(R.string.web_debrid_restore_default, "Restore Default").html()}</button>
     <button class="btn" id="save">${s(R.string.web_debrid_save_settings, "Save Settings").html()}</button>
   </div>
@@ -370,6 +377,7 @@ object DebridFormatterWebPage {
 </div>
 <script>
 let defaults = null;
+let presets = {};
 const nameBox = document.getElementById('nameTemplate');
 const descBox = document.getElementById('descriptionTemplate');
 const statusBox = document.getElementById('status');
@@ -479,6 +487,7 @@ async function load(){
   nameBox.value = body.settings.nameTemplate ?? defaults.nameTemplate;
   descBox.value = body.settings.descriptionTemplate ?? defaults.descriptionTemplate;
   applyPreferences(body.settings.streamPreferences || defaults.streamPreferences);
+  presets = body.presets || {};
 }
 async function save(){
   statusBox.textContent = '${s(R.string.web_status_saving, "Saving…").js()}';
@@ -503,9 +512,15 @@ document.getElementById('defaults').addEventListener('click',()=>{
   descBox.value = defaults.descriptionTemplate;
   applyPreferences(defaults.streamPreferences);
 });
+document.getElementById('detailed').addEventListener('click',()=>{
+  if(!presets.detailed)return;
+  nameBox.value = presets.detailed.nameTemplate;
+  descBox.value = presets.detailed.descriptionTemplate;
+});
 renderRules();
 load().catch(()=>{statusBox.textContent='${s(R.string.web_debrid_status_load_error, "Could not load Debrid settings").js()}';statusBox.className='status error';});
 </script>
+${WebPageDirection.AUTO_DIRECTION_SCRIPT}
 </body>
 </html>
 """.trimIndent()

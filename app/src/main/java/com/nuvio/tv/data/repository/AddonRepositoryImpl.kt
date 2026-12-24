@@ -1,31 +1,28 @@
 package com.nuvio.tv.data.repository
 
+import com.nuvio.tv.core.logging.redactedUrlForLog
 import android.content.Context
 import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.nuvio.tv.core.network.NetworkResult
-import com.nuvio.tv.core.util.canonicalizeAddonUrl
 import com.nuvio.tv.core.network.safeApiCall
-import com.nuvio.tv.core.logging.redactLinksForLog
 import com.nuvio.tv.data.local.AddonPreferences
 import com.nuvio.tv.data.mapper.toDomain
 import com.nuvio.tv.data.remote.api.AddonApi
 import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.repository.AddonRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -33,14 +30,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import com.nuvio.tv.core.network.ADDON_REQUEST_TIMEOUT_MS
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.core.sync.AddonSyncService
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -89,16 +85,29 @@ class AddonRepositoryImpl(
         private const val MANIFEST_CACHE_PREFS = "addon_manifest_cache"
         private const val MANIFEST_CACHE_KEY = "manifests_v2"
         private const val LEGACY_MANIFEST_CACHE_KEY = "manifests"
+        private const val MANIFEST_SUFFIX = "/manifest.json"
         private const val MANIFEST_CACHE_TTL_MS = 6 * 60 * 60 * 1000L 
+        private val MANIFEST_RETRY_WAITS_MS = longArrayOf(10_000L, 30_000L, 60_000L, 180_000L)
     }
 
     private val syncScope = CoroutineScope(SupervisorJob() + dispatcher)
     private var syncJob: Job? = null
     var isSyncingFromRemote = false
 
-    // Canonicalisation lives in core.util - one implementation
-    // shared with AddonPreferences and AddonSyncService.
-    private fun canonicalizeUrl(url: String): String = canonicalizeAddonUrl(url)
+    private fun canonicalizeUrl(url: String): String {
+        val trimmed = url.trim().trimEnd('/')
+        // Separate path from query string so we can detect /manifest.json
+        // even when the URL carries query parameters (e.g. configurable addons).
+        val queryStart = trimmed.indexOf('?')
+        val path = if (queryStart >= 0) trimmed.substring(0, queryStart) else trimmed
+        val query = if (queryStart >= 0) trimmed.substring(queryStart) else ""
+        val cleanPath = if (path.endsWith(MANIFEST_SUFFIX, ignoreCase = true)) {
+            path.dropLast(MANIFEST_SUFFIX.length).trimEnd('/')
+        } else {
+            path.trimEnd('/')
+        }
+        return cleanPath + query
+    }
 
     private fun normalizeUrl(url: String): String = canonicalizeUrl(url).lowercase()
 
@@ -129,27 +138,16 @@ class AddonRepositoryImpl(
     private var manifestRefreshJob: Job? = null
     private val manifestRefreshLock = Any()
 
-    // Completes once the on-disk manifest cache has been loaded, so the
-    // installed-addons flow can gate its first evaluation on it rather than
-    // racing to re-fetch every manifest during a cold start.
-    private val diskCacheLoaded = CompletableDeferred<Unit>()
-
-    // Serialises disk persistence so an older snapshot can never overwrite a
-    // newer one and silently drop an addon from the cache.
-    private val persistMutex = Mutex()
-
-    // URLs whose manifest fetch failed; retried with backoff so a dropped
-    // addon heals itself instead of waiting for a preference write or restart.
-    private val failedManifestUrls = mutableSetOf<String>()
-    private val failedManifestLock = Any()
-    private var failedManifestRetryJob: Job? = null
+    private val manifestCacheLoaded = CompletableDeferred<Unit>()
+    private val manifestFetchesInFlight = ConcurrentHashMap.newKeySet<String>()
+    private val manifestRetries = ConcurrentHashMap.newKeySet<String>()
 
     init {
         syncScope.launch {
             try {
                 loadManifestCacheFromDisk()
             } finally {
-                diskCacheLoaded.complete(Unit)
+                manifestCacheLoaded.complete(Unit)
             }
         }
     }
@@ -188,10 +186,7 @@ class AddonRepositoryImpl(
             manifestRefreshJob = syncScope.launch {
                 val refreshed = urls.map { url ->
                     async {
-                        // Bound each refresh so awaitAll() isn't held by the slowest
-                        // (or a dead) addon for the full 60 s client read timeout.
-                        withTimeoutOrNull(ADDON_REQUEST_TIMEOUT_MS) { fetchAddon(url) }
-                            ?: NetworkResult.Error("Manifest refresh timed out: $url")
+                        fetchAddon(url)
                     }
                 }.awaitAll()
                 // isCacheStale() is re-evaluated every time installedAddonsFlow's combine emits -
@@ -209,49 +204,6 @@ class AddonRepositoryImpl(
                 }
             }
         }
-    }
-
-    private fun scheduleFailedManifestRetry(urls: List<String>) {
-        if (urls.isEmpty()) return
-        synchronized(failedManifestLock) {
-            failedManifestUrls.addAll(urls.map { canonicalizeUrl(it) })
-            if (failedManifestRetryJob?.isActive == true) return
-            failedManifestRetryJob = syncScope.launch {
-                val backoffsMs = longArrayOf(30_000L, 120_000L, 600_000L)
-                for (delayMs in backoffsMs) {
-                    delay(delayMs)
-                    val toRetry = synchronized(failedManifestLock) { failedManifestUrls.toList() }
-                    if (toRetry.isEmpty()) break
-                    toRetry.forEach { url ->
-                        val ok = withTimeoutOrNull(ADDON_REQUEST_TIMEOUT_MS) {
-                            fetchAddon(url) is NetworkResult.Success
-                        } ?: false
-                        if (ok) {
-                            synchronized(failedManifestLock) { failedManifestUrls.remove(url) }
-                            Log.d(TAG, "Recovered addon manifest on retry url=${url.redactLinksForLog()}")
-                        }
-                    }
-                    if (synchronized(failedManifestLock) { failedManifestUrls.isEmpty() }) break
-                }
-            }
-        }
-    }
-
-    override suspend fun refreshAllManifests() {
-        val urls = preferences.installedAddonUrls.first()
-        if (urls.isEmpty()) return
-        val enabledByUrl = preferences.addonEnabledStates.first()
-            .mapKeys { (url, _) -> canonicalizeUrl(url) }
-        coroutineScope {
-            urls.mapNotNull { url ->
-                val canonical = canonicalizeUrl(url)
-                if (enabledByUrl[canonical] == false) return@mapNotNull null
-                async {
-                    withTimeoutOrNull(ADDON_REQUEST_TIMEOUT_MS) { fetchAddon(url) }
-                }
-            }.awaitAll()
-        }
-        lastManifestRefreshAttemptTime = clock()
     }
 
     private suspend fun loadManifestCacheFromDisk() = kotlinx.coroutines.withContext(dispatcher) {
@@ -275,14 +227,12 @@ class AddonRepositoryImpl(
 
     private fun persistManifestCacheToDisk() {
         syncScope.launch {
-            persistMutex.withLock {
-                try {
-                    val snapshot = synchronized(manifestCacheLock) { manifestCache.toMap() }
-                    val prefs = context.getSharedPreferences(MANIFEST_CACHE_PREFS, Context.MODE_PRIVATE)
-                    prefs.edit().putString(MANIFEST_CACHE_KEY, gson.toJson(snapshot)).apply()
-                } catch (e: Exception) {
-                    Log.w(TAG, "Failed to persist manifest cache to disk", e)
-                }
+            try {
+                val snapshot = synchronized(manifestCacheLock) { manifestCache.toMap() }
+                val prefs = context.getSharedPreferences(MANIFEST_CACHE_PREFS, Context.MODE_PRIVATE)
+                prefs.edit().putString(MANIFEST_CACHE_KEY, gson.toJson(snapshot)).apply()
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to persist manifest cache to disk", e)
             }
         }
     }
@@ -302,11 +252,6 @@ class AddonRepositoryImpl(
                     return@flow
                 }
 
-                // Wait for the on-disk manifest cache before the first evaluation,
-                // so a cold start reads cached manifests instead of racing to
-                // re-fetch every addon at once.
-                diskCacheLoaded.await()
-
                 val enabledByUrl = enabledStates.mapKeys { (url, _) -> canonicalizeUrl(url) }
                 val cached = urls.mapNotNull { url ->
                     val canonical = canonicalizeUrl(url)
@@ -324,41 +269,10 @@ class AddonRepositoryImpl(
                     (enabledByUrl[canonical] ?: true) && getCachedManifest(canonical) == null
                 }
                 if (hasCacheMiss) {
-                    val failedUrls = java.util.concurrent.CopyOnWriteArrayList<String>()
-                    val fresh = coroutineScope {
-                        urls.map { url ->
-                            async {
-                                val canonical = canonicalizeUrl(url)
-                                val enabled = enabledByUrl[canonical] ?: true
-                                if (!enabled) {
-                                    return@async getCachedManifest(canonical)
-                                        ?.copy(enabled = false)
-                                        ?: placeholderAddon(canonical, userNames, enabled = false)
-                                }
-                                val cachedManifest = getCachedManifest(canonical)
-                                if (cachedManifest != null) {
-                                    cachedManifest.copy(enabled = enabled)
-                                } else when (val result = fetchAddon(url)) {
-                                    is NetworkResult.Success -> result.data.copy(enabled = enabled)
-                                    else -> {
-                                        // Enabled addon whose manifest fetch failed: keep it
-                                        // visible as a placeholder instead of dropping it, and
-                                        // schedule a retry. The placeholder carries no stream
-                                        // resource, so it stays inert in stream fetching until
-                                        // the real manifest lands and bumps the cache revision.
-                                        failedUrls.add(canonical)
-                                        placeholderAddon(canonical, userNames, enabled = true)
-                                    }
-                                }
-                            }
-                        }.awaitAll()
-                    }
+                    val fresh = resolveAddons(urls, userNames, enabledByUrl)
 
                     if (fresh != cached) {
                         emit(applyDisplayNames(fresh, userNames, enabledByUrl))
-                    }
-                    if (failedUrls.isNotEmpty()) {
-                        scheduleFailedManifestRetry(failedUrls.toList())
                     }
                 } else if (isCacheStale() && urls.isNotEmpty()) {
                     scheduleManifestRefresh(
@@ -371,6 +285,80 @@ class AddonRepositoryImpl(
 
     override fun getInstalledAddons(): Flow<List<Addon>> = installedAddonsFlow
 
+    /**
+     * Never waits on the network: a cache miss yields a placeholder and the manifest is fetched in
+     * the background, so one unreachable addon cannot delay the rest by the connect timeout. A
+     * placeholder rather than null keeps the row visible - and so removable - in the addon manager,
+     * and carries no resources, so it is not queried for streams until a manifest arrives.
+     */
+    private fun resolveAddons(
+        urls: List<String>,
+        userNames: Map<String, String>,
+        enabledByUrl: Map<String, Boolean>
+    ): List<Addon> = urls.map { url ->
+        val canonical = canonicalizeUrl(url)
+        val enabled = enabledByUrl[canonical] ?: true
+        val cached = getCachedManifest(canonical)
+        if (cached == null && enabled) warmManifest(url, canonical)
+        (cached ?: placeholderAddon(canonical, userNames, enabled)).copy(enabled = enabled)
+    }
+
+    /** Deduplicated per URL: the list recomputes often and a dead addon holds its slot for 30s. */
+    private fun warmManifest(url: String, canonical: String) {
+        syncScope.launch {
+            if (fetchMissingManifest(url, canonical)) return@launch
+            if (!manifestRetries.add(canonical)) return@launch
+            try {
+                // Without its manifest an add-on is not asked for links, and nothing asked for it again until
+                // the list changed: one slow answer after signing in, and every title said "Not available".
+                for (wait in MANIFEST_RETRY_WAITS_MS) {
+                    delay(wait)
+                    if (!isStillMissing(canonical)) break
+                    if (fetchMissingManifest(url, canonical)) break
+                }
+            } finally {
+                manifestRetries.remove(canonical)
+            }
+        }
+    }
+
+    /** True when there is nothing left to try: it arrived, or asking again would get the same answer. */
+    private suspend fun fetchMissingManifest(url: String, canonical: String): Boolean {
+        // Somebody else is asking; it counts as not arrived yet.
+        if (!manifestFetchesInFlight.add(canonical)) return false
+        return try {
+            when (val result = fetchAddon(url)) {
+                is NetworkResult.Error -> result.code in 400..499 && result.code != 408 && result.code != 429
+                else -> true
+            }
+        } finally {
+            manifestFetchesInFlight.remove(canonical)
+        }
+    }
+
+    override fun askSilentAddonsAgain() {
+        installedAddonsFlow.value.filter { it.enabled && it.version.isBlank() }.forEach { addon ->
+            syncScope.launch { fetchMissingManifest(addon.baseUrl, canonicalizeUrl(addon.baseUrl)) }
+        }
+    }
+
+    private suspend fun isStillMissing(canonical: String): Boolean {
+        if (getCachedManifest(canonical) != null) return false
+        if (preferences.installedAddonUrls.first().none { canonicalizeUrl(it) == canonical }) return false
+        return preferences.addonEnabledStates.first().entries.firstOrNull { canonicalizeUrl(it.key) == canonical }?.value ?: true
+    }
+
+    override suspend fun getResolvedInstalledAddons(): List<Addon> =
+        withContext(Dispatchers.IO) {
+            manifestCacheLoaded.await()
+            val urls = preferences.installedAddonUrls.first()
+            if (urls.isEmpty()) return@withContext emptyList()
+            val userNames = preferences.userSetNames.first()
+            val enabledByUrl = preferences.addonEnabledStates.first()
+                .mapKeys { (url, _) -> canonicalizeUrl(url) }
+            applyDisplayNames(resolveAddons(urls, userNames, enabledByUrl), userNames, enabledByUrl)
+        }
+
     override suspend fun fetchAddon(baseUrl: String): NetworkResult<Addon> {
         val cleanBaseUrl = canonicalizeUrl(baseUrl)
         val queryStart = cleanBaseUrl.indexOf('?')
@@ -382,12 +370,12 @@ class AddonRepositoryImpl(
             is NetworkResult.Success -> {
                 val addon = result.data.toDomain(cleanBaseUrl)
                 if (putCachedManifestIfChanged(cleanBaseUrl, addon)) {
-                    Log.d(TAG, "Updated addon manifest cache url=${cleanBaseUrl.redactLinksForLog()} version=${addon.version} configVersion=${addon.configVersion}")
+                    Log.d(TAG, "Updated addon manifest cache url=${cleanBaseUrl.redactedUrlForLog()} version=${addon.version} configVersion=${addon.configVersion}")
                 }
                 NetworkResult.Success(addon)
             }
             is NetworkResult.Error -> {
-                Log.w(TAG, "Failed to fetch addon manifest for url=$manifestUrl code=${result.code} message=${result.message}".redactLinksForLog())
+                Log.w(TAG, "Failed to fetch addon manifest for url=${manifestUrl.redactedUrlForLog()} code=${result.code} message=${result.message}")
                 result
             }
             NetworkResult.Loading -> NetworkResult.Loading

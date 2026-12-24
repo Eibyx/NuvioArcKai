@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.ui.util.rowTitle
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import com.nuvio.tv.LocaleCache
@@ -19,7 +20,6 @@ internal data class ModernHomePresentationInput(
     val catalogRows: List<CatalogRow>,
     val continueWatchingItems: List<ContinueWatchingItem>,
     val upcomingItems: List<ContinueWatchingItem>,
-    val comingUpItems: List<ContinueWatchingItem> = emptyList(),
     val useLandscapePosters: Boolean,
     val showCatalogTypeSuffix: Boolean,
     val showFullReleaseDate: Boolean,
@@ -129,42 +129,6 @@ internal fun buildModernHomePresentation(
         } else {
             cache.upcomingItems = emptyList()
             cache.upcomingRow = null
-        }
-
-        val strComingUpTitle = localizedContext.getString(R.string.calendar_coming_up_title)
-        if (input.comingUpItems.isNotEmpty()) {
-            val reuseComingUpRow =
-                cache.comingUpRow != null &&
-                    cache.comingUpItems == input.comingUpItems &&
-                    cache.comingUpTitle == strComingUpTitle &&
-                    cache.comingUpUseLandscapePosters == input.useLandscapePosters
-            val comingUpRow = if (reuseComingUpRow) {
-                checkNotNull(cache.comingUpRow)
-            } else {
-                HeroCarouselRow(
-                    key = MODERN_COMING_UP_ROW_KEY,
-                    title = strComingUpTitle,
-                    globalRowIndex = -1,
-                    items = input.comingUpItems.map { item ->
-                        buildContinueWatchingItem(
-                            item = item,
-                            useLandscapePosters = input.useLandscapePosters,
-                            showImdbRatings = input.showImdbRatings,
-                            airsDateTemplate = strAirsDate,
-                            upcomingLabel = strUpcoming,
-                            context = localizedContext
-                        )
-                    }.asStable()
-                )
-            }
-            cache.comingUpItems = input.comingUpItems
-            cache.comingUpTitle = strComingUpTitle
-            cache.comingUpUseLandscapePosters = input.useLandscapePosters
-            cache.comingUpRow = comingUpRow
-            add(comingUpRow)
-        } else {
-            cache.comingUpItems = emptyList()
-            cache.comingUpRow = null
         }
 
         visibleHomeRows.forEachIndexed { index, homeRow ->
@@ -343,7 +307,7 @@ internal fun buildModernHomePresentation(
                     val placeholderTitle = if (input.showCatalogTypeSuffix) {
                         homeRow.displayTitle
                     } else {
-                        homeRow.catalogName.replaceFirstChar { it.uppercase() }
+                        rowTitle(homeRow.catalogName, homeRow.apiType, null)
                     }
                     val placeholderRow = HeroCarouselRow(
                         key = stableRowKey,
@@ -441,7 +405,8 @@ internal fun buildCarouselRowLookups(carouselRows: List<HeroCarouselRow>): Carou
                     itemIdentities += "folder:${payload.folderId}"
                 }
                 is ModernPayload.ContinueWatching -> {
-                    // By key: a card's progress changes while it is played, and it must still be found after a reorder.
+                    // The card's key, one per title: a hash of the item changes with its progress,
+                    // so a card that was just watched would not be found again when it moves.
                     itemIdentities += "cw:${item.key}"
                 }
             }

@@ -198,6 +198,7 @@ internal object StreamBadgeRulesParser {
 }
 
 internal object StreamBadgeMatcher {
+    private const val MAX_BINGE_GROUP_LENGTH = 1024
     private val WHITESPACE_PATTERN = Regex("\\s+")
 
     fun compile(rules: StreamBadgeRules): List<CompiledStreamBadgeFilter> {
@@ -274,7 +275,7 @@ internal object StreamBadgeMatcher {
                 if (key !in matched) matched[key] = filter.badge
             }
         }
-        return mostExactDts(matched.values.toList())
+        return matched.values.toList()
     }
 
     /**
@@ -309,24 +310,8 @@ internal object StreamBadgeMatcher {
                 if (key !in matched) matched[key] = filter.badge
             }
         }
-        return mostExactDts(matched.values.toList())
+        return matched.values.toList()
     }
-
-    /** A pack's DTS rule may also match inside "DTS-HD MA": next to a more exact DTS badge it is left out. */
-    internal fun mostExactDts(badges: List<StreamBadge>): List<StreamBadge> {
-        if (badges.size < 2) return badges
-        fun key(b: StreamBadge) = b.name.lowercase().filter { it.isLetterOrDigit() }
-        val keys = badges.map(::key)
-        val ma = keys.any { it.startsWith("dtsx") || it.contains("dtshdma") || it.contains("masteraudio") || it == "dtsma" }
-        val hd = keys.any { it.startsWith("dtshd") || it.startsWith("dtsx") }
-        if (!ma && !hd) return badges
-        return badges.filterNot { b ->
-            val k = key(b)
-            k in PLAIN_DTS || (ma && k == "dtshd")
-        }
-    }
-
-    private val PLAIN_DTS = setOf("dts", "dtsaudio", "dtsdigitalsurround")
 
     fun matchedBadgesPooled(
         stream: Stream,
@@ -366,7 +351,7 @@ internal object StreamBadgeMatcher {
         }
 
         return when {
-            matched != null -> mostExactDts(matched!!.values.toList())
+            matched != null -> matched!!.values.toList()
             firstMatch != null -> listOf(firstMatch!!)
             else -> emptyList()
         }
@@ -425,6 +410,7 @@ internal object StreamBadgeMatcher {
             raw?.filename,
             resolve?.filename,
             stream.behaviorHints?.filename,
+            stream.behaviorHints?.bingeGroup?.takeIf { it.length <= MAX_BINGE_GROUP_LENGTH },
             stream.debridCacheStatus?.cachedName,
             raw?.torrentName,
             resolve?.torrentName,

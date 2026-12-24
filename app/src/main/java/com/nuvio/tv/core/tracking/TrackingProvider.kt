@@ -8,8 +8,8 @@ enum class TrackingProviderId(val storageId: String) {
     TRAKT("trakt"),
     SIMKL("simkl"),
     MDBLIST("mdblist"),
-    FLOPPY("floppy"),
-    WETRAKR("wetrakr");
+    /** NuvioLiteKai: AniList (list status library; episode progress goes through its own send queue). */
+    ANILIST("anilist");
 
     companion object {
         fun fromStorage(value: String?): TrackingProviderId? {
@@ -32,7 +32,8 @@ enum class TrackingCapability {
     PROGRESS_WRITE,
     SCROBBLE,
     COMMENTS,
-    RECOMMENDATIONS
+    RECOMMENDATIONS,
+    RATINGS
 }
 
 data class TrackingProviderDescriptor(

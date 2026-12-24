@@ -1,7 +1,6 @@
 package com.nuvio.tv.ui.screens.player
 
 import android.content.Context
-import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -12,31 +11,22 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
-import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.mkv.MatroskaExtractor as StockMatroskaExtractor
 import androidx.media3.extractor.text.SubtitleParser
-import com.nuvio.tv.core.player.HdrColorSignalingExtractor
-import com.nuvio.tv.core.player.RenderTimeSubtitles
 import com.nuvio.tv.core.player.dvmkv.MatroskaExtractor as DvMatroskaExtractor
 import com.nuvio.tv.libass.media.AssHandler
+import com.nuvio.tv.libass.media.AssHandlerConfig
 import com.nuvio.tv.ui.screens.player.autosync.AutoSyncLibassSubtitles
 import com.nuvio.tv.libass.media.parser.AssSubtitleParserFactory
 import com.nuvio.tv.libass.media.render.AssRenderersFactory
 import java.util.Collections
 import java.util.WeakHashMap
 
-private class AssPlayerBinding(
-    val handler: AssHandler,
-    val subtitleTimeShiftUs: () -> Long
-)
+private val assHandlersByPlayer = Collections.synchronizedMap(WeakHashMap<ExoPlayer, AssHandler>())
+private val assFontScaleByHandler = Collections.synchronizedMap(WeakHashMap<AssHandler, Float>())
+private val libraryFontsByPlayer = Collections.synchronizedMap(WeakHashMap<ExoPlayer, LibraryFontRegistry>())
 
-private val assBindingsByPlayer = Collections.synchronizedMap(WeakHashMap<ExoPlayer, AssPlayerBinding>())
-
-/**
- * [subtitleTimeShiftUs] moves libass subtitles against the picture (audio delay minus subtitle
- * delay, read on every frame), the same shift the text renderers get.
- */
 @OptIn(UnstableApi::class)
 internal fun ExoPlayer.Builder.buildWithAssSupportCompat(
     context: Context,
@@ -44,23 +34,18 @@ internal fun ExoPlayer.Builder.buildWithAssSupportCompat(
     dataSourceFactory: DataSource.Factory = PlayerPlaybackNetworking.createDataSourceFactory(context),
     extractorsFactory: ExtractorsFactory = DefaultExtractorsFactory(),
     renderersFactory: RenderersFactory = DefaultRenderersFactory(context),
-    autoSyncSourceKey: String? = null,
-    subtitleTimeShiftUs: () -> Long = { 0L }
+    libraryFonts: LibraryFontRegistry = LibraryFontRegistry()
 ): ExoPlayer {
-    val assHandler = AssHandler()
-    val assSubtitleParserFactory = CompatAssSubtitleParserFactory(assHandler)
-    // AutoSync and the tap wrap after the Matroska swap, which matches extractors by class.
-    val swappedExtractorsFactory = extractorsFactory.withAssMkvSupportCompat(
-        subtitleParserFactory = RenderTimeSubtitles.extractionParsers(
-            assSubtitleParserFactory,
-            autoSyncObservesText = autoSyncSourceKey != null
-        ),
+    com.nuvio.tv.core.player.SystemFontCache.onPlayerUsed()
+    val assHandler = if (com.nuvio.tv.core.device.DeviceMemoryTier.isLowRam) {
+        AssHandler(AssHandlerConfig(MpvLowEndTuning.SUBTITLE_GLYPHS, MpvLowEndTuning.SUBTITLE_CACHE_MB))
+    } else {
+        AssHandler()
+    }
+    val assSubtitleParserFactory = CompatAssSubtitleParserFactory(assHandler, libraryFonts)
+    val assExtractorsFactory = extractorsFactory.withAssMkvSupportCompat(
+        subtitleParserFactory = assSubtitleParserFactory,
         assHandler = assHandler
-    )
-    val assExtractorsFactory = com.nuvio.tv.core.player.thumbnail.PlaybackTap.wrap(
-        autoSyncSourceKey?.let {
-            com.nuvio.tv.ui.screens.player.autosync.AutoSyncExtractorsFactory(swappedExtractorsFactory, it)
-        } ?: swappedExtractorsFactory
     )
     playerMediaSourceFactory?.configureSubtitleParsing(
         extractorsFactory = assExtractorsFactory,
@@ -73,47 +58,70 @@ internal fun ExoPlayer.Builder.buildWithAssSupportCompat(
     )
     mediaSourceFactory.setSubtitleParserFactory(assSubtitleParserFactory)
 
-    // AssRenderersFactory adds the position renderer that drives libass in tunnelled playback.
+    // Wrap the renderers factory with AssRenderersFactory to add a
+    // NoSampleRenderer-based position fallback for tunneled playback.
+    val assRenderersFactory = AssRenderersFactory(assHandler, renderersFactory)
     val player = this
         .setMediaSourceFactory(mediaSourceFactory)
-        .setRenderersFactory(AssRenderersFactory(assHandler, renderersFactory))
+        .setRenderersFactory(assRenderersFactory)
         .build()
 
-    assBindingsByPlayer[player] = AssPlayerBinding(assHandler, subtitleTimeShiftUs)
+    assHandlersByPlayer[player] = assHandler
+    libraryFontsByPlayer[player] = libraryFonts
     assHandler.init(player)
+    // Registered after AssHandler, so it runs after libass has dropped the fonts: only a check
+    // that the reload's transition did come before the folder subtitle's parser (see the registry).
+    player.addListener(object : androidx.media3.common.Player.Listener {
+        override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+            assSubtitleParserFactory.onMediaItemTransition()
+        }
+    })
     return player
 }
 
-internal fun ExoPlayer.getAssHandlerCompat(): AssHandler? = assBindingsByPlayer[this]?.handler
+/** The fonts of the user's subtitle folders for this player (null without libass). */
+internal fun ExoPlayer.libraryFontRegistryCompat(): LibraryFontRegistry? = libraryFontsByPlayer[this]
+
+internal fun ExoPlayer.getAssHandlerCompat(): AssHandler? = assHandlersByPlayer[this]
+
+internal fun AssHandler.applyAssFontScaleCompat(scale: Float) {
+    val clamped = scale.coerceIn(0.5f, 3.0f)
+    assFontScaleByHandler[this] = clamped
+    renderCallback = { assRender ->
+        val desired = assFontScaleByHandler[this] ?: 1.0f
+        assRender?.setFontScale(desired)
+    }
+    render?.setFontScale(clamped)
+}
 
 /**
- * The frame callback for [AssHandler.videoFrameCallback]: [render] gets the subtitle time with the
- * player's audio and subtitle delays applied.
+ * Releases the AssHandler associated with this player and removes it from the map.
+ * Must be called when the player is being disposed to free native libass resources
+ * (renderer, tracks, embedded MKV fonts).
  */
-internal fun ExoPlayer.assVideoFrameCallbackCompat(
-    render: (presentationTimeUs: Long, releaseTimeNs: Long) -> Unit
-): (Long, Long) -> Unit {
-    val shift = assBindingsByPlayer[this]?.subtitleTimeShiftUs ?: return render
-    return shiftedAssVideoFrameCallback(shift, render)
-}
-
-internal fun shiftedAssVideoFrameCallback(
-    subtitleTimeShiftUs: () -> Long,
-    render: (presentationTimeUs: Long, releaseTimeNs: Long) -> Unit
-): (Long, Long) -> Unit = { presentationTimeUs, releaseTimeNs ->
-    render((presentationTimeUs + subtitleTimeShiftUs()).coerceAtLeast(0L), releaseTimeNs)
-}
-
-/** Frees the native libass state (renderer, tracks, embedded MKV fonts) when the player goes. */
 internal fun ExoPlayer.releaseAssHandlerCompat() {
-    assBindingsByPlayer.remove(this)?.handler?.release()
+    libraryFontsByPlayer.remove(this)
+    val handler = assHandlersByPlayer.remove(this)
+    handler?.let { assFontScaleByHandler.remove(it) }
+    handler?.release()
 }
 
 @OptIn(UnstableApi::class)
 private class CompatAssSubtitleParserFactory(
-    private val assHandler: AssHandler
+    private val assHandler: AssHandler,
+    private val libraryFonts: LibraryFontRegistry
 ) : SubtitleParser.Factory {
     private val delegate = AssSubtitleParserFactory(assHandler)
+    @Volatile private var folderParserCreatedAtMs = 0L
+
+    fun onMediaItemTransition() {
+        val createdAt = folderParserCreatedAtMs
+        // A transition right after a folder subtitle's parser would have wiped its fonts.
+        if (createdAt != 0L && android.os.SystemClock.elapsedRealtime() - createdAt < 2_000L) {
+            android.util.Log.w("KaiSubtitleFonts", "media item transition after a folder subtitle parser; fonts may be lost")
+        }
+        folderParserCreatedAtMs = 0L
+    }
 
     override fun supportsFormat(format: Format): Boolean {
         return delegate.supportsFormat(normalizeSsaFormat(format))
@@ -125,6 +133,12 @@ private class CompatAssSubtitleParserFactory(
 
     override fun create(format: Format): SubtitleParser {
         val normalized = normalizeSsaFormat(format)
+        if (normalized.sampleMimeType == MimeTypes.TEXT_SSA && !libraryFonts.isEmpty()) {
+            // Before delegate.create: AssHandler.createTrack flushes these pending fonts to libass.
+            if (libraryFonts.addFontsFor(format.id) { name, data -> assHandler.addFont(name, data) } > 0) {
+                folderParserCreatedAtMs = android.os.SystemClock.elapsedRealtime()
+            }
+        }
         return AutoSyncLibassSubtitles.wrapParser(assHandler, normalized, delegate.create(normalized)) // AutoSync hook
     }
 
@@ -141,31 +155,36 @@ private class CompatAssSubtitleParserFactory(
 }
 
 @OptIn(UnstableApi::class)
-internal fun ExtractorsFactory.withAssMkvSupportCompat(
+private fun ExtractorsFactory.withAssMkvSupportCompat(
     subtitleParserFactory: SubtitleParser.Factory,
     assHandler: AssHandler
 ): ExtractorsFactory {
     val delegate = this
-    fun replace(extractor: Extractor): Extractor = when (extractor) {
-        is HdrColorSignalingExtractor -> HdrColorSignalingExtractor(replace(extractor.delegate))
-        is RewrappableExtractor -> extractor.rewrap(replace(extractor.wrappedExtractor))
-        is DvMatroskaExtractor -> NuvioAssMatroskaExtractor(
-            subtitleParserFactory = subtitleParserFactory,
-            assHandler = assHandler,
-            dolbyVisionSampleTransformer = extractor.dolbyVisionSampleTransformer
-        )
-        is StockMatroskaExtractor -> NuvioAssMatroskaExtractor(subtitleParserFactory, assHandler)
-        else -> extractor
-    }
-    // Keeps the HDR wrapper, the vendored extractor's DV transformer and DTS detection, and any
-    // rewrappable wrapper around the Matroska extractor.
-    return object : ExtractorsFactory {
-        override fun createExtractors(): Array<Extractor> =
-            delegate.createExtractors().map(::replace).toTypedArray()
-
-        override fun createExtractors(
-            uri: Uri,
-            responseHeaders: Map<String, List<String>>
-        ): Array<Extractor> = delegate.createExtractors(uri, responseHeaders).map(::replace).toTypedArray()
+    return ExtractorsFactory {
+        val extractors = delegate.createExtractors()
+        extractors.forEachIndexed { index, extractor ->
+            val underlying = extractor.getUnderlyingImplementation()
+            // Stock MatroskaExtractor: replace with ASS-aware variant for libass support.
+            // Only the innermost extractor is replaced, so wrappers such as AutoSync's
+            // embedded subtitle observer keep seeing the stream.
+            if (underlying is StockMatroskaExtractor) {
+                extractors[index] = extractor.replaceInnermostExtractor(
+                    NuvioAssMatroskaExtractor(subtitleParserFactory, assHandler)
+                )
+            }
+            // The DV7 factory swaps in a vendored DvMatroskaExtractor for DV conversion.
+            // Preserve its Dolby Vision transformer while enabling libass and zlib subtitle
+            // decompression from the same vendored Matroska extractor base class.
+            if (underlying is DvMatroskaExtractor) {
+                extractors[index] = extractor.replaceInnermostExtractor(
+                    NuvioAssMatroskaExtractor(
+                        subtitleParserFactory = subtitleParserFactory,
+                        assHandler = assHandler,
+                        dolbyVisionSampleTransformer = underlying.dolbyVisionSampleTransformer
+                    )
+                )
+            }
+        }
+        extractors
     }
 }

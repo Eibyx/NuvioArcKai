@@ -1,14 +1,9 @@
 package com.nuvio.tv.core.auth
 
+import android.content.Context
 import android.os.SystemClock
 import android.util.Log
-import com.nuvio.tv.BuildConfig
-import com.nuvio.tv.core.auth.diagnostics.AuthDiagnosticEventListenerFactory
-import com.nuvio.tv.core.auth.diagnostics.AuthDiagnosticsSession
-import com.nuvio.tv.core.auth.diagnostics.authDiagnosticFilteredBody
-import com.nuvio.tv.core.logging.bodySnippetForLog
 import com.nuvio.tv.core.logging.diagnosticSummary
-import com.nuvio.tv.core.logging.forLog
 import com.nuvio.tv.core.logging.rawForLog
 import com.nuvio.tv.core.logging.urlForLog
 import com.nuvio.tv.core.util.findCause
@@ -17,9 +12,9 @@ import com.nuvio.tv.data.remote.supabase.DeviceLoginStartResult
 import com.nuvio.tv.data.remote.supabase.TvLoginExchangeResult
 import com.nuvio.tv.data.remote.supabase.TvLoginPollResult
 import com.nuvio.tv.data.remote.supabase.TvLoginStartResult
-import com.nuvio.tv.data.repository.AuthDiagnosticReportRepository
 import com.nuvio.tv.domain.model.AuthState
 import com.nuvio.tv.domain.model.ServerConfiguration
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.postgrest.Postgrest
@@ -28,12 +23,9 @@ import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.ServerResponseException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.Json
-import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -47,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -88,14 +81,13 @@ class AuthManager @Inject constructor(
     @param:Named("customServerAuth") private val customServerHttpClient: OkHttpClient,
     private val authSessionNoticeDataStore: AuthSessionNoticeDataStore,
     private val accountLocalDataResetService: AccountLocalDataResetService,
-    private val authDiagnosticReportRepository: AuthDiagnosticReportRepository,
-    private val serverConfiguration: ServerConfiguration
+    private val serverConfiguration: ServerConfiguration,
+    @param:ApplicationContext private val context: Context
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
     private val refreshMutex = Mutex()
     private val sessionValidator = AuthSessionValidator(auth)
-    private val startupAuthLock = Any()
     private val authHttpClient = if (serverConfiguration.isCustom) customServerHttpClient else httpClient
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Loading)
@@ -103,11 +95,10 @@ class AuthManager @Inject constructor(
 
     private var cachedEffectiveUserId: String? = null
     private var cachedEffectiveUserSourceUserId: String? = null
-    private var startupAuthDiagnostics: AuthDiagnosticsSession? = null
-    private var startupAuthCompleted = false
 
     init {
         observeSessionStatus()
+        scope.launch { File(context.filesDir, "auth_diagnostics_queue.jsonl").delete() }
     }
 
     private fun observeSessionStatus() {
@@ -115,18 +106,8 @@ class AuthManager @Inject constructor(
             auth.sessionStatus.collect { status ->
                 when (status) {
                     is SessionStatus.Authenticated -> {
-                        val diagnostics = getStartupAuthDiagnostics()
                         val user = auth.currentUserOrNull()
                         val tokenPresent = auth.currentAccessTokenOrNull()?.isNotBlank() == true
-                        diagnostics?.recordState(
-                            "session_status_authenticated",
-                            mapOf(
-                                "userId" to user?.id,
-                                "emailPresent" to (!user?.email.isNullOrBlank()).toString(),
-                                "tokenPresent" to tokenPresent.toString(),
-                                "authState" to _authState.value.nameForLog()
-                            )
-                        )
                         Log.d(TAG, "SessionStatus.Authenticated user=${user?.id.rawForLog()} emailPresent=${!user?.email.isNullOrBlank()} tokenPresent=$tokenPresent")
                         if (user != null) {
                             if (cachedEffectiveUserSourceUserId != user.id) {
@@ -135,133 +116,48 @@ class AuthManager @Inject constructor(
                             }
                             if (user.email.isNullOrBlank()) {
                                 clearInvalidRemoteSession()
-                                finishStartupAuthDiagnostics("signed_out", "authenticated_session_missing_email")
-                            } else if (!validateAuthenticatedSession(force = false)) {
-                                finishStartupAuthDiagnostics("signed_out", "authenticated_session_invalid")
                             } else {
-                                currentCoroutineContext().ensureActive()
-                                val currentUser = auth.currentUserOrNull()
-                                if (currentUser == null || currentUser.id != user.id || currentUser.email != user.email) {
-                                    Log.d(TAG, "Skipping authentication publication for a superseded user")
-                                    return@collect
-                                }
+                                // Publish the restored session before validating it. validate() is a
+                                // network round trip and every screen is gated on AuthState.Loading,
+                                // so awaiting it first held cold start on a blank frame for the whole
+                                // request. A dead session still self-corrects: the failure path runs
+                                // clearInvalidRemoteSession -> handleUnexpectedSignedOut, which sets
+                                // AuthState.SignedOut.
                                 _authState.value = AuthState.FullAccount(userId = user.id, email = user.email!!)
-                                authSessionNoticeDataStore.markNuvioAuthenticated()
-                                finishStartupAuthDiagnostics("success", "authenticated_session_validated")
+                                if (validateAuthenticatedSession(force = false)) {
+                                    authSessionNoticeDataStore.markNuvioAuthenticated()
+                                }
                             }
                         } else {
                             clearInvalidRemoteSession()
-                            finishStartupAuthDiagnostics("signed_out", "authenticated_status_without_user")
                         }
                     }
                     is SessionStatus.NotAuthenticated -> {
-                        val diagnostics = getStartupAuthDiagnostics()
                         val session = auth.currentSessionOrNull()
                         val refreshToken = session?.refreshToken?.takeIf { it.isNotBlank() }
-                        diagnostics?.recordState(
-                            "session_status_not_authenticated",
-                            mapOf(
-                                "refreshTokenPresent" to (refreshToken != null).toString(),
-                                "authState" to _authState.value.nameForLog()
-                            )
-                        )
                         Log.d(TAG, "SessionStatus.NotAuthenticated refreshTokenPresent=${refreshToken != null} authState=${_authState.value.nameForLog()}")
                         if (refreshToken != null) {
                             scope.launch {
                                 val outcome = refreshCurrentSessionSerialized(
                                     observedRefreshToken = refreshToken,
-                                    reason = "Session became unauthenticated",
-                                    diagnostics = diagnostics
+                                    reason = "Session became unauthenticated"
                                 )
                                 when (outcome.result) {
-                                    SessionRefreshResult.REFRESHED -> {
-                                        finishStartupAuthDiagnostics("success", "startup_refresh_token_completed")
-                                    }
-                                    SessionRefreshResult.INVALID_SESSION -> {
-                                        clearInvalidRemoteSession(outcome.error)
-                                        finishStartupAuthDiagnostics("signed_out", "startup_refresh_token_invalid", AUTH_ENDPOINT_REFRESH, outcome.error?.authHttpStatus(), outcome.error)
-                                    }
-                                    SessionRefreshResult.TRANSIENT_FAILURE -> {
-                                        Log.w(TAG, "Session refresh failed transiently; keeping current auth state")
-                                        finishStartupAuthDiagnostics("failed", "startup_refresh_token_transient_failure", AUTH_ENDPOINT_REFRESH, outcome.error?.authHttpStatus(), outcome.error)
-                                    }
+                                    SessionRefreshResult.REFRESHED -> Unit
+                                    SessionRefreshResult.INVALID_SESSION -> clearInvalidRemoteSession(outcome.error)
+                                    SessionRefreshResult.TRANSIENT_FAILURE -> Log.w(TAG, "Session refresh failed transiently; keeping current auth state")
                                 }
                             }
                         } else {
                             handleUnexpectedSignedOut()
-                            finishStartupAuthDiagnostics("signed_out", "startup_no_refresh_token")
                         }
                     }
                     is SessionStatus.Initializing -> {
-                        getStartupAuthDiagnostics()?.recordState(
-                            "session_status_initializing",
-                            mapOf("authState" to _authState.value.nameForLog())
-                        )
                         Log.d(TAG, "SessionStatus.Initializing")
                         _authState.value = AuthState.Loading
                     }
-                    else -> {
-                        val diagnostics = getStartupAuthDiagnostics()
-                        diagnostics?.recordState(
-                            "session_status_other",
-                            mapOf(
-                                "statusClass" to status.javaClass.name,
-                                "status" to status.toString(),
-                                "authState" to _authState.value.nameForLog()
-                            )
-                        )
-                        finishStartupAuthDiagnostics("failed", "startup_session_status_${status.javaClass.simpleName}")
-                    }
+                    else -> Log.d(TAG, "SessionStatus.${status.javaClass.simpleName}")
                 }
-            }
-        }
-    }
-
-    private fun getStartupAuthDiagnostics(): AuthDiagnosticsSession? {
-        var created = false
-        val diagnostics = synchronized(startupAuthLock) {
-            if (startupAuthCompleted) {
-                null
-            } else {
-                startupAuthDiagnostics ?: AuthDiagnosticsSession(
-                    authDiagnosticReportRepository,
-                    "startup_auth",
-                    serverConfiguration = serverConfiguration
-                ).also {
-                    startupAuthDiagnostics = it
-                    created = true
-                }
-            }
-        }
-        if (created) {
-            diagnostics?.recordState(
-                "startup_auth_begin",
-                mapOf(
-                    "supabaseUrl" to serverConfiguration.backendUrl,
-                    "authFallbackSupabaseUrl" to serverConfiguration.fallbackBackendUrl,
-                    "tvLoginWebBaseUrl" to serverConfiguration.tvLoginWebBaseUrl,
-                    "reportsBaseUrlConfigured" to BuildConfig.PLAYBACK_REPORTS_BASE_URL.isNotBlank().toString(),
-                    "authState" to _authState.value.nameForLog()
-                )
-            )
-        }
-        return diagnostics
-    }
-
-    private fun finishStartupAuthDiagnostics(status: String, reason: String, failingEndpoint: String? = null, httpStatus: Int? = null, error: Throwable? = null) {
-        val diagnostics = synchronized(startupAuthLock) {
-            if (startupAuthCompleted) {
-                null
-            } else {
-                startupAuthCompleted = true
-                startupAuthDiagnostics.also {
-                    startupAuthDiagnostics = null
-                }
-            }
-        }
-        diagnostics?.let {
-            scope.launch {
-                it.finishTerminal(status = status, reason = reason, failingEndpoint = failingEndpoint, httpStatus = httpStatus, error = error)
             }
         }
     }
@@ -281,25 +177,16 @@ class AuthManager @Inject constructor(
      * For direct users, returns their own user ID.
      */
     suspend fun getEffectiveUserId(fallbackToOwnIdOnFailure: Boolean = true): String? {
-        val lookupContext = currentCoroutineContext()
-        lookupContext.ensureActive()
         val userId = currentUserId ?: return null
-        fun isCurrentUser(): Boolean {
-            lookupContext.ensureActive()
-            return currentUserId == userId && auth.currentUserOrNull()?.id == userId
-        }
         if (cachedEffectiveUserSourceUserId != userId) {
             cachedEffectiveUserId = null
             cachedEffectiveUserSourceUserId = null
         }
-        cachedEffectiveUserId?.let { return if (isCurrentUser()) it else null }
+        cachedEffectiveUserId?.let { return it }
 
-        suspend fun resolveAndCache(): String? {
-            if (!isCurrentUser()) return null
+        suspend fun resolveAndCache(): String {
             val result = postgrest.rpc("get_sync_owner")
-            if (!isCurrentUser()) return null
             val effectiveId = result.decodeAs<String>()
-            if (!isCurrentUser()) return null
             cachedEffectiveUserId = effectiveId
             cachedEffectiveUserSourceUserId = userId
             return effectiveId
@@ -308,47 +195,37 @@ class AuthManager @Inject constructor(
         return try {
             resolveAndCache()
         } catch (e: Exception) {
-            if (!isCurrentUser()) return null
-            val refreshed = refreshSessionIfJwtExpired(e)
-            if (!isCurrentUser()) return null
-            if (refreshed) {
+            if (refreshSessionIfJwtExpired(e)) {
                 return try {
                     resolveAndCache()
                 } catch (retryError: Exception) {
-                    if (!isCurrentUser()) return null
                     if (fallbackToOwnIdOnFailure) {
-                        Log.e(TAG, "Failed to get effective user ID after refresh; falling back to own ID", retryError.forLog())
+                        Log.e(TAG, "Failed to get effective user ID after refresh; falling back to own ID", retryError)
                         userId
                     } else {
-                        Log.e(TAG, "Failed to get effective user ID after refresh", retryError.forLog())
+                        Log.e(TAG, "Failed to get effective user ID after refresh", retryError)
                         null
                     }
                 }
             }
 
             if (fallbackToOwnIdOnFailure) {
-                Log.e(TAG, "Failed to get effective user ID, falling back to own ID", e.forLog())
+                Log.e(TAG, "Failed to get effective user ID, falling back to own ID", e)
                 userId
             } else {
-                Log.e(TAG, "Failed to get effective user ID", e.forLog())
+                Log.e(TAG, "Failed to get effective user ID", e)
                 null
             }
         }
     }
 
     suspend fun signUpWithEmail(email: String, password: String): Result<Unit> {
-        val diagnostics = AuthDiagnosticsSession(
-            authDiagnosticReportRepository,
-            "signup",
-            serverConfiguration = serverConfiguration
-        )
         return try {
             val payload = buildJsonObject {
                 put("email", email)
                 put("password", password)
             }.toString()
             val body = executeSupabaseJsonRequest(
-                diagnostics = diagnostics,
                 endpoint = AUTH_ENDPOINT_SIGNUP,
                 url = supabaseUrl(AUTH_ENDPOINT_SIGNUP),
                 headers = supabaseHeaders(),
@@ -358,28 +235,20 @@ class AuthManager @Inject constructor(
                 val result = json.decodeFromString<TvLoginExchangeResult>(body)
                 auth.importTokenResponse(result)
             }
-            diagnostics.finishSuccess("signup_completed")
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "Sign up failed", e.forLog())
-            diagnostics.finishFailure("signup_failed", AUTH_ENDPOINT_SIGNUP, e.authHttpStatus(), e)
+            Log.e(TAG, "Sign up failed", e)
             Result.failure(e)
         }
     }
 
     suspend fun signInWithEmail(email: String, password: String): Result<Unit> {
-        val diagnostics = AuthDiagnosticsSession(
-            authDiagnosticReportRepository,
-            "password_login",
-            serverConfiguration = serverConfiguration
-        )
         return try {
             val payload = buildJsonObject {
                 put("email", email)
                 put("password", password)
             }.toString()
             val body = executeSupabaseJsonRequest(
-                diagnostics = diagnostics,
                 endpoint = AUTH_ENDPOINT_PASSWORD,
                 url = supabaseUrl(AUTH_ENDPOINT_PASSWORD),
                 headers = supabaseHeaders(),
@@ -388,11 +257,9 @@ class AuthManager @Inject constructor(
             val result = json.decodeFromString<TvLoginExchangeResult>(body)
             Log.d(TAG, "Sign in token response tokenType=${result.tokenType ?: "-"} expiresIn=${result.expiresIn ?: "-"} accessTokenPresent=${result.accessToken.isNotBlank()} refreshTokenPresent=${result.refreshToken.isNotBlank()}")
             auth.importTokenResponse(result)
-            diagnostics.finishSuccess("password_login_completed")
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "Sign in failed", e.forLog())
-            diagnostics.finishFailure("password_login_failed", AUTH_ENDPOINT_PASSWORD, e.authHttpStatus(), e)
+            Log.e(TAG, "Sign in failed", e)
             Result.failure(e)
         }
     }
@@ -407,7 +274,7 @@ class AuthManager @Inject constructor(
         try {
             auth.signOut()
         } catch (e: Exception) {
-            Log.e(TAG, "Sign out failed", e.forLog())
+            Log.e(TAG, "Sign out failed", e)
         }
         cachedEffectiveUserId = null
         cachedEffectiveUserSourceUserId = null
@@ -482,13 +349,13 @@ class AuthManager @Inject constructor(
                 }
                 AuthSessionValidationResult.INVALID_SESSION -> {
                     outcome.error?.let { error ->
-                        Log.w(TAG, "Supabase session is no longer active; clearing local authentication", error.forLog())
+                        Log.w(TAG, "Supabase session is no longer active; clearing local authentication", error)
                     }
                     clearInvalidRemoteSession(outcome.error)
                     false
                 }
                 AuthSessionValidationResult.TRANSIENT_FAILURE -> {
-                    Log.w(TAG, "Unable to validate Supabase session; keeping cached authentication", outcome.error?.forLog())
+                    Log.w(TAG, "Unable to validate Supabase session; keeping cached authentication", outcome.error)
                     true
                 }
             }
@@ -502,15 +369,14 @@ class AuthManager @Inject constructor(
             throw cancellation
         } catch (clearError: Throwable) {
             if (error != null) clearError.addSuppressed(error)
-            Log.w(TAG, "Failed to clear invalid Supabase session", clearError.forLog())
+            Log.w(TAG, "Failed to clear invalid Supabase session", clearError)
         }
         handleUnexpectedSignedOut()
     }
 
     private suspend fun refreshCurrentSessionSerialized(
         observedRefreshToken: String?,
-        reason: String,
-        diagnostics: AuthDiagnosticsSession? = null
+        reason: String
     ): SessionRefreshOutcome = refreshMutex.withLock {
         val currentRefreshToken = auth.currentSessionOrNull()?.refreshToken?.takeIf { it.isNotBlank() }
         if (currentRefreshToken == null) {
@@ -521,19 +387,12 @@ class AuthManager @Inject constructor(
             Log.d(TAG, "$reason; session was already refreshed by another request")
             return@withLock SessionRefreshOutcome(SessionRefreshResult.REFRESHED)
         }
-        val refreshDiagnostics = diagnostics ?: AuthDiagnosticsSession(
-            authDiagnosticReportRepository,
-            "refresh_token",
-            serverConfiguration = serverConfiguration
-        )
-        val ownsDiagnostics = diagnostics == null
         return@withLock try {
             Log.w(TAG, "$reason; refreshing Supabase session")
             val payload = buildJsonObject {
                 put("refresh_token", currentRefreshToken)
             }.toString()
             val body = executeSupabaseJsonRequest(
-                diagnostics = refreshDiagnostics,
                 endpoint = AUTH_ENDPOINT_REFRESH,
                 url = supabaseUrl(AUTH_ENDPOINT_REFRESH),
                 headers = supabaseHeaders(),
@@ -542,29 +401,13 @@ class AuthManager @Inject constructor(
             val result = json.decodeFromString<TvLoginExchangeResult>(body)
             Log.d(TAG, "Supabase session refresh token response tokenType=${result.tokenType ?: "-"} expiresIn=${result.expiresIn ?: "-"} accessTokenPresent=${result.accessToken.isNotBlank()} refreshTokenPresent=${result.refreshToken.isNotBlank()}")
             auth.importTokenResponse(result)
-            if (ownsDiagnostics) {
-                refreshDiagnostics.finishSuccess("refresh_token_completed")
-            } else {
-                refreshDiagnostics.recordState("refresh_token_completed")
-            }
             SessionRefreshOutcome(SessionRefreshResult.REFRESHED)
         } catch (refreshError: Exception) {
             val result = refreshError.toSessionRefreshResult()
-            if (ownsDiagnostics) {
-                refreshDiagnostics.finishFailure("refresh_token_failed", AUTH_ENDPOINT_REFRESH, refreshError.authHttpStatus(), refreshError)
-            } else {
-                refreshDiagnostics.recordState(
-                    "refresh_token_failed",
-                    mapOf(
-                        "httpStatus" to refreshError.authHttpStatus()?.toString(),
-                        "result" to result.name
-                    )
-                )
-            }
             if (result == SessionRefreshResult.INVALID_SESSION) {
-                Log.e(TAG, "Supabase session refresh failed with invalid session", refreshError.forLog())
+                Log.e(TAG, "Supabase session refresh failed with invalid session", refreshError)
             } else {
-                Log.w(TAG, "Supabase session refresh failed transiently", refreshError.forLog())
+                Log.w(TAG, "Supabase session refresh failed transiently", refreshError)
             }
             SessionRefreshOutcome(result, refreshError)
         }
@@ -576,8 +419,7 @@ class AuthManager @Inject constructor(
         deviceType: String,
         redirectBaseUrl: String,
         legacyRedirectBaseUrl: String,
-        traceId: Long? = null,
-        diagnostics: AuthDiagnosticsSession? = null
+        traceId: Long? = null
     ): Result<DeviceLoginStartResult> {
         val startedAtMs = SystemClock.elapsedRealtime()
         val trace = qrTrace(traceId)
@@ -590,7 +432,6 @@ class AuthManager @Inject constructor(
             }
             Log.d(TAG, "$trace startDeviceLoginSession begin nonce=${deviceNonce.rawForLog()} deviceType=$deviceType redirect=${redirectBaseUrl.urlForLog()}")
             val body = executeSupabaseJsonRequest(
-                diagnostics = diagnostics,
                 endpoint = AUTH_ENDPOINT_START_DEVICE_LOGIN,
                 url = supabaseUrl(AUTH_ENDPOINT_START_DEVICE_LOGIN),
                 headers = supabaseHeaders(),
@@ -606,7 +447,7 @@ class AuthManager @Inject constructor(
             val missingV2 = message.contains("could not find the function") &&
                 message.contains("start_device_login_session")
             if (!missingV2) {
-                Log.e(TAG, "$trace startDeviceLoginSession failed elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} error=${error.diagnosticSummary()}", error.forLog())
+                Log.e(TAG, "$trace startDeviceLoginSession failed elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} error=${error.diagnosticSummary()}", error)
                 return Result.failure(error)
             }
 
@@ -615,8 +456,7 @@ class AuthManager @Inject constructor(
                 deviceNonce = deviceNonce,
                 deviceName = deviceName,
                 redirectBaseUrl = legacyRedirectBaseUrl,
-                traceId = traceId,
-                diagnostics = diagnostics
+                traceId = traceId
             ).map { legacy ->
                 DeviceLoginStartResult(
                     deviceCode = legacy.code,
@@ -635,8 +475,7 @@ class AuthManager @Inject constructor(
         deviceNonce: String,
         deviceName: String?,
         redirectBaseUrl: String,
-        traceId: Long? = null,
-        diagnostics: AuthDiagnosticsSession? = null
+        traceId: Long? = null
     ): Result<TvLoginStartResult> {
         val startedAtMs = SystemClock.elapsedRealtime()
         val trace = qrTrace(traceId)
@@ -646,8 +485,7 @@ class AuthManager @Inject constructor(
                 deviceNonce = deviceNonce,
                 deviceName = deviceName,
                 redirectBaseUrl = redirectBaseUrl,
-                traceId = traceId,
-                diagnostics = diagnostics
+                traceId = traceId
             )
             Log.d(TAG, "$trace startTvLoginSession ok elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} code=${result.code.rawForLog()} url=${result.webUrl.urlForLog()} urlLength=${result.webUrl.length} expiresAt=${result.expiresAt} pollInterval=${result.pollIntervalSeconds}")
             Result.success(result)
@@ -665,18 +503,17 @@ class AuthManager @Inject constructor(
                         deviceNonce = deviceNonce,
                         deviceName = null,
                         redirectBaseUrl = redirectBaseUrl,
-                        traceId = traceId,
-                        diagnostics = diagnostics
+                        traceId = traceId
                     )
                     Log.d(TAG, "$trace startTvLoginSession legacy retry ok elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} code=${result.code.rawForLog()} url=${result.webUrl.urlForLog()} urlLength=${result.webUrl.length} expiresAt=${result.expiresAt} pollInterval=${result.pollIntervalSeconds}")
                     Result.success(result)
                 } catch (retryError: Exception) {
-                    Log.e(TAG, "$trace startTvLoginSession legacy retry failed elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} error=${retryError.diagnosticSummary()}", retryError.forLog())
+                    Log.e(TAG, "$trace startTvLoginSession legacy retry failed elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} error=${retryError.diagnosticSummary()}", retryError)
                     Result.failure(retryError)
                 }
             }
 
-            Log.e(TAG, "$trace startTvLoginSession failed elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} error=${e.diagnosticSummary()}", e.forLog())
+            Log.e(TAG, "$trace startTvLoginSession failed elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} error=${e.diagnosticSummary()}", e)
             Result.failure(e)
         }
     }
@@ -685,8 +522,7 @@ class AuthManager @Inject constructor(
         deviceNonce: String,
         deviceName: String?,
         redirectBaseUrl: String,
-        traceId: Long?,
-        diagnostics: AuthDiagnosticsSession?
+        traceId: Long?
     ): TvLoginStartResult {
         val startedAtMs = SystemClock.elapsedRealtime()
         val trace = qrTrace(traceId)
@@ -697,7 +533,6 @@ class AuthManager @Inject constructor(
         }
         Log.d(TAG, "$trace rpc start_tv_login_session request nonce=${deviceNonce.rawForLog()} redirect=${redirectBaseUrl.urlForLog()} deviceNamePresent=${!deviceName.isNullOrBlank()}")
         val body = executeSupabaseJsonRequest(
-            diagnostics = diagnostics,
             endpoint = AUTH_ENDPOINT_START_TV_LOGIN,
             url = supabaseUrl(AUTH_ENDPOINT_START_TV_LOGIN),
             headers = supabaseHeaders(),
@@ -713,8 +548,7 @@ class AuthManager @Inject constructor(
         code: String,
         deviceNonce: String,
         traceId: Long? = null,
-        attempt: Int? = null,
-        diagnostics: AuthDiagnosticsSession? = null
+        attempt: Int? = null
     ): Result<TvLoginPollResult> {
         val startedAtMs = SystemClock.elapsedRealtime()
         val trace = qrTrace(traceId)
@@ -725,7 +559,6 @@ class AuthManager @Inject constructor(
                 put("p_device_nonce", deviceNonce)
             }
             val body = executeSupabaseJsonRequest(
-                diagnostics = diagnostics,
                 endpoint = AUTH_ENDPOINT_POLL_TV_LOGIN,
                 url = supabaseUrl(AUTH_ENDPOINT_POLL_TV_LOGIN),
                 headers = supabaseHeaders(),
@@ -737,7 +570,7 @@ class AuthManager @Inject constructor(
             Log.d(TAG, "$trace pollTvLoginSession ok attempt=${attempt ?: "-"} rows=${results.size} status=${result.status} expiresAt=${result.expiresAt ?: "-"} pollInterval=${result.pollIntervalSeconds ?: "-"} elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs}")
             Result.success(result)
         } catch (e: Exception) {
-            Log.e(TAG, "$trace pollTvLoginSession failed attempt=${attempt ?: "-"} elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} error=${e.diagnosticSummary()}", e.forLog())
+            Log.e(TAG, "$trace pollTvLoginSession failed attempt=${attempt ?: "-"} elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} error=${e.diagnosticSummary()}", e)
             Result.failure(e)
         }
     }
@@ -745,8 +578,7 @@ class AuthManager @Inject constructor(
     suspend fun exchangeTvLoginSession(
         code: String,
         deviceNonce: String,
-        traceId: Long? = null,
-        diagnostics: AuthDiagnosticsSession? = null
+        traceId: Long? = null
     ): Result<Unit> {
         val startedAtMs = SystemClock.elapsedRealtime()
         val trace = qrTrace(traceId)
@@ -758,7 +590,6 @@ class AuthManager @Inject constructor(
             val url = supabaseUrl(AUTH_ENDPOINT_EXCHANGE_TV_LOGIN)
             Log.d(TAG, "$trace exchangeTvLoginSession request url=${url.urlForLog()} code=${code.rawForLog()} nonce=${deviceNonce.rawForLog()} payloadBytes=${payload.length}")
             val body = executeSupabaseJsonRequest(
-                diagnostics = diagnostics,
                 endpoint = AUTH_ENDPOINT_EXCHANGE_TV_LOGIN,
                 url = url,
                 headers = supabaseHeaders(),
@@ -770,13 +601,12 @@ class AuthManager @Inject constructor(
             Log.d(TAG, "$trace exchangeTvLoginSession imported auth token elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs}")
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "$trace exchangeTvLoginSession failed elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} error=${e.diagnosticSummary()}", e.forLog())
+            Log.e(TAG, "$trace exchangeTvLoginSession failed elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} error=${e.diagnosticSummary()}", e)
             Result.failure(e)
         }
     }
 
     private suspend fun executeSupabaseJsonRequest(
-        diagnostics: AuthDiagnosticsSession?,
         endpoint: String,
         url: String,
         headers: Map<String, String>,
@@ -788,7 +618,6 @@ class AuthManager @Inject constructor(
             executeSupabaseJsonRequestAttempt(
                 requestId = requestId,
                 attempt = "primary",
-                diagnostics = diagnostics,
                 endpoint = endpoint,
                 url = url,
                 headers = headers,
@@ -800,21 +629,11 @@ class AuthManager @Inject constructor(
             if (fallbackUrl == null || !primaryError.shouldRetryWithAuthFallback()) {
                 throw primaryError
             }
-            diagnostics?.recordState(
-                "auth_origin_fallback_retry",
-                mapOf(
-                    "endpoint" to endpoint,
-                    "primaryUrl" to url,
-                    "fallbackUrl" to fallbackUrl,
-                    "reason" to primaryError.diagnosticSummary()
-                )
-            )
             Log.w(TAG, "auth request #$requestId endpoint=$endpoint retrying origin fallback url=${fallbackUrl.urlForLog()} reason=${primaryError.diagnosticSummary()}")
             try {
                 executeSupabaseJsonRequestAttempt(
                     requestId = requestId,
                     attempt = "origin_fallback",
-                    diagnostics = diagnostics,
                     endpoint = endpoint,
                     url = fallbackUrl,
                     headers = headers,
@@ -831,7 +650,6 @@ class AuthManager @Inject constructor(
     private suspend fun executeSupabaseJsonRequestAttempt(
         requestId: Long,
         attempt: String,
-        diagnostics: AuthDiagnosticsSession?,
         endpoint: String,
         url: String,
         headers: Map<String, String>,
@@ -839,37 +657,19 @@ class AuthManager @Inject constructor(
         method: String
     ): AuthHttpResponse {
         val startedAtMs = SystemClock.elapsedRealtime()
-        diagnostics?.recordRequest(endpoint = endpoint, method = method, url = url, headers = headers, body = body)
         Log.d(TAG, "auth request #$requestId attempt=$attempt method=$method endpoint=$endpoint url=${url.urlForLog()} payloadBytes=${body.length}")
         val requestBuilder = Request.Builder().url(url)
         headers.forEach { (name, value) -> requestBuilder.header(name, value) }
         when (method.uppercase()) {
             "POST" -> requestBuilder.post(body.toRequestBody(authJsonMediaType))
-            else -> error("Unsupported auth diagnostics method: $method")
+            else -> error("Unsupported auth request method: $method")
         }
         val request = requestBuilder.build()
-        val client = diagnostics?.let {
-            authHttpClient.newBuilder()
-                .eventListenerFactory(AuthDiagnosticEventListenerFactory(it, endpoint))
-                .build()
-        } ?: authHttpClient
         return try {
             withContext(Dispatchers.IO) {
-                client.newCall(request).execute().use { response ->
-                    val body = response.body
-                    val responseContentType = body?.contentType()?.toString()
-                    val responseBody = body?.string().orEmpty()
-                    diagnostics?.recordResponse(
-                        endpoint = endpoint,
-                        method = method,
-                        url = url,
-                        statusCode = response.code,
-                        isSuccessful = response.isSuccessful,
-                        headers = response.headers.toDiagnosticMap(),
-                        body = responseBody,
-                        contentType = responseContentType
-                    )
-                    Log.d(TAG, "auth response #$requestId attempt=$attempt endpoint=$endpoint http=${response.code} success=${response.isSuccessful} bodyBytes=${responseBody.length} elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} body=${authDiagnosticFilteredBody(responseBody).orEmpty().bodySnippetForLog()}")
+                authHttpClient.newCall(request).execute().use { response ->
+                    val responseBody = response.body?.string().orEmpty()
+                    Log.d(TAG, "auth response #$requestId attempt=$attempt endpoint=$endpoint http=${response.code} success=${response.isSuccessful} bodyBytes=${responseBody.length} elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs}")
                     if (!response.isSuccessful) {
                         throw AuthHttpException(endpoint, response.code, responseBody)
                     }
@@ -877,8 +677,7 @@ class AuthManager @Inject constructor(
                 }
             }
         } catch (e: Exception) {
-            diagnostics?.recordException(endpoint, e)
-            Log.e(TAG, "auth request #$requestId attempt=$attempt endpoint=$endpoint failed elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} error=${e.diagnosticSummary()}", e.forLog())
+            Log.e(TAG, "auth request #$requestId attempt=$attempt endpoint=$endpoint failed elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs} error=${e.diagnosticSummary()}", e)
             throw e
         }
     }
@@ -913,9 +712,6 @@ private class AuthHttpException(
     val statusCode: Int,
     val responseBody: String
 ) : Exception("Auth request failed endpoint=$endpoint status=$statusCode body=$responseBody")
-
-private fun Headers.toDiagnosticMap(): Map<String, String> =
-    names().associateWith { name -> values(name).joinToString(", ") }
 
 private fun qrTrace(traceId: Long?): String =
     if (traceId == null) "QR_LOGIN" else "QR_LOGIN[$traceId]"
@@ -993,9 +789,6 @@ private fun Throwable.toSessionRefreshResult(): SessionRefreshResult {
 
     return SessionRefreshResult.TRANSIENT_FAILURE
 }
-
-private fun Throwable.authHttpStatus(): Int? =
-    findCause<AuthHttpException>()?.statusCode
 
 private fun Throwable.shouldRetryWithAuthFallback(): Boolean {
     findCause<AuthHttpException>()?.let { error ->

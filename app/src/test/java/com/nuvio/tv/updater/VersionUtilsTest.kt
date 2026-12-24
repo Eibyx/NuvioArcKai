@@ -39,11 +39,34 @@ class VersionUtilsTest {
     fun `current beta naming is recognized as prerelease`() {
         assertTrue(VersionUtils.isPrerelease("0.8.12-beta"))
     }
-    @Test fun `fork numbered suffixes and rebuild codes order correctly`() {
-        assertTrue(VersionUtils.isRemoteNewer("0.9.4-beta-nt10", "0.9.4-beta-nt9"))
-        assertFalse(VersionUtils.isRemoteNewer("0.9.4-beta-nt2", "0.9.4-beta-nt10"))
-        assertTrue(VersionUtils.isRemoteNewer("0.9.4-beta-nt1", "0.9.4-beta-nt1", 1374, 1373))
-        assertFalse(VersionUtils.isRemoteNewer("0.9.5-beta-nt1", "0.9.4-beta-nt1", 1300, 1373))
-        assertFalse(VersionUtils.isRemoteNewer("0.9.4-beta-nt1", "0.9.4-beta-nt1", 1373, 1373))
+
+    @Test
+    fun `lite edition suffix is not a prerelease`() {
+        assertFalse(VersionUtils.isPrerelease("1.4.3-lite"))
+    }
+
+    @Test
+    fun `lite releases compare by version, not by the edition suffix`() {
+        assertTrue(VersionUtils.isRemoteNewer("v1.4.3-lite", "1.4.2-lite"))
+        assertFalse(VersionUtils.isRemoteNewer("v1.4.2-lite", "1.4.2-lite"))
+        assertTrue(VersionUtils.isRemoteNewer("v2.0.0-lite", "1.4.10-lite"))
+    }
+
+    @Test
+    fun `litekai releases compare by version, not by the edition suffix`() {
+        assertFalse(VersionUtils.isPrerelease("1.0.6-litekai"))
+        assertFalse(VersionUtils.isRemoteNewer("1.0.6", "1.0.6-litekai"))
+        assertFalse(VersionUtils.isPrerelease("3.0.0-modern"))
+        assertFalse(VersionUtils.isRemoteNewer("modern-3.0.0".removePrefix("modern-"), "3.0.0-modern"))
+        assertTrue(VersionUtils.isRemoteNewer("3.0.1", "3.0.0-modern"))
+        assertTrue(VersionUtils.isRemoteNewer("1.0.7", "1.0.6-litekai"))
+    }
+
+    @Test
+    fun `lite beta is a prerelease that sits between the stable releases around it`() {
+        assertTrue(VersionUtils.isPrerelease("1.5.0-beta.1-lite"))
+        assertTrue(VersionUtils.isRemoteNewer("v1.5.0-beta.1-lite", "1.4.10-lite"))
+        assertTrue(VersionUtils.isRemoteNewer("v1.5.0-beta.2-lite", "1.5.0-beta.1-lite"))
+        assertTrue(VersionUtils.isRemoteNewer("v1.5.0-lite", "1.5.0-beta.2-lite"))
     }
 }

@@ -39,6 +39,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.core.player.DisplayCapabilities
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.data.local.Dv7HandlingMode
 import com.nuvio.tv.data.local.FrameRateMatchingMode
 import com.nuvio.tv.data.local.MpvHardwareDecodeMode
@@ -50,6 +51,7 @@ import com.nuvio.tv.ui.theme.NuvioTheme
 internal fun PlaybackVideoSection(
     settings: PlayerSettings,
     transparentLetterbox: Boolean,
+    zeroDoviLevel5: Boolean,
     onUpdate: PlaybackSettingsUpdate,
     onOpenDialog: (PlaybackDialog) -> Unit
 ) {
@@ -58,18 +60,8 @@ internal fun PlaybackVideoSection(
     val frameRateFocusRequester = remember { FocusRequester() }
     val resolutionSwitchingSupported = !displayCapabilities.apiSupported ||
         displayCapabilities.supportsResolutionSwitching
-    val showAfrWarning = (settings.frameRateMatchingMode != FrameRateMatchingMode.OFF &&
-        displayCapabilities.apiSupported &&
-        !displayCapabilities.supportsFrameRateSwitching) ||
+    val showAfrWarning = settings.frameRateMatchingMode != FrameRateMatchingMode.OFF ||
         (settings.resolutionMatchingEnabled && !resolutionSwitchingSupported)
-
-    SettingsToggleRow(
-        title = stringResource(R.string.playback_dim_hdr_overlays),
-        subtitle = stringResource(R.string.playback_dim_hdr_overlays_sub),
-        checked = settings.dimHdrOverlays,
-        onToggle = { onUpdate { setDimHdrOverlays(!settings.dimHdrOverlays) } },
-        enabled = enabled
-    )
 
     SettingsSectionLabel(text = stringResource(R.string.playback_auto_frame_rate))
     SettingsActionRow(
@@ -118,15 +110,27 @@ internal fun PlaybackVideoSection(
             enabled = enabled,
             onClick = { onOpenDialog(PlaybackDialog.DV7_HANDLING_MODE) }
         )
-        if (dv81Conversion) {
-            SettingsToggleRow(
-                title = stringResource(R.string.audio_dv5_to_dv81_title),
-                subtitle = stringResource(R.string.audio_dv5_to_dv81_sub),
-                checked = settings.dv5ToDv81Enabled,
-                onToggle = { onUpdate { setDv5ToDv81Enabled(!settings.dv5ToDv81Enabled) } },
-                enabled = enabled
-            )
-        }
+        SettingsToggleRow(
+            title = stringResource(R.string.audio_dv7_preserve_mapping_title),
+            subtitle = stringResource(R.string.audio_dv7_preserve_mapping_sub),
+            checked = settings.dv7ToDv81PreserveMappingEnabled && dv81Conversion,
+            onToggle = { onUpdate { setDv7ToDv81PreserveMappingEnabled(!settings.dv7ToDv81PreserveMappingEnabled) } },
+            enabled = enabled && dv81Conversion
+        )
+        SettingsToggleRow(
+            title = stringResource(R.string.audio_dv5_to_dv81_title),
+            subtitle = stringResource(R.string.audio_dv5_to_dv81_sub),
+            checked = settings.dv5ToDv81Enabled && dv81Conversion,
+            onToggle = { onUpdate { setDv5ToDv81Enabled(!settings.dv5ToDv81Enabled) } },
+            enabled = enabled && dv81Conversion
+        )
+        SettingsToggleRow(
+            title = stringResource(R.string.audio_zero_dovi_l5_title),
+            subtitle = stringResource(R.string.audio_zero_dovi_l5_sub),
+            checked = zeroDoviLevel5,
+            onToggle = { onUpdate { setZeroDoviLevel5(!zeroDoviLevel5) } },
+            enabled = enabled
+        )
         SettingsToggleRow(
             title = stringResource(R.string.audio_strip_hdr10plus_title),
             subtitle = stringResource(R.string.audio_strip_hdr10plus_sub),
@@ -135,24 +139,25 @@ internal fun PlaybackVideoSection(
             enabled = enabled
         )
         SettingsToggleRow(
-            title = stringResource(R.string.audio_inject_hdr10_sei_title),
-            subtitle = stringResource(R.string.audio_inject_hdr10_sei_sub),
-            checked = settings.injectHdr10MetadataOnStrip,
-            onToggle = { onUpdate { setInjectHdr10MetadataOnStrip(!settings.injectHdr10MetadataOnStrip) } },
-            enabled = enabled && (
-                settings.dv7HandlingMode == Dv7HandlingMode.STRIP_DV ||
-                    settings.dv7HandlingMode == Dv7HandlingMode.HDR10_BASE_LAYER
-                )
-        )
-        SettingsToggleRow(
             title = stringResource(R.string.playback_true_black_letterbox),
             subtitle = stringResource(R.string.playback_true_black_letterbox_sub),
             checked = transparentLetterbox,
             onToggle = { onUpdate { setTransparentLetterbox(!transparentLetterbox) } },
             enabled = enabled
         )
-
     }
+
+    SettingsSectionLabel(text = tr("Videos que tu TV no puede decodificar", "Videos your TV cannot decode"))
+    SettingsToggleRow(
+        title = tr("Verlos más fluidos", "Play them smoother"),
+        subtitle = tr(
+            "Esos videos los abre mpv con el procesador. Los dibuja a 720p, junto con sus subtítulos, para que no se traben. Apágalo para verlos en 1080p.",
+            "mpv plays those with the processor. It draws them at 720p, with their subtitles, so they do not stutter. Turn it off to see them in 1080p."
+        ),
+        checked = settings.mpvSmoothSoftwareVideo,
+        onToggle = { onUpdate { setMpvSmoothSoftwareVideo(!settings.mpvSmoothSoftwareVideo) } },
+        enabled = enabled
+    )
 
     if (settings.usesMpvEngine) {
         SettingsSectionLabel(text = stringResource(R.string.playback_mpv_decoding_label))
@@ -211,7 +216,6 @@ private fun dv7HandlingModeLabel(mode: Dv7HandlingMode): String = when (mode) {
     Dv7HandlingMode.DV81_LIBDOVI -> stringResource(R.string.dv7_mode_dv81_libdovi)
     Dv7HandlingMode.STRIP_DV -> stringResource(R.string.dv7_mode_strip_dv)
     Dv7HandlingMode.OFF -> stringResource(R.string.dv7_mode_off)
-    Dv7HandlingMode.NATIVE_FEL -> stringResource(R.string.dv7_mode_native_fel)
 }
 
 @Composable
@@ -404,11 +408,6 @@ private fun Dv7HandlingModeDialog(
             Dv7HandlingMode.OFF,
             stringResource(R.string.dv7_mode_off),
             stringResource(R.string.dv7_mode_off_desc)
-        ),
-        SettingsPickerOption(
-            Dv7HandlingMode.NATIVE_FEL,
-            stringResource(R.string.dv7_mode_native_fel),
-            stringResource(R.string.dv7_mode_native_fel_desc)
         )
     )
 

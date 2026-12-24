@@ -2,8 +2,8 @@ package com.nuvio.tv.data.repository
 
 import android.util.Log
 import com.nuvio.tv.data.remote.api.ImdbApiParentsGuideCategory
+import com.nuvio.tv.core.util.lruCacheMap
 import com.nuvio.tv.data.remote.api.ParentalGuideApi
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -19,25 +19,11 @@ data class ParentalGuideResult(
     val frightening: String? = null
 )
 
-enum class ParentalGuideCategory { NUDITY, VIOLENCE, PROFANITY, ALCOHOL, FRIGHTENING }
-
-data class ParentalGuideEntry(val category: ParentalGuideCategory, val severity: String)
-
-private val severityRank = mapOf("severe" to 0, "moderate" to 1, "mild" to 2)
-
-fun ParentalGuideResult.rankedEntries(): List<ParentalGuideEntry> = listOfNotNull(
-    nudity?.let { ParentalGuideEntry(ParentalGuideCategory.NUDITY, it.lowercase()) },
-    violence?.let { ParentalGuideEntry(ParentalGuideCategory.VIOLENCE, it.lowercase()) },
-    profanity?.let { ParentalGuideEntry(ParentalGuideCategory.PROFANITY, it.lowercase()) },
-    alcohol?.let { ParentalGuideEntry(ParentalGuideCategory.ALCOHOL, it.lowercase()) },
-    frightening?.let { ParentalGuideEntry(ParentalGuideCategory.FRIGHTENING, it.lowercase()) }
-).sortedBy { severityRank[it.severity] ?: 3 }
-
 @Singleton
 class ParentalGuideRepository @Inject constructor(
     private val api: ParentalGuideApi
 ) {
-    private val cache = ConcurrentHashMap<String, ParentalGuideResult>()
+    private val cache = lruCacheMap<String, ParentalGuideResult>(48)
 
     suspend fun getParentalGuide(imdbId: String): ParentalGuideResult? {
         if (!imdbId.startsWith("tt")) return null
@@ -84,16 +70,16 @@ class ParentalGuideRepository @Inject constructor(
 
         // Find the severity with the most votes, excluding "none"
         val dominant = breakdowns
-            .filter { !it.severityLevel.isNullOrBlank() && it.severityLevel.lowercase() != "none" }
-            .maxByOrNull { it.voteCount ?: 0 }
+            .filter { it.severityLevel.lowercase() != "none" }
+            .maxByOrNull { it.voteCount }
 
         // If "none" has more votes than any other severity, treat as no concern
         val noneVotes = breakdowns
-            .firstOrNull { it.severityLevel?.lowercase() == "none" }
+            .firstOrNull { it.severityLevel.lowercase() == "none" }
             ?.voteCount ?: 0
 
-        if (dominant == null || (dominant.voteCount ?: 0) <= noneVotes) return null
+        if (dominant == null || dominant.voteCount <= noneVotes) return null
 
-        return dominant.severityLevel?.lowercase()
+        return dominant.severityLevel.lowercase()
     }
 }

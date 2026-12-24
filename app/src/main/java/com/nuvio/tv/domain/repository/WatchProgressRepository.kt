@@ -22,10 +22,6 @@ interface WatchProgressRepository {
 
     val watchedItems: Flow<List<WatchedItem>>
         get() = flowOf(emptyList())
-
-    /** Everything the user has finished, from whichever source they keep it in. */
-    val tasteHistory: Flow<List<WatchedItem>>
-        get() = watchedItems
     
     /**
      * Get watch progress for a specific content item (movie or series)
@@ -131,30 +127,10 @@ interface WatchProgressRepository {
      * Save or update multiple watch progress entries in a single batch.
      */
     suspend fun saveProgressBatch(progressList: List<WatchProgress>, syncRemote: Boolean = true)
-
-    /** Save an admitted batch to its original profile, even after a profile switch. */
-    suspend fun saveProgressBatch(
-        progressList: List<WatchProgress>,
-        profileId: Int,
-        syncRemote: Boolean = true
-    ) {
-        progressList.forEach { saveProgress(it, profileId, syncRemote) }
-    }
-
     
     suspend fun removeProgress(contentId: String, season: Int? = null, episode: Int? = null)
 
-    /**
-     * [wholeSeries] is a series whose episode list could not be loaded. Trackers are left out: without
-     * episodes the removal would reach them as a film with the series' id, which can be a different title.
-     */
-    suspend fun removeFromHistory(
-        contentId: String,
-        videoId: String? = null,
-        season: Int? = null,
-        episode: Int? = null,
-        wholeSeries: Boolean = false
-    )
+    suspend fun removeFromHistory(contentId: String, videoId: String? = null, season: Int? = null, episode: Int? = null)
 
     /**
      * Mark content as completed
@@ -203,4 +179,14 @@ interface WatchProgressRepository {
         videoId: String?,
         profileId: Int
     ): String = normalizeParentContentId(parentContentId, videoId)
+
+    /**
+     * The completion threshold a progress row past the app's own bar carries, as the fraction
+     * [WatchProgress] reads, when the progress source counts a watch only from a higher point.
+     * Null keeps the app's own bar.
+     *
+     * A player asks before it decides whether a stop finished the item, so an item the source keeps
+     * as a pause is not marked watched here, where only the source's data shows.
+     */
+    suspend fun sourceCompletionThreshold(contentEndPercent: Double?): Float? = null
 }
