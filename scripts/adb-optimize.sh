@@ -6,11 +6,11 @@
 # then cold start is 2-3x slower than the same code installed from Play. This runs
 # that compilation now so a local build can be measured against a Play one fairly.
 #
-# Usage: scripts/adb-optimize.sh [package]   (default: com.nuvio.tv.lite)
+# Usage: scripts/adb-optimize.sh [package]   (default: com.eibyx.nuviomodern)
 
 set -euo pipefail
 
-PKG="${1:-com.nuvio.tv.lite}"
+PKG="${1:-com.eibyx.nuviomodern}"
 ADB_PORT=5555
 RUNS=3
 

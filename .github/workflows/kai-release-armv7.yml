@@ -1,4 +1,4 @@
-name: NuvioLiteKai ARMv7 release
+name: Publicar Nuvio Modern (armeabi-v7a)
 
 # One armeabi-v7a APK of the lite flavor, signed with the Kai keystore, verified, then published.
 # Same secret names as NuvioArcKai (KAI_* first, NUVIO_* as a fallback).
@@ -18,7 +18,7 @@ on:
         required: false
         type: choice
         options: ["1", "2"]
-        default: "1"
+        default: "2"
       publish:
         description: Publish the verified APK as a GitHub release
         required: true
@@ -44,7 +44,7 @@ jobs:
     permissions:
       contents: read
     env:
-      EDITION: ${{ inputs.edition || '1' }}
+      EDITION: ${{ inputs.edition || '2' }}
       LOCAL_PROPERTIES_BASE64: ${{ secrets.LOCAL_PROPERTIES_BASE64 }}
       KEYSTORE_BASE64: ${{ secrets.KAI_RELEASE_KEYSTORE_BASE64 || secrets.NUVIO_RELEASE_KEYSTORE_BASE64 }}
       KEY_ALIAS: ${{ secrets.KAI_RELEASE_KEY_ALIAS || secrets.NUVIO_RELEASE_KEY_ALIAS }}
@@ -163,7 +163,7 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      EDITION: ${{ inputs.edition || '1' }}
+      EDITION: ${{ inputs.edition || '2' }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v6

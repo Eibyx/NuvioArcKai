@@ -1,6 +1,0 @@
-{"streams":[
-{"name":"1080p Prueba","description":"Sintel 2010 1080p BluRay H.264\nSubtítulos en varios idiomas","url":"http://10.0.2.2/pelicula.mkv","behaviorHints":{"filename":"Sintel.2010.1080p.BluRay.x264.mkv","notWebReady":true}},
-{"name":"1080p Prueba anime","description":"Sintel 2010 1080p HEVC 10bit\nSubtítulos ASS con estilo","url":"http://10.0.2.2/anime.mkv","behaviorHints":{"filename":"Sintel.2010.1080p.HEVC.10bit.ASS.mkv","notWebReady":true}},
-{"name":"1080p Prueba Hi10P","description":"Sintel 2010 1080p H.264 Hi10P\nSubtítulos ASS con estilo","url":"http://10.0.2.2/hi10.mkv","behaviorHints":{"filename":"Sintel.2010.1080p.x264.Hi10P.mkv","notWebReady":true}},
-{"name":"1080p Prueba ASS","description":"Sintel 2010 1080p H.264\nSubtítulos ASS con estilo","url":"http://10.0.2.2/ass.mkv","behaviorHints":{"filename":"Sintel.2010.1080p.x264.ASS.mkv","notWebReady":true}}
-]}
