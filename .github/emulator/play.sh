@@ -4,8 +4,8 @@
 set -u
 export ANDROID_USER_HOME=$HOME/.android ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p "$ANDROID_AVD_HOME"
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$PWD; OUT=$ROOT/out; mkdir -p "$OUT" work/www; cd work
-APK_URL=${APK_URL:-https://github.com/Eibyx/NuvioArcKai/releases/download/lite2-2.0.4/NuvioLiteKai2-armeabi-v7a.apk}
-APP=com.eibyx.nuviolitekai2
+APK_URL=${APK_URL:-https://github.com/Eibyx/NuvioArcKai/releases/download/modern-3.0.0/NuvioModern-armeabi-v7a.apk}
+APP=com.eibyx.nuviomodern
 SDK=${ANDROID_HOME:-/usr/local/lib/android/sdk}; export PATH=$SDK/platform-tools:$SDK/emulator:$SDK/cmdline-tools/latest/bin:$PATH
 IMG="system-images;android-30;google_apis;x86"
 ui() { python3 "$HERE/ui.py" "$@"; }
@@ -23,9 +23,11 @@ get_film() {
   ffmpeg -y -loglevel error -i "$f" -map 0:s:m:language:spa -ss 100 -t 90 es.ass || ffmpeg -y -loglevel error -ss 100 -t 90 -i "$f" -map 0:s:0 es.ass
   sed -i 's/^Style: Default,.*/Style: Default,DejaVu Serif,24,\&H0000E5FF,\&H000000FF,\&H00401060,\&H80000000,-1,0,0,0,100,100,0,0,1,2,1,2,10,10,18,1/' es.ass
   ffmpeg -y -loglevel error -ss 100 -t 90 -i "$f" -i es.ass -map 0:v:0 -map 0:a:0 -map 1:0 -c:v libx265 -preset ultrafast -crf 24 -pix_fmt yuv420p10le -x265-params log-level=error -c:a aac -ac 2 -c:s ass -metadata:s:s:0 language=spa www/anime.mkv
+  # H.264 of 10 bits (Hi10P), as many anime of before.
+  ffmpeg -y -loglevel error -ss 100 -t 70 -i "$f" -i es.ass -map 0:v:0 -map 0:a:0 -map 1:0 -c:v libx264 -preset superfast -crf 20 -pix_fmt yuv420p10le -c:a aac -ac 2 -c:s ass -metadata:s:s:0 language=spa www/hi10.mkv
   mkdir -p www/stream/movie && cp "$HERE/addon/manifest.json" www/ && cp "$HERE/addon/tt1727587.json" www/stream/movie/
   sudo cp -r www/* /var/www/html/ && sudo service nginx start
-  for v in pelicula anime; do ffprobe -v error -show_entries stream=codec_name,profile,width,height,pix_fmt -of csv=p=0 www/$v.mkv | sed "s/^/$v: /"; done
+  for v in pelicula anime hi10; do ffprobe -v error -show_entries stream=codec_name,profile,width,height,pix_fmt -of csv=p=0 www/$v.mkv | sed "s/^/$v: /"; done
 }
 get_android & get_app & get_film & wait
 curl -sI http://127.0.0.1/pelicula.mkv | grep -i ranges

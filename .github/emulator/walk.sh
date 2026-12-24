@@ -41,15 +41,22 @@ controls() { # name
 }
 film exo "1080p Prueba" 16
 controls exo
-key $BACK; sleep 1; key $RIGHT $RIGHT $RIGHT; sleep 5; shot exo-adelante
+# The controls go away on their own: then the right arrow skips forward.
+sleep 6; key $RIGHT $RIGHT $RIGHT; sleep 5; shot exo-adelante; here exo-adelante
 wait $rec; adb pull /sdcard/exo.mp4 "$OUT/exo.mp4" > /dev/null
 key $BACK $BACK; sleep 3
 
-# The second one looks like an anime release and goes to mpv from the player itself.
-film mpv "Prueba anime" 14
-key $DOWN; sleep 1; ui tap "Más" 6; sleep 1.5; shot mpv-mas; ui texts
-ui tap "Motor" 6; sleep 1.5; shot mpv-pregunta
-ui tap "Cambiar" 6; sleep 14; shot mpv-cambiado
+# Like an anime release: this Android cannot decode it, so the player goes to mpv on its own.
+film mpv "Prueba anime" 25
 key $OK; sleep 1.2; shot mpv-pausa; key $OK; sleep 6; shot mpv-despues
+key $RIGHT $RIGHT $RIGHT; sleep 6; shot mpv-adelante; here mpv-adelante
 key $DOWN; sleep 1; ui tap "Info" 6; sleep 1.5; shot mpv-info; key $BACK
 wait $rec; adb pull /sdcard/mpv.mp4 "$OUT/mpv.mp4" > /dev/null
+key $BACK $BACK; sleep 3
+
+# The older anime format, H.264 of 10 bits: no TV decodes it, and mpv does without its chip.
+film hi10 "Prueba Hi10P" 25
+key $RIGHT $RIGHT; sleep 6; shot hi10-adelante; here hi10-adelante
+wait $rec; adb pull /sdcard/hi10.mp4 "$OUT/hi10.mp4" > /dev/null
+adb logcat -d -v time | grep -aE "KaiDiagnostics|PlayerStartup|using font provider|Using font provider|fontconfig|SystemFontCache|PlayerWarmUp|FORMAT_FALLBACK" | cut -c1-190
+adb shell "ls -la /data/data/$APP/no_backup/fontconfig /data/data/$APP/no_backup/fontconfig/cache"
