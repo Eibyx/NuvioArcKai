@@ -24,8 +24,13 @@ def texts():
 def wait(text, seconds):
     end = time.time() + seconds
     while time.time() < end:
-        for name, box, _, _ in dump():
-            if text.lower() in name.lower() and box[2] > box[0]:
+        # The exact text first: "Instalar" is also the start of another button.
+        seen = [(name.lower(), box) for name, box, _, _ in dump() if box[2] > box[0]]
+        for name, box in seen:
+            if name == text.lower():
+                return box
+        for name, box in seen:
+            if text.lower() in name:
                 return box
         time.sleep(1)
     return None

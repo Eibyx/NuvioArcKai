@@ -16,10 +16,13 @@ ui tap "Red y memoria" 15; sleep 2; ui tap "Velocidad de internet" 8; sleep 2; s
 ui tap "Medir mi internet" 10; sleep 5; shot 03-midiendo; sleep 32; shot 03-velocidad; ui texts
 key $BACK $BACK $BACK; sleep 1; key $UP; sleep 1; ui tap "Ajustes" 8; sleep 3
 ui tap "Complementos" 15; sleep 2; ui tap "Mis complementos" 15; sleep 4
-ui tap "Escribe o pega el enlace" 15; sleep 2
-adb shell input text "http://10.0.2.2/manifest.json"; sleep 1; shot 04-complemento
-key 66; sleep 2; ui texts
-ui tap "Instalar" 8; sleep 7; shot 05-instalado; ui texts; here complemento
+# A touch only puts the focus on the field; OK opens it for writing, as on a TV.
+ui tap "Escribe o pega el enlace" 15; sleep 1; key $OK; sleep 2
+adb shell input text "http://10.0.2.2/manifest.json"; sleep 1; shot 04-complemento; ui texts
+key 66; sleep 6; shot 05-instalado; ui texts
+ui wait "3 instalados" 3 || { ui tap "Instalar" 8; sleep 7; shot 05-instalado; ui texts; }
+ui wait "3 instalados" 5 || { say "the add-on was not installed"; exit 1; }
+here complemento
 
 film() { # name, text of the source, seconds
   adb shell am start -a android.intent.action.VIEW -d "nuvio://movie/tt1727587" $APP > /dev/null
