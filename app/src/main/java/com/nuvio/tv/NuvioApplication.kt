@@ -92,6 +92,12 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         }
     }
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        // Ahead of anything that loads a native library.
+        com.nuvio.tv.core.player.SystemFontCache.install(this)
+    }
+
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     override fun onCreate() {
         // Before super.onCreate(), which triggers Hilt field injection: both snapshot on first
@@ -99,7 +105,6 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         // and MemoryBudget keys on that tier. The base context is already attached here.
         DeviceMemoryTier.init(this)
         MemoryBudget.init()
-        com.nuvio.tv.core.player.SystemFontCache.install(this)
         super.onCreate()
         com.nuvio.tv.ui.kai.KaiAppearance.init(this)
         com.nuvio.tv.core.artwork.ArtworkChoices.init(this)

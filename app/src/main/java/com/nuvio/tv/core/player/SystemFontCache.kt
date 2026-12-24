@@ -11,34 +11,43 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * The list of the TV's own fonts that styled (ASS) subtitles need, kept between videos.
  *
- * Both players look up fonts with fontconfig. Neither gave it a folder it may write to, so its list
- * of the fonts was thrown away and every styled video began by opening each font of the TV again:
- * seen on an Android 11 device, 12 to 24 s for the first video and 4 to 7 s for each one after it.
- * With this file the list is made once and read from the disk afterwards. fontconfig makes it again
- * by itself when the fonts change (an update of the TV's system).
+ * Both players look up fonts with fontconfig, which opens each font of the TV to make its list and
+ * then keeps it in a folder, when it has one. Seen on an Android 11 device without it: 12 to 24 s
+ * for the first styled video and 4 to 7 s for each one after it.
+ *
+ *  - The subtitle library of ExoPlayer uses the folder of TMPDIR, which Android sets from 13 on.
+ *    Before that there was none, so it is set here.
+ *  - mpv looks for "fonts.conf" in its own settings folder (the files of the app). It had none on
+ *    any version of Android.
+ *
+ * Both are given the same folder, so the list that one makes serves the other. fontconfig makes it
+ * again by itself when the fonts change (an update of the TV's system) or the list is deleted.
  */
 object SystemFontCache {
     private const val TAG = "SystemFontCache"
+    private const val TEMPORARY = "TMPDIR"
     private val playerUsed = AtomicBoolean()
 
-    private fun folder(context: Context) = File(context.noBackupFilesDir, "fontconfig")
+    /** Where the subtitle library of ExoPlayer keeps the list: the name is its own. */
+    private fun folder(context: Context) = File(temporary() ?: context.cacheDir, "fontconfig")
 
-    /** Must run before any player starts: fontconfig reads the setting once per process. */
+    private fun temporary(): File? = Os.getenv(TEMPORARY)?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.canWrite() }
+
+    /** Must run before any player starts: the libraries read these settings when they are created. */
     fun install(context: Context) {
         runCatching {
-            val cache = File(folder(context), "cache").apply { mkdirs() }
-            val file = File(folder(context), "fonts.conf")
-            val text = configuration(cache.absolutePath)
+            if (temporary() == null) Os.setenv(TEMPORARY, context.cacheDir.absolutePath, true)
+            val list = folder(context).apply { mkdirs() }
+            val file = File(context.filesDir, "fonts.conf")
+            val text = configuration(list.absolutePath)
             if (!file.isFile || file.readText() != text) file.writeText(text)
-            Os.setenv("FONTCONFIG_FILE", file.absolutePath, true)
         }.onFailure { Log.w(TAG, "not installed: ${it::class.java.simpleName}") }
     }
 
     /** A video is being opened: it makes the list itself, and two at once would only slow both. */
     fun onPlayerUsed() = playerUsed.set(true)
 
-    fun isBuilt(context: Context): Boolean =
-        File(folder(context), "cache").list().orEmpty().any { ".cache-" in it }
+    fun isBuilt(context: Context): Boolean = folder(context).list().orEmpty().any { ".cache-" in it }
 
     /** Makes the list ahead of the first video. Only the first time, on a thread that yields to everything else. */
     fun buildIfMissing(context: Context) {
@@ -58,7 +67,9 @@ object SystemFontCache {
         <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
         <fontconfig>
         <dir>/system/fonts</dir>
+        <dir>/system/font</dir>
         <dir>/product/fonts</dir>
+        <dir>/data/fonts</dir>
         <cachedir>${cache.replace("&", "&amp;").replace("<", "&lt;")}</cachedir>
         <alias><family>sans-serif</family><prefer><family>Roboto</family><family>Noto Sans</family></prefer></alias>
         <alias><family>serif</family><prefer><family>Noto Serif</family></prefer></alias>
