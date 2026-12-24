@@ -21,7 +21,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +57,7 @@ import com.nuvio.tv.ui.kai.KaiGlass
 import com.nuvio.tv.ui.kai.KaiPressable
 import com.nuvio.tv.ui.kai.kaiGlass
 import com.nuvio.tv.ui.kai.kaiInk
+import com.nuvio.tv.ui.kai.kaiUnderPicture
 import com.nuvio.tv.ui.kai.lit
 import com.nuvio.tv.ui.theme.NuvioTheme
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -228,8 +232,9 @@ internal fun PeopleRow(people: List<FoundPerson>, onOpen: (FoundPerson) -> Unit,
             horizontalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             items(people, key = { it.id }) { person ->
+                var focused by remember { mutableStateOf(false) }
                 Column(Modifier.width(92.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    KaiPressable(onClick = { onOpen(person) }, shape = CircleShape, focusedScale = 1.08f) {
+                    KaiPressable(onClick = { onOpen(person) }, shape = CircleShape, focusedScale = 1.08f, onFocus = { focused = it }) {
                         val context = LocalContext.current
                         val density = LocalDensity.current
                         val pixels = with(density) { 74.dp.roundToPx() }
@@ -250,7 +255,7 @@ internal fun PeopleRow(people: List<FoundPerson>, onOpen: (FoundPerson) -> Unit,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 8.dp)
+                        modifier = Modifier.kaiUnderPicture(focused, 74.dp, 1.08f, space = 8.dp).padding(top = 8.dp)
                     )
                 }
             }

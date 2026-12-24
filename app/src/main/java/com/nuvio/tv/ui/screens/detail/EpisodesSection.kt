@@ -96,6 +96,7 @@ import com.nuvio.tv.ui.kai.PillShape
 import com.nuvio.tv.ui.kai.kaiInk
 import com.nuvio.tv.ui.kai.kaiNameStyle
 import com.nuvio.tv.ui.kai.kaiNoteStyle
+import com.nuvio.tv.ui.kai.kaiUnderPicture
 import com.nuvio.tv.ui.kai.rememberKaiRowSpec
 import com.nuvio.tv.core.tracking.TrackingMediaReference
 import com.nuvio.tv.domain.model.Meta
@@ -380,6 +381,7 @@ private fun SeasonTab(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
+                .kaiUnderPicture(isFocused, SEASON_TAB_POSTER_HEIGHT, 1.06f)
                 .width(SEASON_TAB_POSTER_HEIGHT * SEASON_POSTER_ASPECT)
                 .padding(top = 9.dp)
         )
@@ -957,31 +959,33 @@ private fun EpisodeCard(
                 }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 9.dp, start = 2.dp, end = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FocusMarqueeText(
-                text = title,
-                focused = isFocused && !suppressMarquee,
-                style = kaiNameStyle(),
-                color = ink,
-                modifier = Modifier.weight(1f)
-            )
-            if (length.isNotEmpty()) {
-                Text(text = length, style = kaiNoteStyle(), color = ink.copy(alpha = 0.78f), maxLines = 1)
+        Column(Modifier.kaiUnderPicture(isFocused, cardMetrics.cardHeight, EPISODE_CARD_GROWTH)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 9.dp, start = 2.dp, end = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FocusMarqueeText(
+                    text = title,
+                    focused = isFocused && !suppressMarquee,
+                    style = kaiNameStyle(),
+                    color = ink,
+                    modifier = Modifier.weight(1f)
+                )
+                if (length.isNotEmpty()) {
+                    Text(text = length, style = kaiNoteStyle(), color = ink.copy(alpha = 0.78f), maxLines = 1)
+                }
             }
-        }
-        if (description.isNotBlank()) {
-            Text(
-                text = description,
-                style = kaiNoteStyle().copy(textDirection = description.contentTextDirection()),
-                color = ink.copy(alpha = 0.74f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp)
-            )
+            if (description.isNotBlank()) {
+                Text(
+                    text = description,
+                    style = kaiNoteStyle().copy(textDirection = description.contentTextDirection()),
+                    color = ink.copy(alpha = 0.74f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp)
+                )
+            }
         }
     }
 }

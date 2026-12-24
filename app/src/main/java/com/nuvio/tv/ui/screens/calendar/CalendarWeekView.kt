@@ -50,6 +50,7 @@ import com.nuvio.tv.ui.kai.KaiPressable
 import com.nuvio.tv.ui.kai.KaiRound
 import com.nuvio.tv.ui.kai.kaiGlass
 import com.nuvio.tv.ui.kai.kaiInk
+import com.nuvio.tv.ui.kai.kaiUnderPicture
 import com.nuvio.tv.ui.screens.home.ContinueWatchingItem
 import com.nuvio.tv.ui.screens.home.NextUpInfo
 import java.time.Instant
@@ -223,8 +224,15 @@ private fun Episode(
         val width = with(density) { 112.dp.roundToPx() }
         ImageRequest.Builder(context).data(picture).size(width, width * 9 / 16).build()
     }
+    var focused by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().alpha(if (faded) 0.6f else 1f)) {
-        KaiPressable(onClick = onClick, shape = PICTURE_SHAPE, focusedScale = 1.04f, modifier = modifier.fillMaxWidth()) {
+        KaiPressable(
+            onClick = onClick,
+            shape = PICTURE_SHAPE,
+            focusedScale = 1.04f,
+            onFocus = { focused = it },
+            modifier = modifier.fillMaxWidth()
+        ) {
             AsyncImage(
                 model = request,
                 contentDescription = info.name,
@@ -232,22 +240,24 @@ private fun Episode(
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(PICTURE_SHAPE)
             )
         }
-        Text(
-            text = info.name,
-            style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold),
-            color = ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 2.dp, top = 7.dp)
-        )
-        Text(
-            text = note,
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
-            color = ink.copy(alpha = 0.78f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 2.dp)
-        )
+        Column(Modifier.kaiUnderPicture(focused, 63.dp, 1.04f, space = 7.dp)) {
+            Text(
+                text = info.name,
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold),
+                color = ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 2.dp, top = 7.dp)
+            )
+            Text(
+                text = note,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                color = ink.copy(alpha = 0.78f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 2.dp)
+            )
+        }
     }
 }
 

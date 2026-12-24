@@ -77,6 +77,12 @@ interface TmdbApi {
         @Query("language") language: String? = null
     ): Response<TmdbAggregateCreditsResponse>
 
+    @GET("person/{person_id}/images")
+    suspend fun getPersonImages(
+        @Path("person_id") personId: Int,
+        @Query("api_key") apiKey: String
+    ): Response<TmdbPersonImagesResponse>
+
     @GET("movie/{movie_id}/images")
     suspend fun getMovieImages(
         @Path("movie_id") movieId: Int,
@@ -739,6 +745,17 @@ data class TmdbPersonResponse(
 )
 
 @JsonClass(generateAdapter = true)
+data class TmdbPersonImagesResponse(
+    @Json(name = "profiles") val profiles: List<TmdbPersonImage>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbPersonImage(
+    @Json(name = "file_path") val filePath: String? = null,
+    @Json(name = "vote_average") val voteAverage: Double? = null
+)
+
+@JsonClass(generateAdapter = true)
 data class TmdbPersonCreditsResponse(
     @Json(name = "cast") val cast: List<TmdbPersonCreditCast>? = null,
     @Json(name = "crew") val crew: List<TmdbPersonCreditCrew>? = null
@@ -757,6 +774,7 @@ data class TmdbPersonCreditCast(
     @Json(name = "release_date") val releaseDate: String? = null,
     @Json(name = "first_air_date") val firstAirDate: String? = null,
     @Json(name = "character") val character: String? = null,
+    @Json(name = "popularity") val popularity: Double? = null,
     @Json(name = "vote_average") val voteAverage: Double? = null,
     @Json(name = "vote_count") val voteCount: Int? = null,
     @Json(name = "overview") val overview: String? = null,
@@ -776,6 +794,8 @@ data class TmdbPersonCreditCrew(
     @Json(name = "release_date") val releaseDate: String? = null,
     @Json(name = "first_air_date") val firstAirDate: String? = null,
     @Json(name = "job") val job: String? = null,
+    @Json(name = "department") val department: String? = null,
+    @Json(name = "popularity") val popularity: Double? = null,
     @Json(name = "vote_average") val voteAverage: Double? = null,
     @Json(name = "vote_count") val voteCount: Int? = null,
     @Json(name = "overview") val overview: String? = null,

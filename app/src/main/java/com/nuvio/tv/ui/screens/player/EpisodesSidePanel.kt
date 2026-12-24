@@ -9,6 +9,7 @@ import com.nuvio.tv.ui.kai.rememberStreamAdvice
 import com.nuvio.tv.ui.kai.KaiStreamRowsLoading
 import com.nuvio.tv.ui.kai.KaiPressable
 import com.nuvio.tv.ui.kai.KaiPill
+import com.nuvio.tv.ui.kai.kaiUnderPicture
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
@@ -761,6 +762,7 @@ private fun EpisodeCard(
     val shape = RoundedCornerShape(14.dp)
     val shouldBlur = blurUnwatched && !isWatched
     val name = episode.title.localizeEpisodeTitle(context).ifBlank { "Episodio" }
+    var focused by remember { mutableStateOf(false) }
     val model = remember(context, episode.thumbnail, shouldBlur) {
         ImageRequest.Builder(context)
             .data(episode.thumbnail)
@@ -775,7 +777,10 @@ private fun EpisodeCard(
             onLongClick = onLongClick,
             shape = shape,
             focusedScale = 1.09f,
-            onFocus = onFocus,
+            onFocus = {
+                focused = it
+                onFocus(it)
+            },
             modifier = modifier
         ) {
             Box(
@@ -820,29 +825,31 @@ private fun EpisodeCard(
                 }
             }
         }
-        Text(
-            text = listOfNotNull(episode.episode?.let { "$it." }, name).joinToString(" "),
-            style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 12.dp, start = 3.dp)
-        )
-        val state = when {
-            isCurrent -> "Viendo ahora"
-            seen != null && seen > 0.01f && seen < 0.95f -> "Lo dejaste a medias"
-            isWatched -> "Visto"
-            else -> remember(episode.released) {
-                episode.released?.let { formatReleaseDate(it) }?.takeIf { it.isNotBlank() }
+        Column(Modifier.kaiUnderPicture(focused, EPISODE_WIDTH * 9 / 16, 1.09f, space = 12.dp)) {
+            Text(
+                text = listOfNotNull(episode.episode?.let { "$it." }, name).joinToString(" "),
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 12.dp, start = 3.dp)
+            )
+            val state = when {
+                isCurrent -> "Viendo ahora"
+                seen != null && seen > 0.01f && seen < 0.95f -> "Lo dejaste a medias"
+                isWatched -> "Visto"
+                else -> remember(episode.released) {
+                    episode.released?.let { formatReleaseDate(it) }?.takeIf { it.isNotBlank() }
+                }
             }
+            Text(
+                text = state.orEmpty(),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                color = if (isCurrent) colors.glow else Color.White.copy(alpha = 0.62f),
+                maxLines = 1,
+                modifier = Modifier.padding(start = 3.dp)
+            )
         }
-        Text(
-            text = state.orEmpty(),
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-            color = if (isCurrent) colors.glow else Color.White.copy(alpha = 0.62f),
-            maxLines = 1,
-            modifier = Modifier.padding(start = 3.dp)
-        )
     }
 }
 

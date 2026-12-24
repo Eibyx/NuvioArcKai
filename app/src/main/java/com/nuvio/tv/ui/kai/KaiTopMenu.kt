@@ -1,6 +1,5 @@
 package com.nuvio.tv.ui.kai
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,17 +39,6 @@ data class KaiMenuItem(
     val icon: ImageVector? = null
 )
 
-/** What the hidden menu leaves in sight: a short line at the top, where it comes from. */
-@Composable
-fun KaiMenuHandle(modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .padding(top = 9.dp)
-            .size(width = 48.dp, height = 3.dp)
-            .background(kaiInk().copy(alpha = 0.5f), CircleShape)
-    )
-}
-
 @Composable
 fun KaiTopMenu(
     items: List<KaiMenuItem>,
@@ -81,12 +69,6 @@ fun KaiTopMenu(
             }
             .padding(start = 36.dp, end = 36.dp, top = 18.dp)
     ) {
-        Row(
-            modifier = Modifier.height(42.dp).align(Alignment.TopStart),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            KaiBrand()
-        }
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -189,63 +171,6 @@ private fun KaiMenuEntry(
         }
     }
 }
-
-/** The mark of the app and its name, in the ink of the theme. */
-@Composable
-fun KaiBrand(modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp)
-    ) {
-        KaiMark(Modifier.size(30.dp))
-        Text(
-            text = "nuvio",
-            color = NuvioTheme.colors.TextPrimary,
-            style = MaterialTheme.typography.titleLarge.copy(
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.4.sp
-            )
-        )
-    }
-}
-
-/** A play triangle inside a rounded triangle, in the gradient of the theme. */
-@Composable
-fun KaiMark(modifier: Modifier = Modifier) {
-    val brush = NuvioTheme.focusRing.brush()
-    val hole = if (NuvioTheme.colors.isLight) Color.White else Color(0xFF14101F)
-    Box(
-        modifier.drawBehind {
-            val outer = roundedTriangle(size.width * 0.06f, 0f, size.width * 0.98f, size.height, size.width * 0.26f)
-            drawPath(outer, brush)
-            val inner = roundedTriangle(
-                size.width * 0.26f, size.height * 0.24f, size.width * 0.74f, size.height * 0.76f, size.width * 0.12f
-            )
-            drawPath(inner, hole)
-        }
-    )
-}
-
-private fun roundedTriangle(left: Float, top: Float, right: Float, bottom: Float, radius: Float) =
-    androidx.compose.ui.graphics.Path().apply {
-        val middle = (top + bottom) / 2f
-        val points = listOf(
-            androidx.compose.ui.geometry.Offset(left, top),
-            androidx.compose.ui.geometry.Offset(right, middle),
-            androidx.compose.ui.geometry.Offset(left, bottom)
-        )
-        points.forEachIndexed { index, corner ->
-            val before = points[(index + 2) % 3]
-            val after = points[(index + 1) % 3]
-            val enter = corner + (before - corner).let { it / it.getDistance() * radius }
-            val leave = corner + (after - corner).let { it / it.getDistance() * radius }
-            if (index == 0) moveTo(enter.x, enter.y) else lineTo(enter.x, enter.y)
-            quadraticTo(corner.x, corner.y, leave.x, leave.y)
-        }
-        close()
-    }
 
 /** The icon of the search entry, here so that the menu is described in one place. */
 val KaiSearchIcon: ImageVector get() = Icons.Rounded.Search

@@ -41,6 +41,7 @@ object KaiAppearance {
     private const val KEY_BACKDROP = "backdrop"
     private const val KEY_TOP_MENU = "top_menu"
     private const val KEY_BIG_CARDS = "big_cards"
+    private const val KEY_INTRO = "intro"
 
     private var prefs: SharedPreferences? = null
 
@@ -65,6 +66,10 @@ object KaiAppearance {
     var growingCards by mutableStateOf(true)
         private set
 
+    /** The animation of the logo when the app is opened. */
+    var intro by mutableStateOf(true)
+        private set
+
     var homeSection by mutableStateOf(KaiHomeSection.ALL)
 
     fun init(context: Context) {
@@ -79,6 +84,7 @@ object KaiAppearance {
             ?: KaiBackdropStyle.IMAGE
         topMenu = store.getBoolean(KEY_TOP_MENU, true)
         growingCards = store.getBoolean(KEY_BIG_CARDS, true)
+        intro = store.getBoolean(KEY_INTRO, true)
     }
 
     /** Looks at the clock again, for [KaiThemeMode.BY_TIME]. Nothing watches it in the background. */
@@ -109,5 +115,10 @@ object KaiAppearance {
     fun chooseGrowingCards(value: Boolean) {
         growingCards = value
         prefs?.edit()?.putBoolean(KEY_BIG_CARDS, value)?.apply()
+    }
+
+    fun chooseIntro(value: Boolean) {
+        intro = value
+        prefs?.edit()?.putBoolean(KEY_INTRO, value)?.apply()
     }
 }

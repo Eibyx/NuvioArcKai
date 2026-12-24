@@ -95,6 +95,12 @@ internal fun LayoutSettingsContent(
                         checked = KaiAppearance.growingCards,
                         onToggle = { KaiAppearance.chooseGrowingCards(!KaiAppearance.growingCards) }
                     )
+                    SettingsToggleRow(
+                        title = "Animación al abrir",
+                        subtitle = "El logo de Nuvio aparece animado mientras la app carga. No la hace más lenta, y con cualquier tecla te la saltas.",
+                        checked = KaiAppearance.intro,
+                        onToggle = { KaiAppearance.chooseIntro(!KaiAppearance.intro) }
+                    )
                 }
             )
             LayoutPart.DETAILS -> SettingsPages(

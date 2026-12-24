@@ -203,7 +203,6 @@ import com.nuvio.tv.ui.theme.NuvioRadii
 import com.nuvio.tv.ui.theme.NuvioStrokes
 import com.nuvio.tv.ui.kai.KaiAppearance
 import com.nuvio.tv.ui.kai.KaiHomeSection
-import com.nuvio.tv.ui.kai.KaiMenuHandle
 import com.nuvio.tv.ui.kai.KaiMenuItem
 import com.nuvio.tv.ui.kai.KaiTopMenu
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -1354,6 +1353,7 @@ open class MainActivity : ComponentActivity() {
                         complete = startupLoadingState.complete,
                         destination = startupDestination
                     )
+                    LaunchedEffect(showSplash) { if (!showSplash) intro?.release() }
                     val animatedSplashAlpha by animateFloatAsState(
                         targetValue = if (showSplash) 1f else 0f,
                         animationSpec = tween(if (showSplash) 0 else 400),
@@ -1382,6 +1382,11 @@ open class MainActivity : ComponentActivity() {
                 }
                 }
             }
+        }
+
+        // Only when the app is opened from its icon: a link or a film of the TV's own Home goes straight in.
+        if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN && launchContentId == null) {
+            intro = com.nuvio.tv.ui.kai.KaiIntro.start(this)
         }
 
         // The listener runs every frame, so keep it out of release builds; it only logs.
@@ -1458,7 +1463,11 @@ open class MainActivity : ComponentActivity() {
         ambientIdleController.onInteraction()
     }
 
+    /** The animation of the logo, while it is on screen. */
+    private var intro: com.nuvio.tv.ui.kai.KaiIntro? = null
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && intro?.skip() == true) return true
         if (ambientIdleController.consumeKeyEvent(event)) return true
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (longPressBackHeld.value) {
@@ -1705,11 +1714,6 @@ private fun KaiTopMenuScaffold(
                 label = "kaiMenu"
             )
             val menuOnScreen by remember { derivedStateOf { menu.value > 0f } }
-            KaiMenuHandle(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .graphicsLayer { alpha = 1f - menu.value }
-            )
             if (open || menuOnScreen) {
                 KaiTopMenu(
                     items = items,

@@ -23,6 +23,8 @@ import com.nuvio.tv.domain.model.MetaCompany
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.MetaTrailer
 import com.nuvio.tv.domain.model.PersonDetail
+import com.nuvio.tv.domain.model.PersonPhoto
+import com.nuvio.tv.domain.model.PersonCredit
 import com.nuvio.tv.domain.model.PosterShape
 import java.time.LocalDate
 import java.util.Locale
@@ -1412,7 +1414,8 @@ class TmdbMetadataService(
                     profilePhoto = buildImageUrl(person.profilePath, "w500"),
                     knownFor = person.knownForDepartment?.takeIf { it.isNotBlank() },
                     movieCredits = movieCredits,
-                    tvCredits = tvCredits
+                    tvCredits = tvCredits,
+                    filmography = buildFilmography(credits, normalizedLanguage, englishTitlesById)
                 )
                 personCache[cacheKey] = detail
                 detail
@@ -1421,6 +1424,114 @@ class TmdbMetadataService(
                 null
             }
         }
+
+    private val personPhotoCache = lruCacheMap<Int, List<PersonPhoto>>(12)
+
+    /** The number of a person whose title came without it: the best known of those with that very name. */
+    suspend fun findPersonId(name: String, language: String): Int? = withContext(ioDispatcher) {
+        if (name.isBlank()) return@withContext null
+        try {
+            val found = tmdbApi.searchPeople(TMDB_API_KEY, name, normalizeTmdbLanguage(language)).body()?.results.orEmpty()
+            (found.filter { it.name.equals(name, ignoreCase = true) }.ifEmpty { found }).maxByOrNull { it.popularity ?: 0.0 }?.id
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to look for a person: ${e.message}")
+            null
+        }
+    }
+
+    /** Photos of a person, the best voted first. Empty when there are none or they could not be read. */
+    suspend fun fetchPersonPhotos(personId: Int): List<PersonPhoto> = withContext(ioDispatcher) {
+        personPhotoCache[personId]?.let { return@withContext it }
+        try {
+            val profiles = tmdbApi.getPersonImages(personId, TMDB_API_KEY).body()?.profiles
+                ?: return@withContext emptyList()
+            profiles.sortedByDescending { it.voteAverage ?: 0.0 }
+                .mapNotNull { image ->
+                    val small = buildImageUrl(image.filePath, "w185") ?: return@mapNotNull null
+                    PersonPhoto(small = small, large = buildImageUrl(image.filePath, "h632") ?: small)
+                }
+                .distinct()
+                .also { personPhotoCache[personId] = it }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to fetch person photos: ${e.message}")
+            emptyList()
+        }
+    }
+
+    /**
+     * Every title with the job it was for, acting or a department of the crew. A title appears once
+     * for each kind of job, so the films someone directed can be seen on their own.
+     */
+    private fun buildFilmography(
+        credits: com.nuvio.tv.data.remote.api.TmdbPersonCreditsResponse?,
+        preferredLanguage: String,
+        englishTitlesById: Map<Int, String>
+    ): List<PersonCredit> {
+        if (credits == null) return emptyList()
+        // The two lists only differ in the job, so the crew is read as the cast with its job as the role.
+        val acting = credits.cast.orEmpty()
+            .filterNot { it.mediaType == "tv" && it.isTalkShowGuestAppearance() }
+            .map { PersonCredit.ACTING to it }
+        val behind = credits.crew.orEmpty().map { credit ->
+            (credit.department?.trim()?.takeIf { it.isNotEmpty() } ?: "Crew") to TmdbPersonCreditCast(
+                id = credit.id,
+                title = credit.title,
+                name = credit.name,
+                originalTitle = credit.originalTitle,
+                originalName = credit.originalName,
+                mediaType = credit.mediaType,
+                posterPath = credit.posterPath,
+                backdropPath = credit.backdropPath,
+                releaseDate = credit.releaseDate,
+                firstAirDate = credit.firstAirDate,
+                character = credit.job,
+                popularity = credit.popularity,
+                voteAverage = credit.voteAverage,
+                voteCount = credit.voteCount,
+                overview = credit.overview,
+                genreIds = credit.genreIds
+            )
+        }
+        return (acting + behind)
+            .filter { (_, credit) -> (credit.mediaType == "movie" || credit.mediaType == "tv") && credit.posterPath != null }
+            .groupBy { (department, credit) -> Triple(credit.mediaType, credit.id, department) }
+            .mapNotNull { (_, group) ->
+                val (department, credit) = group.first()
+                val film = credit.mediaType == "movie"
+                val title = resolveDisplayLabel(
+                    localized = if (film) credit.title ?: credit.name else credit.name ?: credit.title,
+                    original = if (film) credit.originalTitle ?: credit.originalName else credit.originalName ?: credit.originalTitle,
+                    fallbackEnglish = englishTitlesById[credit.id],
+                    preferredLanguage = preferredLanguage
+                ) ?: return@mapNotNull null
+                val date = (if (film) credit.releaseDate else credit.firstAirDate)?.takeIf { it.isNotBlank() }
+                PersonCredit(
+                    item = MetaPreview(
+                        id = "tmdb:${credit.id}",
+                        type = if (film) ContentType.MOVIE else ContentType.SERIES,
+                        name = title,
+                        poster = buildImageUrl(credit.posterPath, "w342"),
+                        posterShape = PosterShape.POSTER,
+                        background = buildImageUrl(credit.backdropPath, "w1280"),
+                        logo = null,
+                        description = credit.overview?.takeIf { it.isNotBlank() },
+                        releaseInfo = date?.take(4),
+                        imdbRating = credit.voteAverage?.toFloat(),
+                        genres = emptyList()
+                    ),
+                    department = department,
+                    roles = group.mapNotNull { (_, one) -> one.character?.trim()?.takeIf { it.isNotEmpty() } }.distinct(),
+                    date = date,
+                    rating = credit.voteAverage?.takeIf { it > 0.0 },
+                    votes = credit.voteCount ?: 0,
+                    popularity = credit.popularity ?: 0.0
+                )
+            }
+    }
 
     private fun shouldPreferCrewCredits(knownForDepartment: String?): Boolean {
         val department = knownForDepartment?.trim()?.lowercase() ?: return false

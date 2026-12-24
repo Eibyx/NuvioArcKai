@@ -50,11 +50,16 @@ private class DarkLettersPainter(private val wordmark: Painter, ink: Color) : Pa
     override fun DrawScope.onDraw() {
         val split = size.width * MARK_SHARE
         clipRect(right = split) { with(wordmark) { draw(size, strength) } }
-        clipRect(left = split) { with(wordmark) { draw(size, strength, letters) } }
+        val name = size.height * NAME_SHARE
+        clipRect(left = split, bottom = name) { with(wordmark) { draw(size, strength, letters) } }
+        clipRect(left = split, top = name) { with(wordmark) { draw(size, strength) } }
     }
 
     private companion object {
         /** The play mark ends at pixel 313 of 1085 and the letters begin at 380, in every colour of it. */
         const val MARK_SHARE = 0.32f
+
+        /** The name ends at pixel 224 of 344 and "MODERN", which has colours of its own, begins at 268. */
+        const val NAME_SHARE = 0.72f
     }
 }

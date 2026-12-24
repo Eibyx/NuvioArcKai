@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.ui.kai.kaiUnderPicture
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.directedFor
 
@@ -1586,6 +1587,7 @@ private fun ModernCarouselCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer { translationX = shift.value * shiftPx }
+                    .kaiUnderPicture(isFocused, height = 0.dp, growth = KAI_CARD_GROWTH, space = NuvioTheme.spacing.sm)
                     .padding(horizontal = NuvioTheme.spacing.xs)
             ) {
                 Text(

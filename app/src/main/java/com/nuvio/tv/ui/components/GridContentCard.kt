@@ -47,6 +47,7 @@ import com.nuvio.tv.domain.model.CardDepthSurface
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.ui.kai.kaiRing
+import com.nuvio.tv.ui.kai.kaiUnderPicture
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.recompositionHighlighter
 import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
@@ -348,6 +349,7 @@ fun GridContentCard(
                 style = MaterialTheme.typography.titleMedium,
                 color = NuvioTheme.colors.TextPrimary,
                 modifier = Modifier
+                    .kaiUnderPicture(isFocused, cardHeight, posterCardStyle.focusedScale, space = NuvioTheme.spacing.sm)
                     .then(if (globalLandscape) Modifier.fillMaxWidth() else Modifier.width(posterCardStyle.width))
                     .padding(top = NuvioTheme.spacing.sm, start = NuvioTheme.spacing.xxs, end = NuvioTheme.spacing.xxs)
             )
@@ -358,6 +360,7 @@ fun GridContentCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = NuvioTheme.extendedColors.textSecondary,
                     modifier = Modifier
+                        .kaiUnderPicture(isFocused, cardHeight, posterCardStyle.focusedScale, space = NuvioTheme.spacing.sm)
                         .then(if (globalLandscape) Modifier.fillMaxWidth() else Modifier.width(posterCardStyle.width))
                         .padding(top = 2.dp, start = NuvioTheme.spacing.xxs, end = NuvioTheme.spacing.xxs)
                 )

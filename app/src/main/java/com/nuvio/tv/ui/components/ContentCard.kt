@@ -68,6 +68,7 @@ import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.ui.kai.kaiRing
+import com.nuvio.tv.ui.kai.kaiUnderPicture
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.directedFor
 import com.nuvio.tv.ui.util.localizedGenreLabel
@@ -622,7 +623,13 @@ fun ContentCard(
         // expanded state share a single Column with a fixed minimum height
         // so the row never shifts vertically during the expand transition.
         if (showLabels) {
-            Box(modifier = Modifier.fillMaxWidth().clipToBounds().graphicsLayer {}) {
+            Box(
+                modifier = Modifier
+                    .kaiUnderPicture(isFocused, baseCardHeight, posterCardStyle.focusedScale, space = NuvioTheme.spacing.sm)
+                    .fillMaxWidth()
+                    .clipToBounds()
+                    .graphicsLayer {}
+            ) {
             Column(
                 modifier = Modifier
                     .then(if (isBackdropExpanded && !globalLandscape) Modifier.requiredWidth(expandedCardWidth) else Modifier.fillMaxWidth())

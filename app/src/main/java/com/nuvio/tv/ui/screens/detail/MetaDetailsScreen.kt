@@ -2509,10 +2509,9 @@ internal fun MetaDetailsContent(
                         onRestoreFocusHandled = { clearPendingRestore() },
                         windowResetKey = meta.id,
                         onCastMemberClick = { member ->
-                            member.tmdbId?.let { id ->
-                                markCastMemberRestore(id)
-                                onNavigateToCastDetail(id, member.name, isLeadCreditRole(member.character))
-                            }
+                            // Without a number, which only TMDB gives, the page looks the person up by name.
+                            markCastMemberRestore(member.returnId)
+                            onNavigateToCastDetail(member.tmdbId ?: 0, member.name, isLeadCreditRole(member.character))
                         }
                     )
                 }

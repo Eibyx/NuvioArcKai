@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.kai
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -26,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -36,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -203,7 +207,7 @@ fun KaiCoverCard(
             }
             over(hasFocus)
         }
-        if (showName) {
+        if (showName) Column(Modifier.kaiUnderPicture(focused, height, growth)) {
             FocusMarqueeText(
                 text = name,
                 focused = focused,
@@ -226,6 +230,25 @@ fun KaiCoverCard(
 }
 
 /**
+ * For the texts under a picture that grows with the focus: they go down with its edge, so the ring
+ * never touches the letters. [height] is that of the picture, zero when it only grows upwards, and
+ * [space] what is free between both.
+ */
+@Composable
+fun Modifier.kaiUnderPicture(focused: Boolean, height: Dp, growth: Float, space: Dp = 9.dp): Modifier {
+    val move = animateFloatAsState(
+        targetValue = if (focused) 1f else 0f,
+        animationSpec = tween(if (focused) 240 else 160, easing = KaiEaseOut),
+        label = "name"
+    )
+    val room = (height * ((growth - 1f) / 2f) + RING_REACH * growth + 4.5.dp - space).coerceAtLeast(0.dp)
+    return graphicsLayer { translationY = move.value * room.toPx() }
+}
+
+/** How far the ring goes outside of what has the focus. */
+private val RING_REACH = 5.4.dp
+
+/**
  * How a row of cards follows the focus: it moves only when the card in focus, or the one that
  * comes after it, would be cut.
  */
@@ -242,6 +265,31 @@ fun rememberKaiRowSpec(peek: Dp = 110.dp): BringIntoViewSpec {
                     size + room * 2 >= containerSize -> offset - (containerSize - size) / 2f
                     before < 0f -> before
                     after > 0f -> after
+                    else -> 0f
+                }
+            }
+        }
+    }
+}
+
+/**
+ * How a grid of covers follows the focus: always with the names of the row in sight, since they are
+ * [below] the cover that has it, and what comes [above].
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun rememberKaiGridSpec(above: Dp, below: Dp): BringIntoViewSpec {
+    val density = LocalDensity.current
+    return remember(density, above, below) {
+        val before = with(density) { above.toPx() }
+        val after = with(density) { below.toPx() }
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val start = offset - before
+                val end = offset + size + after - containerSize
+                return when {
+                    start < 0f || size + before + after > containerSize -> start
+                    end > 0f -> end
                     else -> 0f
                 }
             }

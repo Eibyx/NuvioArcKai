@@ -80,7 +80,7 @@ fun CastSection(
     var restorePending by remember { mutableStateOf(false) }
     // Only a new token counts: the person is chosen at the click, before the page is left.
     LaunchedEffect(restoreFocusToken) {
-        val key = people.firstOrNull { it.member.tmdbId == restorePersonId }?.key
+        val key = people.firstOrNull { it.member.returnId == restorePersonId }?.key
         if (restoreFocusToken <= 0 || restorePersonId == null || key == null) {
             restorePending = false
             return@LaunchedEffect
@@ -160,3 +160,6 @@ private fun roleName(role: String?): String? = when (role?.trim()?.lowercase()) 
     "self" -> "Como sí mismo"
     else -> role
 }
+
+/** What tells a person from the others of the row when coming back from their page. */
+internal val MetaCastMember.returnId: Int get() = tmdbId ?: name.hashCode()

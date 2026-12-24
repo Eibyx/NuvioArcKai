@@ -68,10 +68,12 @@ fun TrailerSection(
             val id = trailer.ytId?.trim().orEmpty()
             if (id.isEmpty()) return@mapNotNull null
             val kind = trailerKind(trailer.type)
+            val name = trailer.name?.takeIf { it.isNotBlank() } ?: kind
             TrailerEntry(
                 id = id,
-                name = trailer.name?.takeIf { it.isNotBlank() } ?: kind,
-                note = listOfNotNull(kind, languageName(trailer.lang)).joinToString(", "),
+                name = name,
+                // Without a name of its own the kind is already the title.
+                note = listOfNotNull(kind.takeIf { it != name }, languageName(trailer.lang)).joinToString(", ").ifBlank { null },
                 trailer = trailer
             )
         }
