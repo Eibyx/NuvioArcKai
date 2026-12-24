@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.kai
 
 import android.graphics.Bitmap
+import android.os.Build
 import android.util.LruCache
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,10 +35,13 @@ import coil3.Image
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.request.ImageRequest
+import coil3.request.allowHardware
 import coil3.request.crossfade
+import coil3.request.transformations
+import com.nuvio.tv.ui.util.TrimTransparentEdges
 import com.nuvio.tv.ui.util.directedFor
 
-private enum class LogoTone { LIGHT, DARK, COLOURED }
+internal enum class LogoTone { LIGHT, DARK, COLOURED }
 
 private val tones = LruCache<String, LogoTone>(128)
 
@@ -66,7 +70,10 @@ fun KaiLogo(
             val widthPx = with(density) { maxWidth.roundToPx() }
             val heightPx = with(density) { maxHeight.roundToPx() }
             val model = remember(context, url, widthPx, heightPx) {
-                ImageRequest.Builder(context).data(url).size(widthPx, heightPx).crossfade(180).build()
+                ImageRequest.Builder(context).data(url).size(widthPx, heightPx)
+                    .transformations(TrimTransparentEdges)
+                    // Its pixels are read, and those of a picture kept in the graphics memory cannot be.
+                    .allowHardware(false).crossfade(180).build()
             }
             val light = ink.isDarkInk()
             AsyncImage(
@@ -102,11 +109,16 @@ fun KaiLogo(
 
 private fun Color.isDarkInk(): Boolean = red * 0.30f + green * 0.59f + blue * 0.11f < 0.5f
 
-private fun toneOf(url: String, image: Image): LogoTone {
+internal fun toneOf(url: String, image: Image): LogoTone {
     tones.get(url)?.let { return it }
     val bitmap = (image as? BitmapImage)?.bitmap ?: return LogoTone.COLOURED
+    if (!bitmap.pixelsCanBeRead()) return LogoTone.COLOURED
     return measureTone(bitmap).also { tones.put(url, it) }
 }
+
+/** Reading a picture that lives in the graphics memory closes the app. */
+internal fun Bitmap.pixelsCanBeRead(): Boolean =
+    !isRecycled && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || config != Bitmap.Config.HARDWARE)
 
 private fun measureTone(bitmap: Bitmap): LogoTone {
     val hsv = FloatArray(3)

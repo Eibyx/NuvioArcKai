@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -40,7 +38,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
@@ -49,6 +46,8 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -68,6 +67,8 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.ThemeColorPalette
+import kotlin.math.abs
 
 /**
  * Glass of the new look. A real blur of what is behind costs more than the whole screen on a TV
@@ -78,9 +79,12 @@ data class KaiGlassPaint(
     val top: Color,
     val bottom: Color,
     val rimTop: Color,
-    val rimBottom: Color
+    val rimBottom: Color,
+    /** From left to right, in the place of [top] and [bottom]. */
+    val across: List<Color>? = null
 )
 
+/** What the cards, buttons and panels are made of: glass, or one of the other two of [KaiCardStyle]. */
 object KaiGlass {
     private val dark = KaiGlassPaint(
         top = Color.White.copy(alpha = 0.17f),
@@ -108,24 +112,90 @@ object KaiGlass {
     )
 
     /** Rows, buttons and chips over the artwork. */
-    fun of(isLight: Boolean) = if (isLight) light else dark
+    @Composable
+    @ReadOnlyComposable
+    fun of(isLight: Boolean): KaiGlassPaint = sample(KaiAppearance.cards, isLight)
+
+    /** The same in a style that is not the one in use, to choose it from its picture. */
+    @Composable
+    @ReadOnlyComposable
+    fun sample(style: KaiCardStyle, isLight: Boolean): KaiGlassPaint = when (style) {
+        KaiCardStyle.GLASS -> if (isLight) light else dark
+        KaiCardStyle.NORMAL -> flatPaint(ownCard(isLight, NuvioTheme.palette.backgroundCard), isLight)
+        KaiCardStyle.GRADIENT -> gradientPaint(NuvioTheme.palette, isLight, strong = true)
+    }
 
     /** Panels with a lot of text, which need to hide more of what is behind. */
-    fun panel(isLight: Boolean) = if (isLight) lightPanel else darkPanel
-
-    fun quiet(isLight: Boolean) = of(isLight).let {
-        it.copy(
-            top = it.top.copy(alpha = it.top.alpha * 0.6f),
-            bottom = it.bottom.copy(alpha = it.bottom.alpha * 0.6f),
-            rimTop = it.rimTop.copy(alpha = it.rimTop.alpha * 0.5f),
-            rimBottom = it.rimBottom.copy(alpha = it.rimBottom.alpha * 0.5f)
-        )
+    @Composable
+    @ReadOnlyComposable
+    fun panel(isLight: Boolean): KaiGlassPaint = when (KaiAppearance.cards) {
+        KaiCardStyle.GLASS -> if (isLight) lightPanel else darkPanel
+        KaiCardStyle.NORMAL -> flatPaint(ownCard(isLight, NuvioTheme.palette.backgroundElevated), isLight)
+        KaiCardStyle.GRADIENT -> gradientPaint(NuvioTheme.palette, isLight, strong = false)
     }
+
+    /** What groups other things without calling the eye. */
+    @Composable
+    @ReadOnlyComposable
+    fun quiet(isLight: Boolean): KaiGlassPaint {
+        if (KaiAppearance.cards != KaiCardStyle.GLASS) return panel(isLight)
+        return of(isLight).let {
+            it.copy(
+                top = it.top.copy(alpha = it.top.alpha * 0.6f),
+                bottom = it.bottom.copy(alpha = it.bottom.alpha * 0.6f),
+                rimTop = it.rimTop.copy(alpha = it.rimTop.alpha * 0.5f),
+                rimBottom = it.rimBottom.copy(alpha = it.rimBottom.alpha * 0.5f)
+            )
+        }
+    }
+
+    /** Some pieces are dark on the light theme too, and there the card of the theme would be white. */
+    @Composable
+    @ReadOnlyComposable
+    private fun ownCard(isLight: Boolean, card: Color): Color = when {
+        isLight == NuvioTheme.colors.isLight && card.alpha == 1f -> card
+        isLight -> Color.White
+        else -> Color(0xFF201F29)
+    }
+}
+
+internal fun flatPaint(card: Color, isLight: Boolean): KaiGlassPaint {
+    val fill = if (isLight) card else lerp(card, Color.White, 0.04f)
+    val rim = if (isLight) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.09f)
+    return KaiGlassPaint(top = fill, bottom = fill, rimTop = rim, rimBottom = rim)
+}
+
+/**
+ * From the first colour of the theme at the left to a hint of the last one at the right. Text goes
+ * on top, so a bright accent is mixed with more of the page until the letters read well on it.
+ */
+internal fun gradientPaint(palette: ThemeColorPalette, isLight: Boolean, strong: Boolean): KaiGlassPaint {
+    val accents = palette.accentGradient.takeIf { it.size > 1 }
+        ?: listOf(palette.secondary, palette.secondaryVariant, palette.secondaryVariant)
+    val page = if (isLight) Color.White else Color(0xFF14121C)
+    val (from, to) = when {
+        isLight -> if (strong) 0.44f to 0.14f else 0.26f to 0.08f
+        else -> if (strong) 0.62f to 0.22f else 0.34f to 0.14f
+    }
+    val across = accents.mapIndexed { index, accent ->
+        var amount = from + (to - from) * index / (accents.size - 1)
+        fun mixed() = lerp(page, accent, amount)
+        while (amount > 0.05f && (if (isLight) mixed().luminance() < 0.45f else mixed().luminance() > 0.13f)) amount -= 0.04f
+        mixed().copy(alpha = if (strong) 0.90f else 0.96f)
+    }
+    val rim = if (isLight) accents.first() else lerp(accents.first(), Color.White, 0.35f)
+    return KaiGlassPaint(
+        top = across.first(),
+        bottom = across.last(),
+        rimTop = rim.copy(alpha = 0.46f),
+        rimBottom = rim.copy(alpha = 0.16f),
+        across = across
+    )
 }
 
 fun Modifier.kaiGlass(paint: KaiGlassPaint, shape: Shape, rim: Dp = 1.dp): Modifier = drawWithCache {
     val outline = shape.createOutline(size, layoutDirection, this)
-    val fill = Brush.verticalGradient(listOf(paint.top, paint.bottom))
+    val fill = paint.across?.let { Brush.linearGradient(it) } ?: Brush.verticalGradient(listOf(paint.top, paint.bottom))
     val edge = Brush.verticalGradient(listOf(paint.rimTop, paint.rimBottom))
     val stroke = rim.toPx()
     val inner = shape.createOutline(
@@ -161,46 +231,34 @@ fun kaiSolid(): Color = if (NuvioTheme.colors.isLight) {
 @ReadOnlyComposable
 fun kaiOnSolid(): Color = if (NuvioTheme.colors.isLight) Color.White else Color(0xFF0B0A12)
 
-private fun Shape.grownBy(gap: Dp): Shape = when (this) {
-    is RoundedCornerShape -> if (this == PillShape) this else GrownShape(this, gap)
-    else -> this
-}
-
-private class GrownShape(private val base: CornerBasedShape, private val gap: Dp) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
-        density: androidx.compose.ui.unit.Density
-    ): Outline {
-        val extra = with(density) { gap.toPx() }
-        fun grow(corner: CornerSize) = CornerSize(corner.toPx(size, density) + extra)
-        return base.copy(
-            topStart = grow(base.topStart),
-            topEnd = grow(base.topEnd),
-            bottomEnd = grow(base.bottomEnd),
-            bottomStart = grow(base.bottomStart)
-        ).createOutline(size, layoutDirection, density)
-    }
-}
-
 val PillShape = RoundedCornerShape(percent = 50)
 
-/** Ring in the colours of the theme, outside of what it surrounds. Drawn only while in focus. */
-fun Modifier.kaiRing(brush: Brush, shape: Shape, visible: () -> Float, gap: Dp = 3.dp, width: Dp = 2.2.dp): Modifier =
+/** Line of the focus in the colours of the theme. It goes on the very edge, in the place of the rim of the glass. */
+fun Modifier.kaiRing(brush: Brush, shape: Shape, visible: () -> Float, width: Dp = KaiRingWidth): Modifier =
     drawWithCache {
-        val inset = (gap + width / 2).toPx()
-        val ring = shape.grownBy(gap + width / 2).createOutline(
-            Size(size.width + inset * 2, size.height + inset * 2),
-            layoutDirection,
-            this
-        )
+        val ring = shape.createOutline(size, layoutDirection, this)
         val stroke = Stroke(width.toPx())
         onDrawWithContent {
             drawContent()
             val alpha = visible()
-            if (alpha > 0f) translate(-inset, -inset) { drawOutline(ring, brush, alpha = alpha, style = stroke) }
+            if (alpha > 0f) drawOutline(ring, brush, alpha = alpha, style = stroke)
         }
     }
+
+internal val KaiRingWidth = 2.4.dp
+
+/**
+ * What is chosen but not in focus. With a white line on a white button nobody could tell which of
+ * two is in focus, so in those themes the one without the focus steps back.
+ */
+@Composable
+@ReadOnlyComposable
+private fun kaiSolidFor(focused: Boolean): Color {
+    val fill = kaiSolid()
+    val ring = NuvioTheme.focusRing.solidColor
+    val sameAsRing = abs(fill.luminance() - ring.luminance()) < 0.18f
+    return if (!focused && sameAsRing) fill.copy(alpha = 0.72f) else fill
+}
 
 /**
  * Anything that can be pressed with the remote: it swells a little and gets the ring when it has
@@ -302,7 +360,7 @@ fun KaiPill(
         contentAlignment = Alignment.Center
     ) { focused ->
         val solid = selected || (focused && solidOnFocus)
-        KaiPillBody(solid = solid, height = height, dim = !enabled) {
+        KaiPillBody(solid = solid, focused = focused, height = height, dim = !enabled) {
             val colour = if (solid) kaiOnSolid() else kaiInk()
             if (icon != null) {
                 Icon(icon, contentDescription = null, tint = colour, modifier = Modifier.size(height * 0.5f))
@@ -327,12 +385,13 @@ fun KaiPill(
 @Composable
 private fun KaiPillBody(
     solid: Boolean,
+    focused: Boolean,
     height: Dp,
     dim: Boolean,
     content: @Composable RowScope.() -> Unit
 ) {
     val glass = KaiGlass.of(NuvioTheme.colors.isLight)
-    val fill = kaiSolid()
+    val fill = kaiSolidFor(focused)
     Row(
         modifier = Modifier
             .height(height)
@@ -374,7 +433,7 @@ fun KaiRound(
         contentAlignment = Alignment.Center
     ) { focused ->
         val solid = focused || selected
-        val fill = kaiSolid()
+        val fill = kaiSolidFor(focused)
         Box(
             modifier = Modifier
                 .size(size)

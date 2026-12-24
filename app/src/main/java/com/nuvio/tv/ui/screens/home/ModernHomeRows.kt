@@ -109,6 +109,7 @@ import coil3.request.ImageRequest
 import coil3.request.CachePolicy
 import coil3.request.crossfade
 import coil3.request.transformations
+import com.nuvio.tv.ui.util.TrimTransparentEdges
 import com.nuvio.tv.core.artwork.ArtworkChoices
 import com.nuvio.tv.ui.kai.CARD_GROWS_FROM
 import com.nuvio.tv.ui.kai.CARD_GROW_SPEC
@@ -1301,8 +1302,9 @@ private fun ModernCarouselCard(
             ImageRequest.Builder(context)
                 .data(it)
                 .crossfade(true)
-                .memoryCacheKey("${it}_${maxLogoWidthPx}x${logoHeightPx}")
+                .memoryCacheKey("${it}_${maxLogoWidthPx}x${logoHeightPx}_trim")
                 .size(width = maxLogoWidthPx, height = logoHeightPx)
+                .transformations(TrimTransparentEdges)
                 .build()
         }
     }

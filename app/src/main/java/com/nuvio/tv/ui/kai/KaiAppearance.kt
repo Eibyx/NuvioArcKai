@@ -19,6 +19,18 @@ enum class KaiBackdropStyle {
     PLAIN
 }
 
+/** What the cards, buttons and panels are made of. */
+enum class KaiCardStyle {
+    /** Solid, in the flat colour of the theme. */
+    NORMAL,
+
+    /** See-through, with a lit edge. */
+    GLASS,
+
+    /** A gradient in the colours of the theme. */
+    GRADIENT
+}
+
 enum class KaiThemeMode {
     DARK,
     LIGHT,
@@ -39,6 +51,7 @@ object KaiAppearance {
     private const val KEY_LIGHT = "light"
     private const val KEY_MODE = "mode"
     private const val KEY_BACKDROP = "backdrop"
+    private const val KEY_CARDS = "cards"
     private const val KEY_TOP_MENU = "top_menu"
     private const val KEY_BIG_CARDS = "big_cards"
     private const val KEY_INTRO = "intro"
@@ -56,6 +69,9 @@ object KaiAppearance {
             KaiThemeMode.BY_TIME -> daytime
         }
     var backdrop by mutableStateOf(KaiBackdropStyle.IMAGE)
+        private set
+
+    var cards by mutableStateOf(KaiCardStyle.GLASS)
         private set
 
     /** The hidden menu at the top instead of the side bar. */
@@ -82,6 +98,9 @@ object KaiAppearance {
         backdrop = store.getString(KEY_BACKDROP, null)
             ?.let { name -> KaiBackdropStyle.entries.firstOrNull { it.name == name } }
             ?: KaiBackdropStyle.IMAGE
+        cards = store.getString(KEY_CARDS, null)
+            ?.let { name -> KaiCardStyle.entries.firstOrNull { it.name == name } }
+            ?: KaiCardStyle.GLASS
         topMenu = store.getBoolean(KEY_TOP_MENU, true)
         growingCards = store.getBoolean(KEY_BIG_CARDS, true)
         intro = store.getBoolean(KEY_INTRO, true)
@@ -105,6 +124,11 @@ object KaiAppearance {
     fun chooseBackdrop(value: KaiBackdropStyle) {
         backdrop = value
         prefs?.edit()?.putString(KEY_BACKDROP, value.name)?.apply()
+    }
+
+    fun chooseCards(value: KaiCardStyle) {
+        cards = value
+        prefs?.edit()?.putString(KEY_CARDS, value.name)?.apply()
     }
 
     fun chooseTopMenu(value: Boolean) {

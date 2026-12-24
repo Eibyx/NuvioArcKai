@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.theme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import com.nuvio.tv.ui.kai.KaiCardStyle
 
 private val ink = Color(0xFF16181F)
 
@@ -39,8 +40,9 @@ fun ThemeColorPalette.toLight(): ThemeColorPalette {
 private const val LIGHT_ACCENT_LUMINANCE = 0.62f
 
 /** The surfaces of the theme as sheets of glass over the page. Menus stay solid: text goes on them. */
-fun ThemeColorPalette.toGlass(light: Boolean): ThemeColorPalette {
-    val sheet = Color.White
+fun ThemeColorPalette.toGlass(light: Boolean, style: KaiCardStyle = KaiCardStyle.GLASS): ThemeColorPalette {
+    if (style == KaiCardStyle.NORMAL) return copy(background = Color.Transparent)
+    val sheet = if (style == KaiCardStyle.GRADIENT) lerp(Color.White, secondary, if (light) 0.22f else 0.55f) else Color.White
     return if (light) {
         copy(
             background = Color.Transparent,

@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -66,6 +67,11 @@ import com.nuvio.tv.ui.theme.NuvioTheme
 @Composable
 fun kaiDialogPaint(): KaiGlassPaint {
     val light = NuvioTheme.colors.isLight
+    val style = KaiAppearance.cards
+    if (style != KaiCardStyle.GLASS) {
+        // Text over text would not read: the windows of the gradient hide everything behind them.
+        return KaiGlass.panel(light).let { paint -> paint.copy(across = paint.across?.map { it.copy(alpha = 1f) }) }
+    }
     val tint = if (KaiAppearance.backdrop == KaiBackdropStyle.PLAIN) null else KaiArtwork.current?.tint
     return remember(light, tint) {
         if (light) {
@@ -226,10 +232,15 @@ fun KaiOption(
 }
 
 /** The same glass with more light, for what has the focus. */
-fun KaiGlassPaint.lit() = copy(
-    top = top.copy(alpha = (top.alpha * 1.45f).coerceAtMost(0.92f)),
-    bottom = bottom.copy(alpha = (bottom.alpha * 1.7f).coerceAtMost(0.86f))
-)
+fun KaiGlassPaint.lit(): KaiGlassPaint = when {
+    across != null -> copy(across = across.map { lerp(it, Color.White, 0.08f).copy(alpha = 1f) })
+    // A solid card: a white one gets a little darker, any other a little lighter.
+    top.alpha == 1f -> lerp(top, if (top.luminance() > 0.5f) Color.Black else Color.White, 0.09f).let { copy(top = it, bottom = it) }
+    else -> copy(
+        top = top.copy(alpha = (top.alpha * 1.45f).coerceAtMost(0.92f)),
+        bottom = bottom.copy(alpha = (bottom.alpha * 1.7f).coerceAtMost(0.86f))
+    )
+}
 
 /**
  * A line to write on. Moving over it does not open the keyboard; pressing it does.

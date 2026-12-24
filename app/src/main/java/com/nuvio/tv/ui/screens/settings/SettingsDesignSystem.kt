@@ -140,9 +140,7 @@ internal fun settingsRowBorder(
     shape: RoundedCornerShape = settingsRowShape()
 ): CardBorder = CardDefaults.border(
     focusedBorder = kaiRing(
-        cornerRadius = if (shape == GroupShape) 22.dp else SettingsSecondaryCardRadius,
-        gap = 2.5.dp,
-        width = 2.2.dp
+        cornerRadius = if (shape == GroupShape) 22.dp else SettingsSecondaryCardRadius
     ).takeIf { contentAlpha > 0.5f } ?: androidx.tv.material3.Border.None
 )
 

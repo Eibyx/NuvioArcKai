@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -100,7 +101,7 @@ fun KaiStreamRow(
     val text = remember(stream, limits, runtimeMinutes) { StreamRowText.of(stream, limits, runtimeMinutes) }
     val light = NuvioTheme.colors.isLight
     val art = KaiArtwork.current
-    val glass = remember(art, light) { meltedGlass(art, light) }
+    val glass = meltedGlass(art, light)
     val ink = kaiInk()
     KaiPressable(
         onClick = onClick,
@@ -215,8 +216,10 @@ private class StreamRowText(val name: String, val description: String?, val size
 }
 
 /** Glass in the colour of the artwork itself: the row melts into it instead of lying on top. */
+@Composable
+@ReadOnlyComposable
 private fun meltedGlass(art: ArtColors?, light: Boolean): KaiGlassPaint {
-    if (art == null) return KaiGlass.of(light)
+    if (art == null || KaiAppearance.cards != KaiCardStyle.GLASS) return KaiGlass.of(light)
     val tint = art.tint.veil(light)
     return if (light) {
         KaiGlassPaint(tint.copy(alpha = 0.62f), tint.copy(alpha = 0.50f), Color.White.copy(alpha = 0.80f), Color.White.copy(alpha = 0.35f))

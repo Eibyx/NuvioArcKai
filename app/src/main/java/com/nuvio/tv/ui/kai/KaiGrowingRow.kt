@@ -53,11 +53,9 @@ internal fun rememberCardShift(row: KaiRowFocus?, card: Int, enabled: Boolean): 
     )
 }
 
-/** The ring of the card in focus: outside of it, with a little air in between. */
+/** The line of the card in focus, on its very edge. */
 @Composable
-internal fun kaiRing(cornerRadius: Dp, gap: Dp = 3.2.dp, width: Dp = 2.2.dp): Border {
-    val ring = NuvioTheme.focusRing.border(width)
-    return remember(ring, cornerRadius, gap) {
-        Border(border = ring, inset = gap, shape = RoundedCornerShape(cornerRadius + gap))
-    }
+internal fun kaiRing(cornerRadius: Dp): Border {
+    val ring = NuvioTheme.focusRing.border(KaiRingWidth)
+    return remember(ring, cornerRadius) { Border(border = ring, shape = RoundedCornerShape(cornerRadius)) }
 }

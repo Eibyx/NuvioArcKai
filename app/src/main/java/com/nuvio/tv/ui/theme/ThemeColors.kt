@@ -119,7 +119,7 @@ object ThemeColors {
         theme: AppTheme,
         customColors: CustomThemeColors = CustomThemeColors.Default
     ): ThemeColorPalette {
-        return when (theme) {
+        val palette = when (theme) {
             AppTheme.NUVIO -> Nuvio
             AppTheme.CUSTOM -> customColors.toColorPalette()
             AppTheme.GOLD -> SupporterThemeColors.Gold
@@ -139,6 +139,12 @@ object ThemeColors {
             AppTheme.LAGOON -> KaiThemeColors.Lagoon
             AppTheme.SUNSET -> KaiThemeColors.Sunset
             AppTheme.SKY -> KaiThemeColors.Sky
+        }
+        // The line of what is in focus is the very colour that was chosen, not a lighter one.
+        return if (palette.accentGradient.size > 1) {
+            palette
+        } else {
+            palette.copy(focusRing = palette.secondary, focusRingGradient = palette.accentGradient)
         }
     }
 }

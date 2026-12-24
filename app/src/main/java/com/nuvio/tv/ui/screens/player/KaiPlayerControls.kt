@@ -99,6 +99,9 @@ import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.kai.KaiEaseOut
 import com.nuvio.tv.ui.kai.KaiFacts
+import com.nuvio.tv.ui.kai.KaiAppearance
+import com.nuvio.tv.ui.kai.KaiCardStyle
+import com.nuvio.tv.ui.kai.KaiGlass
 import com.nuvio.tv.ui.kai.KaiGlassPaint
 import com.nuvio.tv.ui.kai.KaiLogo
 import com.nuvio.tv.ui.kai.kaiGlass
@@ -120,11 +123,13 @@ internal class KaiPlayerColors(
     /** The light on the glass and around what has the focus. */
     val glow: Color,
     val gradient: List<Color>,
-    val onGradient: Color
+    val onGradient: Color,
+    /** Paint of the panels when the cards of the app are not of glass. */
+    private val ownPanel: KaiGlassPaint? = null
 ) {
     val fill: Brush = if (gradient.size == 1) SolidColor(gradient.first()) else Brush.linearGradient(gradient)
 
-    val panel = KaiGlassPaint(
+    val panel = ownPanel ?: KaiGlassPaint(
         top = shade.copy(alpha = 0.74f),
         bottom = shade.copy(alpha = 0.86f),
         rimTop = Color.White.copy(alpha = 0.34f),
@@ -135,7 +140,8 @@ internal class KaiPlayerColors(
 @Composable
 internal fun rememberKaiPlayerColors(): KaiPlayerColors {
     val palette = NuvioTheme.palette
-    return remember(palette) {
+    val ownPanel = if (KaiAppearance.cards == KaiCardStyle.GLASS) null else KaiGlass.panel(isLight = false)
+    return remember(palette, ownPanel) {
         val accent = palette.secondary
         val hsl = FloatArray(3)
         ColorUtils.colorToHSL(accent.toArgb(), hsl)
@@ -150,7 +156,8 @@ internal fun rememberKaiPlayerColors(): KaiPlayerColors {
                 )
             ),
             gradient = palette.accentGradient,
-            onGradient = palette.onSecondary
+            onGradient = palette.onSecondary,
+            ownPanel = ownPanel
         )
     }
 }

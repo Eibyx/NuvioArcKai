@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalContext
@@ -77,6 +79,7 @@ import com.nuvio.tv.ui.kai.ArtColors
 import com.nuvio.tv.ui.kai.KaiAppearance
 import com.nuvio.tv.ui.kai.KaiArtwork
 import com.nuvio.tv.ui.kai.KaiBackdropStyle
+import com.nuvio.tv.ui.kai.KaiCardStyle
 import com.nuvio.tv.ui.kai.KaiGlass
 import com.nuvio.tv.ui.kai.KaiHeading
 import com.nuvio.tv.ui.kai.KaiPressable
@@ -163,6 +166,7 @@ fun ThemeSettingsContent(
 
     val modeRequesters = remember { KaiThemeMode.entries.associateWith { FocusRequester() } }
     val backdropRequesters = remember { KaiBackdropStyle.entries.associateWith { FocusRequester() } }
+    val cardRequesters = remember { KaiCardStyle.entries.associateWith { FocusRequester() } }
     val customThemeFocusRequester = remember { FocusRequester() }
     LaunchedEffect(showCustomThemeDialog) {
         if (!showCustomThemeDialog && restoreCustomThemeFocus) {
@@ -193,7 +197,22 @@ fun ThemeSettingsContent(
             }
         }
 
-        SettingsBlockTitle("Color", "Pinta el anillo de lo que eliges, los botones y las barras. Todos están libres.")
+        SettingsBlockTitle("Estilo", "De qué están hechas las tarjetas, los botones y las ventanas de toda la app.")
+        Row(
+            modifier = Modifier.fillMaxWidth().settingsOptionRow(cardRequesters.getValue(KaiAppearance.cards)),
+            horizontalArrangement = Arrangement.spacedBy(13.dp)
+        ) {
+            KaiCardStyle.entries.forEach { style ->
+                CardStyleCard(
+                    style = style,
+                    selected = KaiAppearance.cards == style,
+                    onClick = { KaiAppearance.chooseCards(style) },
+                    modifier = Modifier.weight(1f).focusRequester(cardRequesters.getValue(style))
+                )
+            }
+        }
+
+        SettingsBlockTitle("Color", "Pinta la línea de lo que eliges, los botones y las barras. Todos están libres.")
         ColorPanel(
             themes = uiState.availableThemes,
             customColors = uiState.customThemeColors,
@@ -391,14 +410,18 @@ private fun ThemeModeCard(mode: KaiThemeMode, selected: Boolean, onClick: () -> 
                 role = Role.RadioButton
                 this.selected = selected
             }
-        ) {
+        ) { focused ->
             ThemePreview(
                 mode = mode,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(98.dp)
                     .clip(shape)
-                    .border(if (selected) 2.dp else 1.dp, if (selected) kaiSolid() else ink.copy(alpha = 0.16f), shape)
+                    // In focus it already has the line of the theme on its edge, and two would show.
+                    .then(
+                        if (focused) Modifier
+                        else Modifier.border(if (selected) 2.dp else 1.dp, if (selected) kaiSolid() else ink.copy(alpha = 0.16f), shape)
+                    )
             )
         }
         Row(
@@ -581,16 +604,80 @@ private fun ColorCircle(
 
 @Composable
 private fun BackdropCard(style: KaiBackdropStyle, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(17.dp)
     val isLight = NuvioTheme.colors.isLight
     val art = KaiArtwork.current ?: rememberFlatArt()
-    val glass = KaiGlass.of(isLight)
-    val ink = kaiInk()
     val (name, explanation) = when (style) {
         KaiBackdropStyle.IMAGE -> "Imagen" to "La del título, en toda la pantalla"
         KaiBackdropStyle.GRADIENT -> "Degradado" to "Solo los colores de la imagen"
         KaiBackdropStyle.PLAIN -> "Liso" to "Un color parejo, el más liviano"
     }
+    // The surfaces of the page are see-through, so the colour behind them is written here.
+    val plain = if (isLight) Color(0xFFE9EBF1) else Color(0xFF0D0D12)
+    ChoiceCard(name, explanation, selected, onClick, modifier) {
+        val whole = IntSize(size.width.roundToInt(), size.height.roundToInt())
+        if (style == KaiBackdropStyle.PLAIN) drawRect(plain) else drawImage(art.page(isLight), dstSize = whole)
+        if (style == KaiBackdropStyle.IMAGE) {
+            // Hills under a moon: a picture, without loading one.
+            val tone = if (isLight) art.tint.lightInk else Color.White
+            drawCircle(tone.copy(alpha = 0.5f), size.height * 0.13f, Offset(size.width * 0.7f, size.height * 0.3f))
+            listOf(0.55f to 0.22f, 0.72f to 0.34f).forEachIndexed { index, (top, alpha) ->
+                val hills = Path().apply {
+                    moveTo(0f, size.height)
+                    lineTo(0f, size.height * (top + 0.12f))
+                    lineTo(size.width * (0.28f + index * 0.12f), size.height * top)
+                    lineTo(size.width * (0.55f + index * 0.1f), size.height * (top + 0.16f))
+                    lineTo(size.width * (0.82f - index * 0.06f), size.height * (top + 0.02f))
+                    lineTo(size.width, size.height * (top + 0.14f))
+                    lineTo(size.width, size.height)
+                    close()
+                }
+                drawPath(hills, tone.copy(alpha = alpha))
+            }
+        }
+    }
+}
+
+/** One of the three styles, with a card made of it over the colours of the page. */
+@Composable
+private fun CardStyleCard(style: KaiCardStyle, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val isLight = NuvioTheme.colors.isLight
+    val art = KaiArtwork.current ?: rememberFlatArt()
+    val paint = KaiGlass.sample(style, isLight)
+    val ring = NuvioTheme.focusRing.brush()
+    val (name, explanation) = when (style) {
+        KaiCardStyle.NORMAL -> "Normal" to "Tarjetas lisas, sin transparencia"
+        KaiCardStyle.GLASS -> "Glass" to "Vidrio que deja ver la imagen"
+        KaiCardStyle.GRADIENT -> "Gradiente" to "Con los colores de tu tema"
+    }
+    ChoiceCard(name, explanation, selected, onClick, modifier) {
+        drawImage(art.page(isLight), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
+        val stripe = if (isLight) art.tint.lightInk else Color.White
+        // Something behind the card, to see whether it lets it through.
+        drawCircle(stripe.copy(alpha = 0.55f), size.height * 0.24f, Offset(size.width * 0.74f, size.height * 0.36f))
+        val card = Size(size.width * 0.76f, size.height * 0.56f)
+        val round = CornerRadius(size.height * 0.16f)
+        translate((size.width - card.width) / 2f, (size.height - card.height) / 2f) {
+            val fill = paint.across?.let { Brush.linearGradient(it, Offset.Zero, Offset(card.width, card.height)) }
+                ?: Brush.verticalGradient(listOf(paint.top, paint.bottom), 0f, card.height)
+            drawRoundRect(fill, size = card, cornerRadius = round)
+            drawRoundRect(ring, size = card, cornerRadius = round, style = Stroke(1.4.dp.toPx()))
+        }
+    }
+}
+
+/** A choice with its picture at the left, drawn by [picture]. */
+@Composable
+private fun ChoiceCard(
+    name: String,
+    explanation: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    picture: DrawScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(17.dp)
+    val glass = KaiGlass.of(NuvioTheme.colors.isLight)
+    val ink = kaiInk()
     KaiPressable(
         onClick = onClick,
         shape = shape,
@@ -610,30 +697,7 @@ private fun BackdropCard(style: KaiBackdropStyle, selected: Boolean, onClick: ()
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // The surfaces of the page are see-through, so the colour behind them is written here.
-            val plain = if (isLight) Color(0xFFE9EBF1) else Color(0xFF0D0D12)
-            Canvas(Modifier.size(width = 66.dp, height = 54.dp).clip(RoundedCornerShape(11.dp))) {
-                val whole = IntSize(size.width.roundToInt(), size.height.roundToInt())
-                if (style == KaiBackdropStyle.PLAIN) drawRect(plain) else drawImage(art.page(isLight), dstSize = whole)
-                if (style == KaiBackdropStyle.IMAGE) {
-                    // Hills under a moon: a picture, without loading one.
-                    val tone = if (isLight) art.tint.lightInk else Color.White
-                    drawCircle(tone.copy(alpha = 0.5f), size.height * 0.13f, Offset(size.width * 0.7f, size.height * 0.3f))
-                    listOf(0.55f to 0.22f, 0.72f to 0.34f).forEachIndexed { index, (top, alpha) ->
-                        val hills = Path().apply {
-                            moveTo(0f, size.height)
-                            lineTo(0f, size.height * (top + 0.12f))
-                            lineTo(size.width * (0.28f + index * 0.12f), size.height * top)
-                            lineTo(size.width * (0.55f + index * 0.1f), size.height * (top + 0.16f))
-                            lineTo(size.width * (0.82f - index * 0.06f), size.height * (top + 0.02f))
-                            lineTo(size.width, size.height * (top + 0.14f))
-                            lineTo(size.width, size.height)
-                            close()
-                        }
-                        drawPath(hills, tone.copy(alpha = alpha))
-                    }
-                }
-            }
+            Canvas(Modifier.size(width = 66.dp, height = 54.dp).clip(RoundedCornerShape(11.dp)), picture)
             Column(Modifier.weight(1f)) {
                 Text(
                     text = name,

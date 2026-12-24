@@ -1144,7 +1144,7 @@ private fun ProfileTile(
                     scaleX = scale
                     scaleY = scale
                 }
-                .kaiRing(ring, shape, visible = { focusProgress.value }, gap = 4.dp, width = 2.8.dp)
+                .kaiRing(ring, shape, visible = { focusProgress.value }, width = 3.dp)
                 .size(size)
         ) { picture() }
 

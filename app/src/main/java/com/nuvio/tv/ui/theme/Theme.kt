@@ -14,6 +14,7 @@ import androidx.tv.material3.lightColorScheme
 import com.nuvio.tv.domain.model.AppFont
 import com.nuvio.tv.domain.model.AppTheme
 import com.nuvio.tv.domain.model.CustomThemeColors
+import com.nuvio.tv.ui.kai.KaiAppearance
 import com.nuvio.tv.domain.model.SettingsUiStyle
 
 data class NuvioExtendedColors(
@@ -97,12 +98,13 @@ fun NuvioTheme(
 fun NuvioGlassTheme(content: @Composable () -> Unit) {
     val palette = NuvioTheme.palette
     val light = NuvioTheme.colors.isLight
+    val cards = KaiAppearance.cards
     if (palette.background == Color.Transparent) {
         content()
         return
     }
     ThemedColors(
-        palette = remember(palette, light) { palette.toGlass(light) },
+        palette = remember(palette, light, cards) { palette.toGlass(light, cards) },
         typography = MaterialTheme.typography,
         amoledMode = false,
         amoledSurfacesMode = false,
