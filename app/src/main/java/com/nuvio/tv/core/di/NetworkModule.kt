@@ -4,6 +4,9 @@ import android.content.Context
 import android.util.Log
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.network.NoDelaySocketFactory
+import com.nuvio.tv.core.tmdb.TmdbGate
+import com.nuvio.tv.core.tmdb.TmdbSigner
+import com.nuvio.tv.data.local.TmdbKeyStore
 import com.nuvio.tv.data.remote.api.AddonApi
 import com.nuvio.tv.data.remote.api.AniSkipApi
 import com.nuvio.tv.data.remote.api.AnimeSkipApi
@@ -324,10 +327,15 @@ object NetworkModule {
     @Provides
     @Singleton
     @Named("tmdb")
-    fun provideTmdbRetrofit(okHttpClient: OkHttpClient, moshi: Moshi): Retrofit =
+    fun provideTmdbRetrofit(okHttpClient: OkHttpClient, moshi: Moshi, keys: TmdbKeyStore): Retrofit =
         Retrofit.Builder()
             .baseUrl("https://api.themoviedb.org/3/")
-            .client(okHttpClient)
+            .client(
+                okHttpClient.newBuilder()
+                    .addInterceptor(TmdbGate(keys::current))
+                    .addNetworkInterceptor(TmdbSigner(keys::current))
+                    .build()
+            )
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
 

@@ -1,13 +1,22 @@
 package com.nuvio.tv.data.remote.api
 
+import com.nuvio.tv.core.tmdb.TRIED_KEY
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 import retrofit2.Response
 import retrofit2.http.GET
+import retrofit2.http.Header
+import retrofit2.http.Headers
 import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface TmdbApi {
+
+    /** Only tells whether TMDB knows that key. */
+    @Headers("Cache-Control: no-store")
+    @GET("authentication")
+    suspend fun checkKey(@Header(TRIED_KEY) key: String): Response<Unit>
+
     
     @GET("find/{external_id}")
     suspend fun findByExternalId(

@@ -3,15 +3,25 @@ package com.nuvio.tv.core.server
 import fi.iki.elonen.NanoHTTPD
 import java.security.SecureRandom
 
+/** What the phone shows, and what is taken as good from what it sends. */
+internal class PastePage(
+    val title: String,
+    val help: String,
+    val hint: String,
+    val button: String,
+    val refused: String,
+    val clean: (String) -> String?
+)
+
 /**
- * "Pegar enlace": a LAN page, alive only while its dialog is open on the stream screen, where the
- * phone pastes a direct video link (for example a TorBox download link). Every request needs the
- * random token from the QR code. The link is handed to [onLink] and never logged: such links
- * usually carry an access token.
+ * A LAN page, alive only while its dialog is open, where the phone pastes a direct video link (for
+ * example a TorBox download link) or a key. Every request needs the random token from the QR code.
+ * What comes is handed to [onLink] and never logged: such links usually carry an access token.
  */
 internal class PasteLinkServer private constructor(
     private val token: String,
     port: Int,
+    private val page: PastePage,
     private val onLink: (String) -> Unit
 ) : NanoHTTPD(port) {
 
@@ -23,7 +33,7 @@ internal class PasteLinkServer private constructor(
         val rest = session.uri.removePrefix(prefix)
         return when {
             session.method == Method.GET && rest.isEmpty() ->
-                newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", PAGE).withSafeHeaders()
+                newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html(page)).withSafeHeaders()
             session.method == Method.POST && rest == "link" -> receive(session)
             else -> status(Response.Status.NOT_FOUND, "not found")
         }
@@ -40,7 +50,7 @@ internal class PasteLinkServer private constructor(
             if (read <= 0) return status(Response.Status.BAD_REQUEST, "body")
             offset += read
         }
-        val link = cleanLink(String(bytes, Charsets.UTF_8)) ?: return status(Response.Status.BAD_REQUEST, "bad_link")
+        val link = page.clean(String(bytes, Charsets.UTF_8)) ?: return status(Response.Status.BAD_REQUEST, "bad_link")
         onLink(link)
         return status(Response.Status.OK, "ok")
     }
@@ -69,36 +79,44 @@ internal class PasteLinkServer private constructor(
             return candidate
         }
 
-        fun start(onLink: (String) -> Unit, startPort: Int = 8150, attempts: Int = 10): PasteLinkServer? {
+        val VIDEO_LINK = PastePage(
+            title = "Pegar un enlace",
+            help = "Copia el enlace del video, por ejemplo el de descarga de TorBox, y pégalo aquí.",
+            hint = "https://",
+            button = "Reproducir en la TV",
+            refused = "Eso no parece un enlace de video. Tiene que empezar con http:// o https://",
+            clean = ::cleanLink
+        )
+
+        fun start(onLink: (String) -> Unit, page: PastePage = VIDEO_LINK, startPort: Int = 8150, attempts: Int = 10): PasteLinkServer? {
             val bytes = ByteArray(16).also { SecureRandom().nextBytes(it) }
             val token = bytes.joinToString("") { "%02x".format(it) }
             for (port in startPort until startPort + attempts) {
                 try {
-                    return PasteLinkServer(token, port, onLink).also { it.start(SOCKET_READ_TIMEOUT, false) }
+                    return PasteLinkServer(token, port, page, onLink).also { it.start(SOCKET_READ_TIMEOUT, false) }
                 } catch (_: Exception) {
                 }
             }
             return null
         }
 
-        private val PAGE = """
+        private fun html(page: PastePage) = """
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nuvio Lite Kai</title><style>body{font-family:sans-serif;background:#111;color:#eee;max-width:560px;margin:24px auto;padding:0 16px}
-textarea{width:100%;box-sizing:border-box;height:140px;font-size:16px;background:#222;color:#eee;border:1px solid #555;border-radius:8px;padding:8px}
-button{font-size:20px;padding:12px 24px;margin:12px 8px 0 0;border-radius:8px;border:0;background:#3b82f6;color:#fff}#msg{margin-top:16px;font-size:16px}</style></head><body>
-<h2>Pegar enlace → TV</h2>
-<p>Copia el enlace del video (por ejemplo el enlace de descarga de TorBox), pégalo aquí y toca <b>Reproducir</b>.</p>
-<p>Paste a direct video link and tap <b>Play</b>.</p>
-<textarea id="link" placeholder="https://..."></textarea><br>
-<button id="paste">Pegar / Paste</button><button id="send">Reproducir / Play</button>
-<div id="msg"></div>
+<title>${page.title}</title><style>body{font-family:system-ui,sans-serif;background:linear-gradient(160deg,#1b2a5c,#3a1f5e);min-height:100vh;color:#fff;margin:0}
+main{max-width:520px;margin:0 auto;padding:44px 20px}h1{font-size:26px;margin:0 0 6px}p{opacity:.85;margin:0 0 22px;line-height:1.45}
+textarea{width:100%;box-sizing:border-box;height:130px;font-size:17px;padding:16px 18px;border-radius:22px;border:1px solid #ffffff55;background:#ffffff22;color:#fff;outline:0;resize:none}
+textarea::placeholder{color:#ffffffaa}button{width:100%;margin-top:12px;font-size:18px;font-weight:600;padding:15px;border:0;border-radius:999px;background:#fff;color:#1d1440}
+#paste{background:#ffffff2e;color:#fff}#msg{margin-top:18px;min-height:24px;text-align:center;line-height:1.4}</style></head><body><main>
+<h1>${page.title}</h1><p>${page.help}</p>
+<textarea id="link" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${page.hint}"></textarea>
+<button id="paste">Pegar</button><button id="send">${page.button}</button><div id="msg"></div></main>
 <script>
 const box=document.getElementById('link'),msg=document.getElementById('msg');
 document.getElementById('paste').onclick=async()=>{try{box.value=await navigator.clipboard.readText();}catch(e){box.focus();msg.textContent='Mantén presionado el cuadro y elige Pegar.';}};
 document.getElementById('send').onclick=async()=>{
- const v=box.value.trim();if(!/^https?:\/\//i.test(v)){msg.textContent='El enlace debe empezar con http:// o https://';return;}
+ const v=box.value.trim();if(!v){msg.textContent='Primero pega el texto en el cuadro.';return;}
  try{const r=await fetch('link',{method:'POST',headers:{'Content-Type':'text/plain'},body:v});
-  msg.textContent=r.ok?'✓ Enviado. Mira la TV.':'✗ Enlace no válido.';}catch(e){msg.textContent='✗ No se pudo conectar con la TV.';}
+  msg.textContent=r.ok?'Enviado. Mira la TV.':'${page.refused}';}catch(e){msg.textContent='La TV cerró esta página. Abre el código otra vez.';}
 };
 </script></body></html>
 """.trimIndent()

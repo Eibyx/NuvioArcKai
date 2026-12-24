@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.R
 import com.nuvio.tv.core.poster.withCustomPosterUrls
+import com.nuvio.tv.core.tmdb.TmdbKeyResult
+import com.nuvio.tv.core.tmdb.TmdbKeySetup
 import com.nuvio.tv.core.tmdb.TmdbMetadataService
 import com.nuvio.tv.data.local.TmdbSettingsDataStore
 import com.nuvio.tv.domain.model.PersonPhoto
@@ -27,6 +29,7 @@ class CastDetailViewModel @Inject constructor(
     private val watchProgressRepository: com.nuvio.tv.domain.repository.WatchProgressRepository,
     private val watchedSeriesStateHolder: com.nuvio.tv.data.local.WatchedSeriesStateHolder,
     private val layoutPreferenceDataStore: com.nuvio.tv.data.local.LayoutPreferenceDataStore,
+    private val keySetup: TmdbKeySetup,
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
@@ -80,9 +83,18 @@ class CastDetailViewModel @Inject constructor(
         loadPersonDetail()
     }
 
+    suspend fun saveKey(text: String): TmdbKeyResult = keySetup.save(text)
+
     private fun loadPersonDetail() {
         viewModelScope.launch {
             try {
+                if (!keySetup.hasKey()) {
+                    _uiState.value = CastDetailUiState.Error(
+                        message = "Las fotos y las películas de los actores vienen de TMDB, y falta tu clave. Es gratis y se pone una sola vez.",
+                        needsKey = true
+                    )
+                    return@launch
+                }
                 val language = tmdbSettingsDataStore.settings.first().language
                 if (personId <= 0) personId = tmdbMetadataService.findPersonId(personName, language) ?: 0
                 val detail = if (personId <= 0) null else tmdbMetadataService.fetchPersonDetail(

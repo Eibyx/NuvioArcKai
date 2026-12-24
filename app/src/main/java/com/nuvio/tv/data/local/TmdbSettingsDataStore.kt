@@ -74,6 +74,23 @@ class TmdbSettingsDataStore @Inject constructor(
         store().edit { it[enabledKey] = enabled }
     }
 
+    /** With a key at last there is something to show, and in the language of the TV unless one was chosen. */
+    suspend fun turnOnForNewKey() {
+        store().edit { prefs ->
+            prefs[enabledKey] = true
+            if (prefs[languageKey] == null) languageOfTv()?.let { prefs[languageKey] = it }
+        }
+    }
+
+    private fun languageOfTv(): String? {
+        val locale = java.util.Locale.getDefault()
+        return when {
+            locale.language != "es" -> AVAILABLE_TMDB_LANGUAGES.firstOrNull { it.code == locale.language }?.code
+            locale.country == "ES" -> "es"
+            else -> "es-419"
+        }
+    }
+
     suspend fun setModernHomeEnabled(enabled: Boolean) {
         store().edit { it[modernHomeEnabledKey] = enabled }
     }

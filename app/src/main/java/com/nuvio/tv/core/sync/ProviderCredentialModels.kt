@@ -7,6 +7,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
 internal object ProviderCredentialIds {
+    const val TMDB = "tmdb"
     const val MDBLIST = "mdblist"
     const val ANIMESKIP = "animeskip"
 
@@ -31,6 +32,10 @@ internal data class ProviderCredentialSnapshot(
         require(values.map(ProviderCredentialValue::provider).distinct().size == values.size)
     }
 
+    /** An empty TMDB key is not sent: it would take away the one the phone may have. */
+    val toSend: List<ProviderCredentialValue>
+        get() = values.filterNot { it.provider == ProviderCredentialIds.TMDB && it.value.isBlank() }
+
     fun mergeRemote(rows: List<SupabaseProviderCredential>): ProviderCredentialSnapshot {
         val remoteByProvider = rows.associateBy { it.provider.lowercase() }
         return copy(
@@ -40,6 +45,7 @@ internal data class ProviderCredentialSnapshot(
                     ?: error("Invalid credential payload for ${local.provider}")
                 val value = element.contentOrNull
                     ?: error("Invalid credential value for ${local.provider}")
+                if (local.provider == ProviderCredentialIds.TMDB && value.isBlank()) return@map local
                 local.copy(value = value.trim())
             }
         )
@@ -51,5 +57,5 @@ internal fun shouldSeedProviderCredentials(
     rows: List<SupabaseProviderCredential>
 ): Boolean {
     val remoteProviders = rows.mapTo(mutableSetOf()) { row -> row.provider.lowercase() }
-    return snapshot.values.any { credential -> credential.provider.lowercase() !in remoteProviders }
+    return snapshot.toSend.any { credential -> credential.provider.lowercase() !in remoteProviders }
 }

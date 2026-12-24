@@ -152,10 +152,8 @@ class SearchExtrasViewModel @Inject constructor(
     }
 
     private suspend fun people(query: String): List<FoundPerson> {
-        val key = BuildConfig.TMDB_API_KEY
-        if (key.isBlank()) return emptyList()
         return try {
-            tmdbApi.searchPeople(key, query, Locale.getDefault().toLanguageTag()).body()?.results.orEmpty()
+            tmdbApi.searchPeople(BuildConfig.TMDB_API_KEY, query, Locale.getDefault().toLanguageTag()).body()?.results.orEmpty()
                 .filter { !it.name.isNullOrBlank() && !it.profilePath.isNullOrBlank() }
                 .take(MAX_PEOPLE)
                 .map {

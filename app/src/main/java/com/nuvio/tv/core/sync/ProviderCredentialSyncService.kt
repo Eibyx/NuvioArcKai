@@ -8,6 +8,8 @@ import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.data.local.AnimeSkipSettingsDataStore
 import com.nuvio.tv.data.local.DebridSettingsDataStore
 import com.nuvio.tv.data.local.MDBListSettingsDataStore
+import com.nuvio.tv.data.local.TmdbKeyStore
+import com.nuvio.tv.data.local.TmdbSettingsDataStore
 import com.nuvio.tv.data.remote.supabase.SupabaseProviderCredential
 import com.nuvio.tv.domain.model.AuthState
 import io.github.jan.supabase.postgrest.Postgrest
@@ -55,6 +57,8 @@ class ProviderCredentialSyncService @Inject constructor(
     private val debridSettingsDataStore: DebridSettingsDataStore,
     private val mdbListSettingsDataStore: MDBListSettingsDataStore,
     private val animeSkipSettingsDataStore: AnimeSkipSettingsDataStore,
+    private val tmdbKeyStore: TmdbKeyStore,
+    private val tmdbSettingsDataStore: TmdbSettingsDataStore,
     private val syncClientIdentity: SyncClientIdentity
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -178,7 +182,7 @@ class ProviderCredentialSyncService @Inject constructor(
     private fun credentialParams(snapshot: ProviderCredentialSnapshot) = buildJsonObject {
         put("p_profile_id", snapshot.profileId)
         put("p_credentials", buildJsonArray {
-            snapshot.values.forEach { credential ->
+            snapshot.toSend.forEach { credential ->
                 addJsonObject {
                     put("provider", credential.provider)
                     put("credential_json", credential.credentialJson())
@@ -193,6 +197,7 @@ class ProviderCredentialSyncService @Inject constructor(
         val debrid = debridSettingsDataStore.settings.first()
         val mdbList = mdbListSettingsDataStore.settings.first()
         val animeSkipClientId = animeSkipSettingsDataStore.clientId.first()
+        val tmdbKey = tmdbKeyStore.of(profileId)
         check(profileManager.activeProfileId.value == profileId)
         return ProviderCredentialSnapshot(
             profileId = profileId,
@@ -206,6 +211,7 @@ class ProviderCredentialSyncService @Inject constructor(
                         )
                     )
                 }
+                add(ProviderCredentialValue(ProviderCredentialIds.TMDB, API_KEY_FIELD, tmdbKey))
                 add(
                     ProviderCredentialValue(
                         provider = ProviderCredentialIds.MDBLIST,
@@ -232,6 +238,7 @@ class ProviderCredentialSyncService @Inject constructor(
                     val providerId = credential.provider.substringAfter("debrid:")
                     debridSettingsDataStore.setProviderApiKey(providerId, credential.value)
                 }
+                credential.provider == ProviderCredentialIds.TMDB -> applyTmdbKey(snapshot.profileId, credential.value)
                 credential.provider == ProviderCredentialIds.MDBLIST -> {
                     mdbListSettingsDataStore.setApiKey(credential.value)
                 }
@@ -240,6 +247,13 @@ class ProviderCredentialSyncService @Inject constructor(
                 }
             }
         }
+    }
+
+    private suspend fun applyTmdbKey(profileId: Int, key: String) {
+        if (key.isBlank()) return
+        val isFirst = tmdbKeyStore.of(profileId).isBlank()
+        tmdbKeyStore.set(profileId, key)
+        if (isFirst) tmdbSettingsDataStore.turnOnForNewKey()
     }
 
     private fun currentScope(profileId: Int): ProviderCredentialScope? {
@@ -262,8 +276,9 @@ class ProviderCredentialSyncService @Inject constructor(
                     combine(
                         debridSettingsDataStore.settings,
                         mdbListSettingsDataStore.settings,
-                        animeSkipSettingsDataStore.clientId
-                    ) { debrid, mdbList, animeSkipClientId ->
+                        animeSkipSettingsDataStore.clientId,
+                        tmdbKeyStore.observe(profileId)
+                    ) { debrid, mdbList, animeSkipClientId, tmdbKey ->
                         ProviderCredentialSnapshot(
                             profileId = profileId,
                             values = buildList {
@@ -276,6 +291,7 @@ class ProviderCredentialSyncService @Inject constructor(
                                         )
                                     )
                                 }
+                                add(ProviderCredentialValue(ProviderCredentialIds.TMDB, API_KEY_FIELD, tmdbKey))
                                 add(
                                     ProviderCredentialValue(
                                         provider = ProviderCredentialIds.MDBLIST,

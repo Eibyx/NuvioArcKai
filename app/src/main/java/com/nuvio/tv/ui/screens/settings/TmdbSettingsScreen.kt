@@ -53,7 +53,9 @@ fun TmdbSettingsContent(
     initialFocusRequester: FocusRequester? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val hasKey by viewModel.hasKey.collectAsStateWithLifecycle()
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var showKeyDialog by remember { mutableStateOf(false) }
 
     Column(modifier = SettingsPageFrame, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SettingsDetailHeader(
@@ -74,12 +76,17 @@ fun TmdbSettingsContent(
                 contentPadding = PaddingValues(top = 7.dp, bottom = 30.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                item(key = "tmdb_enabled") {
-                    SettingsToggleRow(
-                        title = stringResource(R.string.tmdb_enable_title),
-                        subtitle = stringResource(R.string.tmdb_enable_subtitle),
-                        checked = uiState.enabled,
-                        onToggle = { viewModel.onEvent(TmdbSettingsEvent.ToggleEnabled(!uiState.enabled)) },
+                item(key = "tmdb_key") {
+                    SettingsActionRow(
+                        title = "Tu clave de TMDB",
+                        subtitle = "Con ella salen las fotos del elenco, la página de cada actor, los tráilers y los títulos " +
+                            "parecidos. Es gratis y se guarda cifrada. Si la pusiste en tu Nuvio del celular, llega sola con tu cuenta.",
+                        value = when (hasKey) {
+                            true -> "Lista"
+                            false -> "Falta"
+                            null -> null
+                        },
+                        onClick = { showKeyDialog = true },
                         modifier = Modifier
                             .padding(top = NuvioTheme.spacing.xxs)
                             .then(
@@ -88,6 +95,15 @@ fun TmdbSettingsContent(
                                 } else {
                                     Modifier
                                 })
+                    )
+                }
+
+                item(key = "tmdb_enabled") {
+                    SettingsToggleRow(
+                        title = stringResource(R.string.tmdb_enable_title),
+                        subtitle = stringResource(R.string.tmdb_enable_subtitle),
+                        checked = uiState.enabled,
+                        onToggle = { viewModel.onEvent(TmdbSettingsEvent.ToggleEnabled(!uiState.enabled)) }
                     )
                 }
 
@@ -261,6 +277,14 @@ fun TmdbSettingsContent(
             SettingsVerticalScrollIndicators(state = tmdbListState)
             }
         }
+    }
+
+    if (showKeyDialog) {
+        TmdbKeyDialog(
+            onSave = viewModel::saveKey,
+            onSaved = { showKeyDialog = false },
+            onDismiss = { showKeyDialog = false }
+        )
     }
 
     if (showLanguageDialog) {

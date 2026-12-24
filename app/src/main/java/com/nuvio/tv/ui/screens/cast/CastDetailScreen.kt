@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -65,6 +66,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.core.artwork.withChosenArtwork
+import com.nuvio.tv.core.tmdb.TmdbKeyResult
 import com.nuvio.tv.core.util.firstGraphemeOrNull
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PersonCredit
@@ -87,6 +89,7 @@ import com.nuvio.tv.ui.kai.kaiGlass
 import com.nuvio.tv.ui.kai.kaiInk
 import com.nuvio.tv.ui.kai.rememberKaiGridSpec
 import com.nuvio.tv.ui.kai.rememberKaiRowSpec
+import com.nuvio.tv.ui.screens.settings.TmdbKeyDialog
 import java.time.LocalDate
 import java.util.Locale
 
@@ -113,7 +116,7 @@ fun CastDetailScreen(
     Box(Modifier.fillMaxSize()) {
         when (val state = uiState) {
             is CastDetailUiState.Loading -> PersonLoading(viewModel.personName)
-            is CastDetailUiState.Error -> PersonError(viewModel.personName, state.message, viewModel::retry)
+            is CastDetailUiState.Error -> PersonError(viewModel.personName, state, viewModel::saveKey, viewModel::retry)
             is CastDetailUiState.Success -> PersonPage(
                 person = state.personDetail,
                 photos = photos,
@@ -660,8 +663,14 @@ private fun PersonLoading(name: String) {
 }
 
 @Composable
-private fun PersonError(name: String, message: String, onRetry: () -> Unit) {
+private fun PersonError(
+    name: String,
+    error: CastDetailUiState.Error,
+    onKey: suspend (String) -> TmdbKeyResult,
+    onRetry: () -> Unit
+) {
     val retry = remember { FocusRequester() }
+    var askKey by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         withFrameNanos { }
         runCatching { retry.requestFocus() }
@@ -672,13 +681,35 @@ private fun PersonError(name: String, message: String, onRetry: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "No se pudo abrir la página de $name",
+            text = if (error.needsKey) name else "No se pudo abrir la página de $name",
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
             color = kaiInk(),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        Text(message, style = MaterialTheme.typography.bodyMedium, color = kaiInk().copy(alpha = 0.75f), maxLines = 3)
-        KaiPill("Volver a intentar", onRetry, Modifier.focusRequester(retry), height = 40.dp, fontSize = 14.sp)
+        Text(
+            text = error.message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = kaiInk().copy(alpha = 0.75f),
+            textAlign = TextAlign.Center,
+            maxLines = 3
+        )
+        KaiPill(
+            text = if (error.needsKey) "Poner mi clave" else "Volver a intentar",
+            onClick = { if (error.needsKey) askKey = true else onRetry() },
+            modifier = Modifier.focusRequester(retry),
+            height = 40.dp,
+            fontSize = 14.sp
+        )
+    }
+    if (askKey) {
+        TmdbKeyDialog(
+            onSave = onKey,
+            onSaved = {
+                askKey = false
+                onRetry()
+            },
+            onDismiss = { askKey = false }
+        )
     }
 }

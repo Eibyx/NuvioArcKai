@@ -2,6 +2,8 @@ package com.nuvio.tv.ui.screens.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nuvio.tv.core.tmdb.TmdbKeyResult
+import com.nuvio.tv.core.tmdb.TmdbKeySetup
 import com.nuvio.tv.data.local.TmdbSettingsDataStore
 import com.nuvio.tv.data.local.ContinueWatchingEnrichmentCache
 import com.nuvio.tv.data.trailer.TrailerService
@@ -21,7 +23,8 @@ class TmdbSettingsViewModel @Inject constructor(
     private val dataStore: TmdbSettingsDataStore,
     private val trailerService: TrailerService,
     private val metaRepository: MetaRepository,
-    private val cwEnrichmentCache: ContinueWatchingEnrichmentCache
+    private val cwEnrichmentCache: ContinueWatchingEnrichmentCache,
+    private val keySetup: TmdbKeySetup
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TmdbSettingsUiState())
@@ -33,6 +36,18 @@ class TmdbSettingsViewModel @Inject constructor(
                 _uiState.update { it.fromSettings(settings) }
             }
         }
+    }
+
+    /** Null while it is not known. */
+    private val _hasKey = MutableStateFlow<Boolean?>(null)
+    val hasKey: StateFlow<Boolean?> = _hasKey.asStateFlow()
+
+    init {
+        viewModelScope.launch { _hasKey.value = keySetup.hasKey() }
+    }
+
+    suspend fun saveKey(text: String): TmdbKeyResult = keySetup.save(text).also {
+        if (it == TmdbKeyResult.SAVED) _hasKey.value = true
     }
 
     fun onEvent(event: TmdbSettingsEvent) {

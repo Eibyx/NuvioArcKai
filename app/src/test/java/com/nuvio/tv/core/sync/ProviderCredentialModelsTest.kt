@@ -92,4 +92,25 @@ class ProviderCredentialModelsTest {
 
         assertEquals("", local.mergeRemote(remote).values.single().value)
     }
+
+    private fun tmdb(value: String) = ProviderCredentialSnapshot(1, listOf(ProviderCredentialValue("tmdb", "api_key", value)))
+
+    private fun tmdbRow(value: String) = listOf(
+        SupabaseProviderCredential(provider = "tmdb", credentialJson = buildJsonObject { put("api_key", value) })
+    )
+
+    @Test
+    fun `an empty TMDB key is neither sent nor taken`() {
+        assertTrue(tmdb("").toSend.isEmpty())
+        assertFalse(shouldSeedProviderCredentials(tmdb(""), emptyList()))
+        assertEquals("tv", tmdb("tv").mergeRemote(tmdbRow(" ")).values.single().value)
+    }
+
+    @Test
+    fun `the TMDB key of the account reaches the TV and the one of the TV the account`() {
+        assertEquals("phone", tmdb("").mergeRemote(tmdbRow(" phone ")).values.single().value)
+        assertEquals("tv", tmdb("tv").mergeRemote(emptyList()).values.single().value)
+        assertTrue(shouldSeedProviderCredentials(tmdb("tv"), emptyList()))
+        assertEquals("tv", tmdb("tv").toSend.single().value)
+    }
 }
