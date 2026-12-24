@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,7 +62,10 @@ import com.nuvio.tv.core.artwork.ArtworkChoices
 import com.nuvio.tv.core.artwork.ArtworkFinder
 import com.nuvio.tv.core.artwork.ArtworkKind
 import com.nuvio.tv.core.artwork.FanartIssue
+import com.nuvio.tv.core.tmdb.TmdbKeyResult
+import com.nuvio.tv.core.tmdb.TmdbKeySetup
 import com.nuvio.tv.ui.screens.home.HeroBackdropState
+import com.nuvio.tv.ui.screens.settings.TmdbKeyDialog
 import com.nuvio.tv.ui.theme.NuvioTheme
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -119,9 +123,15 @@ object ArtworkPicker {
 }
 
 @HiltViewModel
-class ArtworkPickerViewModel @Inject constructor(private val finder: ArtworkFinder) : ViewModel() {
+class ArtworkPickerViewModel @Inject constructor(
+    private val finder: ArtworkFinder,
+    private val keySetup: TmdbKeySetup
+) : ViewModel() {
     private val _found = MutableStateFlow<ArtworkCandidates?>(null)
     val found = _found.asStateFlow()
+    /** Nearly all the artwork comes from TMDB, and without its key none does. */
+    private val _needsKey = MutableStateFlow(false)
+    val needsKey = _needsKey.asStateFlow()
     private var loadedFor: String? = null
     private var job: Job? = null
 
@@ -132,8 +142,16 @@ class ArtworkPickerViewModel @Inject constructor(private val finder: ArtworkFind
         _found.value = null
         job?.cancel()
         job = viewModelScope.launch {
+            _needsKey.value = !keySetup.hasKey()
             _found.value = finder.find(target.id, target.type, target.imdbId)
         }
+    }
+
+    suspend fun saveKey(text: String): TmdbKeyResult = keySetup.save(text)
+
+    fun reload(target: ArtworkTarget) {
+        loadedFor = null
+        load(target)
     }
 }
 
@@ -147,7 +165,19 @@ fun ArtworkPickerHost() {
         val viewModel: ArtworkPickerViewModel = hiltViewModel()
         LaunchedEffect(target) { viewModel.load(target) }
         val found by viewModel.found.collectAsStateWithLifecycle()
-        ArtworkPickerScreen(target = target, found = found)
+        val needsKey by viewModel.needsKey.collectAsStateWithLifecycle()
+        var askKey by remember { mutableStateOf(false) }
+        ArtworkPickerScreen(target = target, found = found, onAskKey = if (needsKey) ({ askKey = true }) else null)
+        if (askKey) {
+            TmdbKeyDialog(
+                onSave = viewModel::saveKey,
+                onSaved = {
+                    askKey = false
+                    viewModel.reload(target)
+                },
+                onDismiss = { askKey = false }
+            )
+        }
     }
 }
 
@@ -155,7 +185,9 @@ fun ArtworkPickerHost() {
 internal fun ArtworkPickerScreen(
     target: ArtworkTarget,
     found: ArtworkCandidates?,
-    startKind: ArtworkKind = ArtworkKind.LOGO
+    startKind: ArtworkKind = ArtworkKind.LOGO,
+    /** Set when the TMDB key is missing: opens the window that asks for it. */
+    onAskKey: (() -> Unit)? = null
 ) {
     var kind by remember { mutableStateOf(startKind) }
     val choice = ArtworkChoices.of(target.id, target.imdbId)
@@ -256,7 +288,7 @@ internal fun ArtworkPickerScreen(
                     )
                 } else {
                     Text(
-                        text = hint(found),
+                        text = if (onAskKey != null) "Las imágenes vienen de TMDB" else hint(found),
                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
                         color = NuvioTheme.colors.TextSecondary
                     )
@@ -270,6 +302,7 @@ internal fun ArtworkPickerScreen(
             val options = found?.of(kind)
             when {
                 options == null -> ArtworkMessage("Buscando imágenes…")
+                options.isEmpty() && onAskKey != null -> ArtworkNeedsKey(onAskKey)
                 options.isEmpty() -> ArtworkMessage(
                     when (kind) {
                         ArtworkKind.LOGO -> "No hay otros logos de este título"
@@ -320,6 +353,23 @@ private fun hint(found: ArtworkCandidates?): String = when (found?.fanartIssue) 
     FanartIssue.BAD_KEY -> "Fanart.tv no aceptó tu clave. Revísala en Ajustes, Apariencia"
     FanartIssue.NETWORK -> "Fanart.tv no respondió, solo se ve TMDB"
     else -> "Elige una y se cambia en toda la app"
+}
+
+@Composable
+private fun ArtworkNeedsKey(onAskKey: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "Los logos, fondos y pósters vienen de TMDB, y falta tu clave gratis.\nSi la pusiste en tu Nuvio del celular, entra con tu cuenta y llega sola.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = NuvioTheme.colors.TextSecondary,
+            textAlign = TextAlign.Center
+        )
+        KaiPill(text = "Poner mi clave", onClick = onAskKey, height = 40.dp, fontSize = 14.sp)
+    }
 }
 
 @Composable

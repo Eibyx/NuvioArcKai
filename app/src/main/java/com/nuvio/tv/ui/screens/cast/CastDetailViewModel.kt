@@ -90,7 +90,7 @@ class CastDetailViewModel @Inject constructor(
             try {
                 if (!keySetup.hasKey()) {
                     _uiState.value = CastDetailUiState.Error(
-                        message = "Las fotos y las películas de los actores vienen de TMDB, y falta tu clave. Es gratis y se pone una sola vez.",
+                        message = "Las fotos y películas de los actores vienen de TMDB, y falta tu clave gratis.\nSi la pusiste en tu Nuvio del celular, entra con tu cuenta y llega sola.",
                         needsKey = true
                     )
                     return@launch

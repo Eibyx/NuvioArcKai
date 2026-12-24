@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.components
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -67,6 +70,7 @@ internal fun PhonePasteDialog(
     val currentOnText by rememberUpdatedState(onText)
     val texts = remember { Channel<String>(Channel.CONFLATED) }
     val field = remember { FocusRequester() }
+    val send = remember { FocusRequester() }
     var address by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf<Bitmap?>(null) }
     var noWifi by remember { mutableStateOf(false) }
@@ -165,12 +169,17 @@ internal fun PhonePasteDialog(
         }
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-            modifier = Modifier.fillMaxWidth()
+            // With something written, Down goes to what keeps it and not to the button that closes.
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusProperties { onEnter = { if (typed.isNotBlank() && !busy) send.requestFocus() } }
+                .focusGroup()
         ) {
             KaiPill(
                 text = action,
                 icon = actionIcon,
                 onClick = { submit() },
+                modifier = Modifier.focusRequester(send),
                 enabled = typed.isNotBlank() && !busy,
                 height = 40.dp,
                 fontSize = 14.sp
