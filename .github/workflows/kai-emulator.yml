@@ -25,6 +25,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Play
+        env:
+          LIKE_TV: 1
         run: bash .github/emulator/play.sh
       - uses: actions/upload-artifact@v6
         if: always()

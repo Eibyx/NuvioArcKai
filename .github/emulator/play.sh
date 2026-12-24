@@ -49,8 +49,16 @@ for s in window_animation_scale transition_animation_scale animator_duration_sca
 adb shell "setprop persist.sys.locale es-PE; setprop ctl.restart zygote"; sleep 8
 for i in $(seq 60); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done; sleep 6
 adb install -r app.apk; adb logcat -c
+# Android 12 and later keep their pictures in normal memory. LIKE_TV=1 does the same on this one.
+if [ "${LIKE_TV:-0}" = 1 ]; then
+  D=/data/data/$APP/shared_prefs; U=$(adb shell stat -c %U /data/data/$APP | tr -d '\r')
+  adb shell "mkdir -p $D; echo '<map><boolean name=\"hardware_bitmaps_enabled\" value=\"false\" /></map>' > $D/image_performance.xml; chown -R $U:$U $D; chmod 771 $D; chmod 660 $D/*; restorecon -R $D; cat $D/image_performance.xml"
+fi
+finish() {
+  adb logcat -d -v time > "$OUT/logcat.txt" 2>/dev/null
+  adb shell dumpsys meminfo $APP > "$OUT/meminfo.txt" 2>/dev/null
+  grep -E "FATAL EXCEPTION" -A14 "$OUT/logcat.txt" | head -60
+  ls -la "$OUT"
+}
+trap finish EXIT
 source "$HERE/walk.sh"
-adb logcat -d -v time > "$OUT/logcat.txt" 2>/dev/null
-adb shell dumpsys meminfo $APP > "$OUT/meminfo.txt" 2>/dev/null
-grep -E "FATAL EXCEPTION|AndroidRuntime" -A12 "$OUT/logcat.txt" | head -60
-ls -la "$OUT"
