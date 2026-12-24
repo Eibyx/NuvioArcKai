@@ -66,15 +66,16 @@ button() { # film, name of the option, what has to be read in what it opens
 dots() { ui wait "Velocidad" 1 || { ui go "Más"; key $OK; sleep 1.5; }; }
 key $OK; sleep 2; ui texts
 button exo "Subtítulos" "OpenSubtitles"
-button exo "Audio" "Español"
+button exo "Audio" "Volumen extra"
 button exo "Info" "1080"
 dots; shot exo-boton-mas-abierto; ui texts
 for option in "Fuentes=Prueba anime" "Velocidad=1.5" "Sincronía=Retraso" "Motor=mpv"; do dots; button exo "${option%%=*}" "${option#*=}"; done
 dots; ui go "Pantalla"; key $OK; sleep 1.5; shot exo-boton-Pantalla; ui texts
 ui go "Reproducir" || ui go "Pausar"; ui texts; key $OK; sleep 7; shot exo-despues; here botones
 # Many taps in a row are one jump. It ends in the credits, where the skip button has to come out.
-sleep 3; adb shell input keyevent $(printf '22 %.0s' $(seq 70)); shot exo-salto; sleep 5; shot exo-creditos
-# The button hides after 10 seconds, so nothing slow goes between seeing it and pressing it.
+sleep 3; adb shell input keyevent $(printf '22 %.0s' $(seq 70)); shot exo-salto; sleep 3
+# The button hides after 10 seconds, and a picture takes two or three of them here: OK goes first, and
+# the pictures come out of the recording. Skipped is at the end of the credits; paused is not.
 key $OK; sleep 1; shot exo-creditos-saltados; ui texts
 wait $rec; adb pull /sdcard/exo.mp4 "$OUT/exo.mp4" > /dev/null
 key $BACK $BACK; sleep 3
@@ -92,7 +93,7 @@ for i in 1 2 3 4; do shot "mpv-$i"; sleep 2; done
 key $OK; sleep 1.2; shot mpv-pausa; key $OK; sleep 6; shot mpv-despues
 cost mpv
 key $RIGHT $RIGHT $RIGHT; sleep 6; shot mpv-adelante; here mpv-adelante
-key $OK; sleep 2; button mpv "Subtítulos" "OpenSubtitles"; button mpv "Audio" "Pista"; button mpv "Info" "mpv"
+key $OK; sleep 2; button mpv "Subtítulos" "Cómo se ve"; button mpv "Audio" "Volumen extra"; button mpv "Info" "mpv"
 wait $rec; adb pull /sdcard/mpv.mp4 "$OUT/mpv.mp4" > /dev/null
 key $BACK $BACK; sleep 3
 
@@ -104,8 +105,9 @@ key $RIGHT $RIGHT; sleep 6; shot hi10-adelante; here hi10-adelante
 wait $rec; adb pull /sdcard/hi10.mp4 "$OUT/hi10.mp4" > /dev/null
 key $BACK $BACK; sleep 3
 
-# The same video without the light way, to compare.
-key $BACK $BACK; sleep 2; adb shell am start -n $APP/com.nuvio.tv.MainActivity > /dev/null; sleep 3
+# The same video without the light way, to compare. Out of the player and of the page of the film first.
+for i in 1 2 3 4; do ui wait "Barra de búsqueda" 1 || ui wait "Fuentes" 1 || ui wait "Ver ahora" 1 || break; key $BACK $BACK; sleep 2; done
+adb shell am start -n $APP/com.nuvio.tv.MainActivity > /dev/null; sleep 3
 key $UP; sleep 1; ui tap "Ajustes" 8; sleep 3; ui tap "Reproducción" 10; sleep 2; ui tap "Imagen" 8; sleep 2
 if ui go "Verlos más fluidos"; then
   shot fluidos; key $OK; sleep 1.5; shot fluidos-apagado; key $BACK $BACK $BACK; sleep 1
