@@ -2883,7 +2883,8 @@ private fun PlayerControlsOverlay(
                 showEngineSwitchConfirm = false
                 onSwitchPlayerEngine()
             },
-            onDismiss = { showEngineSwitchConfirm = false }
+            onDismiss = { showEngineSwitchConfirm = false },
+            paint = rememberKaiPlayerColors().panel.takeUnless { NuvioTheme.colors.isLight }
         )
     }
 }

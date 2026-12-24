@@ -169,7 +169,7 @@ internal fun rememberKaiPlayerColors(): KaiPlayerColors {
     }
 }
 
-/** Focus, click and the small push of everything that can be pressed over the video. */
+/** Focus, click and the soft blink of everything that can be pressed over the video: it never shrinks. */
 @Composable
 private fun Modifier.playerButton(
     label: String,
@@ -190,12 +190,7 @@ private fun Modifier.playerButton(
             onClick = onClick
         )
         .semantics { contentDescription = label }
-        .graphicsLayer {
-            val scale = 1f - 0.06f * push.value
-            scaleX = scale
-            scaleY = scale
-            alpha = if (enabled) 1f else 0.4f
-        }
+        .graphicsLayer { alpha = (1f - 0.24f * push.value) * if (enabled) 1f else 0.4f }
 }
 
 /**

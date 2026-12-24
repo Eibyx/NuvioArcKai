@@ -62,6 +62,7 @@ import com.nuvio.tv.core.party.ActiveParty
 import com.nuvio.tv.core.party.PartyMember
 import com.nuvio.tv.core.qr.QrCodeGenerator
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.kai.KaiGlassPaint
 import com.nuvio.tv.ui.screens.detail.formatPlaybackTime
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.screens.settings.SettingsActionRow
@@ -427,6 +428,7 @@ internal fun ConfirmDialog(
     confirmLabel: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    paint: KaiGlassPaint? = null,
 ) {
     val cancelFocusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { cancelFocusRequester.requestFocusAfterFrames() }
@@ -434,6 +436,7 @@ internal fun ConfirmDialog(
         onDismiss = onDismiss,
         title = title,
         subtitle = message,
+        containerPaint = paint,
     ) {
         SettingsDialogActionRow {
             Box(modifier = Modifier.focusRequester(cancelFocusRequester)) {

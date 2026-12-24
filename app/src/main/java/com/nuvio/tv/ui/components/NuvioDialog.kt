@@ -1,7 +1,9 @@
 package com.nuvio.tv.ui.components
 
 import com.nuvio.tv.ui.theme.NuvioGlassTheme
+import com.nuvio.tv.ui.kai.KaiGlassPaint
 import com.nuvio.tv.ui.kai.kaiDialog
+import com.nuvio.tv.ui.kai.kaiGlass
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.contentTextDirection
 
@@ -57,6 +59,8 @@ fun NuvioDialog(
     suppressFirstKeyUp: Boolean = true,
     /** With true Android caps the window at about half of a TV, whatever [width] says. */
     usePlatformDefaultWidth: Boolean = false,
+    /** The colours of the window; without them, those of the image of the page. */
+    containerPaint: KaiGlassPaint? = null,
     containerBrush: Brush? = null,
     containerBorderColor: Color? = null,
     containerBorderWidth: Dp = NuvioTheme.spacing.hairline,
@@ -69,10 +73,10 @@ fun NuvioDialog(
     var isReady by remember { mutableStateOf(!suppressFirstKeyUp) }
     val maxDialogHeight = (LocalConfiguration.current.screenHeightDp.dp - NuvioTheme.spacing.xxxl).coerceAtLeast(320.dp)
     val containerShape = RoundedCornerShape(containerCornerRadius)
-    val backgroundModifier = if (containerBrush == null) {
-        Modifier.kaiDialog(containerShape)
-    } else {
-        Modifier.background(containerBrush, containerShape)
+    val backgroundModifier = when {
+        containerPaint != null -> Modifier.kaiGlass(containerPaint, containerShape)
+        containerBrush != null -> Modifier.background(containerBrush, containerShape)
+        else -> Modifier.kaiDialog(containerShape)
     }
 
     Dialog(
