@@ -293,7 +293,7 @@ private fun PersonHeading(person: PersonDetail, modifier: Modifier = Modifier) {
     }
 }
 
-/** The three parts of the page, in a single piece of glass. */
+/** The three parts of the page, each one in its own piece of glass. */
 @Composable
 private fun PersonTabs(
     selected: PersonTab,
@@ -302,8 +302,8 @@ private fun PersonTabs(
     modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = modifier.kaiGlass(PillShape).padding(4.dp).focusRestorer(requester).focusGroup(),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+        modifier = modifier.focusRestorer(requester).focusGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         PersonTab.entries.forEach { tab ->
             val isSelected = tab == selected

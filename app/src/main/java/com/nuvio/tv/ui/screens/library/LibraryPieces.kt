@@ -2,7 +2,6 @@ package com.nuvio.tv.ui.screens.library
 
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -49,7 +48,6 @@ import com.nuvio.tv.ui.kai.KaiBar
 import com.nuvio.tv.ui.kai.KaiGlass
 import com.nuvio.tv.ui.kai.KaiPill
 import com.nuvio.tv.ui.kai.KaiPressable
-import com.nuvio.tv.ui.kai.PillShape
 import com.nuvio.tv.ui.kai.kaiGlass
 import com.nuvio.tv.ui.kai.kaiInk
 import com.nuvio.tv.ui.kai.lit
@@ -77,7 +75,7 @@ private fun LibraryPlace.inWords(cloudName: String?): String = when (this) {
     LibraryPlace.Servers -> "Mi servidor"
 }
 
-/** Title at the left and, in a single piece of glass at the right, the places to look at. */
+/** Title at the left and, at the right, the places to look at. */
 @Composable
 internal fun LibraryHeader(
     places: List<LibraryPlace>,
@@ -94,41 +92,23 @@ internal fun LibraryHeader(
             modifier = Modifier.weight(1f)
         )
         Row(
-            modifier = Modifier.kaiGlass(PillShape).padding(4.dp).focusRestorer(primaryFocusRequester).focusGroup(),
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+            modifier = Modifier.focusRestorer(primaryFocusRequester).focusGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             places.forEach { place ->
                 val isSelected = place == selected
-                PlacePill(
+                KaiPill(
                     text = place.inWords(cloudName),
                     selected = isSelected,
                     onClick = { if (!isSelected) onSelected(place) },
+                    height = 32.dp,
+                    fontSize = 13.sp,
                     modifier = Modifier
                         .then(if (isSelected) Modifier.focusRequester(primaryFocusRequester) else Modifier)
                         .semantics {
                             role = Role.Tab
                             this.selected = isSelected
                         }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlacePill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    if (selected) {
-        KaiPill(text = text, onClick = onClick, selected = true, height = 32.dp, fontSize = 13.sp, modifier = modifier)
-    } else {
-        // No glass of its own: it already sits on the shared one.
-        KaiPressable(onClick = onClick, shape = PillShape, focusedScale = 1.04f, modifier = modifier, contentAlignment = Alignment.Center) { focused ->
-            Box(Modifier.then(if (focused) Modifier.kaiGlass(KaiGlass.of(NuvioTheme.colors.isLight).lit(), PillShape) else Modifier)) {
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
-                    color = kaiInk(),
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 7.dp)
                 )
             }
         }
