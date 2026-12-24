@@ -2064,7 +2064,11 @@ internal fun MetaDetailsContent(
         )
 
         // Single scrollable column with hero + content
-        CompositionLocalProvider(LocalBringIntoViewSpec provides pageSpec) {
+        val onPicture = remember { { !isScrolledPastHero } }
+        CompositionLocalProvider(
+            LocalBringIntoViewSpec provides pageSpec,
+            com.nuvio.tv.ui.kai.LocalOnPicture provides onPicture
+        ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -2890,7 +2894,7 @@ private fun BackdropLayer(
         label = "gradientFade"
     )
     // Under the hero the text is everywhere: the page comes over the artwork and lets it be guessed.
-    val pageCover = if (NuvioTheme.colors.isLight) 0.66f else 0.60f
+    val pageCover = if (NuvioTheme.colors.isLight) 0.80f else 0.76f
     val coverState = animateFloatAsState(
         targetValue = if (isScrolledPastHero && !isTrailerPlaying) pageCover else 0f,
         animationSpec = tween(durationMillis = 360, easing = KaiEaseOut),

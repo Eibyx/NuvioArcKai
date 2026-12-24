@@ -48,6 +48,7 @@ import com.nuvio.tv.domain.repository.CatalogRepository
 import com.nuvio.tv.core.poster.withCustomPosterUrls
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -61,6 +62,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -176,7 +178,7 @@ class FolderDetailViewModel @Inject constructor(
     val scrollToTopTrigger: StateFlow<Int> = _scrollToTopTrigger.asStateFlow()
 
     private var adjacentItemPrefetchJob: Job? = null
-    private var pendingAdjacentPrefetchItemId: String? = null
+    private val adjacentPrefetchClaim = java.util.concurrent.atomic.AtomicReference<com.nuvio.tv.ui.screens.home.EnrichClaim?>(null)
     private val prefetchedTmdbIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     private val prefetchedExternalMetaIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
@@ -1320,6 +1322,9 @@ class FolderDetailViewModel @Inject constructor(
                 }
             }
 
+            // Called off on the way: it says nothing about the title, which is asked for again on the next visit.
+            ensureActive()
+
             if (enrichment == null && !externalMetaEnabled) {
                 // Mark as failed so the UI can show addon data immediately.
                 if (item.id !in _enrichedPreviews.value) {
@@ -1403,8 +1408,13 @@ class FolderDetailViewModel @Inject constructor(
                 item.logo.isNullOrBlank()
             val needsExternalAddon = enrichment == null || artworkStillMissing
             if (needsExternalAddon && externalMetaEnabled) {
-                val metaResult = metaRepository.getMetaFromAllAddons(item.apiType, item.id, item.sourceAddonBaseUrl)
-                    .first { it is NetworkResult.Success || it is NetworkResult.Error }
+                val metaResult = try {
+                    metaRepository.getMetaFromAllAddons(item.apiType, item.id, item.sourceAddonBaseUrl)
+                        .first { it is NetworkResult.Success || it is NetworkResult.Error }
+                } catch (e: CancellationException) {
+                    enrichedItemIds.remove(item.id)
+                    throw e
+                }
                 when {
                     metaResult is NetworkResult.Success -> {
                         val meta = metaResult.data
@@ -1610,13 +1620,14 @@ class FolderDetailViewModel @Inject constructor(
     fun preloadAdjacentItem(item: MetaPreview) {
         if (item.id in enrichedItemIds) return
         if (item.id in prefetchedTmdbIds || item.id in prefetchedExternalMetaIds) return
-        if (pendingAdjacentPrefetchItemId == item.id) return
+        if (adjacentPrefetchClaim.get()?.itemId == item.id) return
 
-        pendingAdjacentPrefetchItemId = item.id
+        val claim = com.nuvio.tv.ui.screens.home.EnrichClaim(item.id)
+        adjacentPrefetchClaim.set(claim)
         adjacentItemPrefetchJob?.cancel()
         adjacentItemPrefetchJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             kotlinx.coroutines.delay(600)
-            if (pendingAdjacentPrefetchItemId != item.id) return@launch
+            if (adjacentPrefetchClaim.get() !== claim) return@launch
             if (item.id in prefetchedTmdbIds || item.id in prefetchedExternalMetaIds) return@launch
 
             val tmdbSettings = tmdbSettingsDataStore.settings.first()
@@ -1753,9 +1764,7 @@ class FolderDetailViewModel @Inject constructor(
                     }
                 }
             } finally {
-                if (pendingAdjacentPrefetchItemId == item.id) {
-                    pendingAdjacentPrefetchItemId = null
-                }
+                adjacentPrefetchClaim.compareAndSet(claim, null)
             }
         }
     }

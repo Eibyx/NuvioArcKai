@@ -718,6 +718,7 @@ fun ModernHomeContent(
 
     val backgroundTrailerController = LocalBackgroundTrailerController.current
     val rootBackgroundColor = NuvioTheme.colors.Background
+    com.nuvio.tv.ui.kai.KaiOnPicture {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -825,7 +826,8 @@ fun ModernHomeContent(
 
                     val activeRowKeyVal = activeRowKey.value
                     val activeRow = activeRowKeyVal?.let { rowByKey[it] }
-                    val activeRowFallbackBackdrop = activeRow?.items?.list?.firstNotNullOfOrNull { item ->
+                    // Only before a title is known: under one of them it would be the picture of another.
+                    val activeRowFallbackBackdrop = if (hero != null) null else activeRow?.items?.list?.firstNotNullOfOrNull { item ->
                         item.heroPreview.backdrop?.takeIf { it.isNotBlank() }
                     }
                     
@@ -987,15 +989,7 @@ fun ModernHomeContent(
                                 return@collect
                             }
                         }
-                        val displayedBackdrop = HeroBackdropState.lastDisplayedUrl
-                        val corrected = if (!displayedBackdrop.isNullOrBlank() &&
-                            displayedBackdrop != currentStable.heroBackdrop
-                        ) {
-                            currentStable.copy(heroBackdrop = displayedBackdrop)
-                        } else {
-                            currentStable
-                        }
-                        stableHeroSceneStateRef.value = corrected
+                        stableHeroSceneStateRef.value = currentStable
                     }
                 }
             }
@@ -1024,9 +1018,9 @@ fun ModernHomeContent(
                     when {
                         // During vertical scroll: freeze stable to avoid flashing
                         // transient addon data before enrichment completes
-                        isScrolling && stableHasPreview -> stable!!
+                        isScrolling && stableHasPreview -> stable!!.copy(frozen = true)
                         // During rapid horizontal nav: freeze to avoid backdrop flashing
-                        isRapidNav && stable != null -> stable
+                        isRapidNav && stable != null -> stable.copy(frozen = true)
                         // Normal: show live state
                         else -> currentLive
                     }
@@ -1260,6 +1254,7 @@ fun ModernHomeContent(
                     .align(Alignment.BottomStart)
                     .onFocusChanged { contentHasFocus.value = it.hasFocus }
             )
+    }
     }
 
     val selectedOptionsItem = optionsItem.value

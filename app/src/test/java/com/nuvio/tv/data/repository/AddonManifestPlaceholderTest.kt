@@ -19,6 +19,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -249,6 +252,47 @@ class AddonManifestPlaceholderTest {
         )
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `an addon that did not answer is asked again without anything else happening`() = runTest {
+        // At time zero the usual sweep, which asks for everything once per start, is not due yet: what is
+        // counted here is only the asking again.
+        val harness = newRepository(dispatcher = UnconfinedTestDispatcher(testScheduler), clock = { 0L })
+        val addons = harness.repository.getInstalledAddons()
+        assertEquals(PLACEHOLDER_VERSION, addons.first { it.isNotEmpty() }.single().version)
+        assertEquals(1, harness.manifestCalls.get())
+
+        harness.reachable.set(true)
+        advanceTimeBy(10_001)
+        runCurrent()
+
+        assertEquals(REAL_VERSION, addons.first().single().version)
+        advanceUntilIdle()
+        assertEquals("once it arrives nobody asks again", 2, harness.manifestCalls.get())
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `an addon that never answers is left alone after a few tries`() = runTest {
+        val harness = newRepository(dispatcher = UnconfinedTestDispatcher(testScheduler))
+        harness.repository.getInstalledAddons().first { it.isNotEmpty() }
+
+        advanceUntilIdle()
+
+        assertEquals(5, harness.manifestCalls.get())
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `an address that does not exist is not asked for again`() = runTest {
+        val harness = newRepository(dispatcher = UnconfinedTestDispatcher(testScheduler), missing = true)
+        harness.repository.getInstalledAddons().first { it.isNotEmpty() }
+
+        advanceUntilIdle()
+
+        assertEquals(1, harness.manifestCalls.get())
+    }
+
     /** Fetches are launched, not awaited, so the count settles just after the emission. */
     private suspend fun AtomicInteger.awaitAtLeast(target: Int) {
         withTimeout(5_000) { while (get() < target) delay(10) }
@@ -269,7 +313,8 @@ class AddonManifestPlaceholderTest {
         dispatcher: CoroutineDispatcher = Dispatchers.IO,
         clock: () -> Long = System::currentTimeMillis,
         urls: List<String> = listOf(addonUrl),
-        unreachableUrls: Set<String> = emptySet()
+        unreachableUrls: Set<String> = emptySet(),
+        missing: Boolean = false
     ): Harness {
         val manifestCalls = AtomicInteger()
         val isReachable = AtomicBoolean(reachable)
@@ -278,6 +323,7 @@ class AddonManifestPlaceholderTest {
             manifestCalls.incrementAndGet()
             // Hangs like a host that drops the SYN, which is what burns the connect timeout.
             if (unreachableUrls.any { firstArg<String>().startsWith(it) }) delay(Long.MAX_VALUE)
+            if (missing) return@coAnswers Response.error(404, okhttp3.ResponseBody.create(null, ""))
             if (!isReachable.get()) throw IOException("offline")
             Response.success(
                 AddonManifestDto(id = "test-addon", name = REAL_NAME, version = REAL_VERSION)

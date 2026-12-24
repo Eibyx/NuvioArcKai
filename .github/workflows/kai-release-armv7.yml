@@ -95,7 +95,8 @@ jobs:
           ./gradlew :app:testLiteDebugUnitTest \
             --tests 'com.nuvio.tv.data.anilist.*' --tests 'com.nuvio.tv.core.cloudstorage.*' \
             --tests 'com.nuvio.tv.core.subtitlelibrary.*' --tests 'com.nuvio.tv.core.logging.*' \
-            --tests 'com.nuvio.tv.data.repository.KaiAniListCompletionHookTest' \
+            --tests 'com.nuvio.tv.data.repository.KaiAniListCompletionHookTest' --tests 'com.nuvio.tv.data.repository.AddonManifestPlaceholderTest' \
+            --tests 'com.nuvio.tv.ui.screens.home.HomeEnrichmentRepositoryBoundaryTest' --tests 'com.nuvio.tv.ui.screens.collection.FolderCalledOffFetchTest' \
             --tests 'com.nuvio.tv.ui.screens.player.LibraryFontRegistryTest' \
             --tests 'com.nuvio.tv.ui.screens.player.MpvLowEndTuningTest' --tests 'com.nuvio.tv.ui.screens.player.MpvPictureShapeTest' \
             --tests 'com.nuvio.tv.data.local.WatchProgressPreferencesStorageTest' --tests 'com.nuvio.tv.core.image.*' \
@@ -111,6 +112,7 @@ jobs:
             --tests 'com.nuvio.tv.core.addon.*' --tests 'com.nuvio.tv.ui.util.RowTitlesTest' --tests 'com.nuvio.tv.ui.util.EpisodeNumberInNameTest' --tests 'com.nuvio.tv.ui.util.TrimTransparentEdgesTest' --tests 'com.nuvio.tv.ui.util.HeroMetadataFormatterTest' --tests 'com.nuvio.tv.ui.screens.search.*' --tests 'com.nuvio.tv.ui.screens.player.PlayerPlayPauseTest' --tests 'com.nuvio.tv.ui.kai.*' --tests 'com.nuvio.tv.ui.theme.*' --tests 'com.nuvio.tv.ui.screens.cast.*' --tests 'com.nuvio.tv.core.streams.StreamWordsTest' --tests 'com.nuvio.tv.core.fonts.*' --tests 'com.nuvio.tv.core.util.*' --tests 'com.nuvio.tv.core.player.SystemFontCacheTest' --tests 'com.nuvio.tv.ui.navigation.OpenFromOutsideTest' --tests 'com.nuvio.tv.ui.screens.player.UnsupportedFormatMpvFallbackPolicyTest' \
             --tests 'com.nuvio.tv.core.server.PhoneTypingServerTest' --tests 'com.nuvio.tv.core.server.PasteLinkServerTest' \
             --tests 'com.nuvio.tv.core.network.ErrorForPeopleTest' --tests 'com.nuvio.tv.ui.screens.home.HeroStillWaitsTest' \
+            --tests 'com.nuvio.tv.ui.screens.home.HeroPictureTest' \
             --tests 'com.nuvio.tv.ui.screens.home.HomeEnrichmentRetryTest' --tests 'com.nuvio.tv.ui.screens.detail.SeasonDetailsTest' \
             --tests 'com.nuvio.tv.core.tmdb.*' --tests 'com.nuvio.tv.core.sync.ProviderCredentialModelsTest' --stacktrace
           # Separate run: compiling the debug and release variants at once ran the runner out of memory.
@@ -193,6 +195,12 @@ jobs:
           - El protector de pantalla de la app solo se abre cuando ya tiene una imagen: si internet iba lento dejaba la TV en negro.
           - Después de entrar con tu cuenta, el inicio se calma antes: las portadas del historial se buscan solo para lo reciente y lo que tienes a medias, y se guardan juntas.
           - Una portada que no llega a tiempo se vuelve a pedir sola. Antes, si tardaba más de 8 segundos, la tarjeta se quedaba vacía hasta volver a entrar.
+          - El fondo ya no vuelve al del título anterior. Al moverte salía el correcto y medio segundo después regresaba el otro. Si una imagen falla, se vuelve a pedir sola.
+          - El fondo se ve parejo en toda la página, sin un lado blanco u oscuro, en el inicio, la ficha y las fuentes. En el tema claro las letras se ponen claras u oscuras según la imagen.
+          - Un complemento que no responde al entrar con tu cuenta se vuelve a pedir solo durante unos minutos, y la página de Complementos lo dice. Antes sus títulos quedaban en "No disponible" hasta reiniciar o cambiar algo.
+          - Pasar rápido por los títulos, en el inicio o en una carpeta, ya no deja a algunos sin su resumen, su logo o su fondo hasta que volvías a pasar por ellos.
+          - Al volver al inicio desde otra página ya no hay un parpadeo negro.
+          - Conectar AniList: la ventana explica las dos formas y se abre en la del celular (QR).
           - Si el logo de un título tarda, mientras tanto se lee su nombre. Y si un título no tiene enlaces, el botón lo explica; antes el control caía en "Quitar de mi lista".
           - Botones del reproductor: ya no se encogen al presionarlos.
           - Al cerrar un video o cambiar a otro ya no se puede quedar perdido un trozo de memoria de la descarga (ExoPlayer).

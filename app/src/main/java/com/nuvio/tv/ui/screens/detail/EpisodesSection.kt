@@ -95,6 +95,7 @@ import com.nuvio.tv.ui.kai.KaiPressable
 import com.nuvio.tv.ui.kai.KaiSectionTitle
 import com.nuvio.tv.ui.kai.PillShape
 import com.nuvio.tv.ui.kai.kaiInk
+import com.nuvio.tv.ui.kai.onPicture
 import com.nuvio.tv.ui.kai.kaiNameStyle
 import com.nuvio.tv.ui.kai.kaiNoteStyle
 import com.nuvio.tv.ui.kai.kaiUnderPicture
@@ -376,7 +377,7 @@ private fun SeasonTab(
             text = label,
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = if (isFocused || isSelected) FontWeight.Bold else FontWeight.Medium
-            ),
+            ).onPicture(),
             color = kaiInk().copy(alpha = if (isFocused || isSelected) 1f else 0.7f),
             textAlign = TextAlign.Center,
             maxLines = 1,
@@ -969,19 +970,19 @@ private fun EpisodeCard(
                 FocusMarqueeText(
                     text = title,
                     focused = isFocused && !suppressMarquee,
-                    style = kaiNameStyle(),
+                    style = kaiNameStyle().onPicture(),
                     color = ink,
                     modifier = Modifier.weight(1f)
                 )
                 if (length.isNotEmpty()) {
-                    Text(text = length, style = kaiNoteStyle(), color = ink.copy(alpha = 0.78f), maxLines = 1)
+                    Text(text = length, style = kaiNoteStyle().onPicture(), color = ink.copy(alpha = 0.78f), maxLines = 1)
                 }
             }
             if (description.isNotBlank()) {
                 Text(
                     text = description,
-                    style = kaiNoteStyle().copy(textDirection = description.contentTextDirection()),
-                    color = ink.copy(alpha = 0.74f),
+                    style = kaiNoteStyle().copy(textDirection = description.contentTextDirection()).onPicture(),
+                    color = ink.copy(alpha = 0.80f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp)

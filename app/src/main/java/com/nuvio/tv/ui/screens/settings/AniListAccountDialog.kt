@@ -60,7 +60,13 @@ internal fun AniListAccountDialog(state: AniListTvState, onConnect: () -> Unit, 
             if (!state.connected && !state.pinAvailable)
                 Text(stringResource(R.string.kai_anilist_pin_unavailable), color = NuvioTheme.colors.TextTertiary)
             if (!state.connected && state.configured && !com.nuvio.tv.data.anilist.AniListConfig.usesPhonePairing)
-                Text(stringResource(R.string.anilist_tv_browser_instructions), color = NuvioTheme.colors.TextSecondary)
+                Text(
+                    if (state.pinAvailable) tr(
+                        "Con el celular: escaneas un código y autorizas a Nuvio desde ahí, sin escribir tu clave en la TV. En esta TV: se abre la página de AniList y escribes con el control remoto.",
+                        "With your phone: you scan a code and authorize Nuvio from there, without typing your password on the TV. On this TV: the AniList page opens and you type with the remote."
+                    ) else stringResource(R.string.anilist_tv_browser_instructions),
+                    color = NuvioTheme.colors.TextSecondary
+                )
             state.lastSyncAt?.let { Text(stringResource(R.string.anilist_last_sync,
                 DateFormat.getDateTimeInstance().format(Date(it)))) }
             if (state.pending > 0) Text(stringResource(R.string.anilist_pending, state.pending))
@@ -73,10 +79,10 @@ internal fun AniListAccountDialog(state: AniListTvState, onConnect: () -> Unit, 
                     SettingsDialogActionButton(stringResource(R.string.anilist_disconnect), onDisconnect)
                 } else if (state.webAuthorizationUrl == null) {
                     if (state.pinAvailable) {
-                        SettingsDialogActionButton(stringResource(R.string.kai_anilist_connect_phone), onConnectWithPhone, primary = true)
+                        SettingsDialogActionButton(stringResource(R.string.kai_anilist_connect_phone), onConnectWithPhone, primary = true, opensHere = true)
                     }
                     if (state.configured) {
-                        SettingsDialogActionButton(stringResource(R.string.kai_anilist_connect_tv), onConnect, primary = !state.pinAvailable)
+                        SettingsDialogActionButton(stringResource(R.string.kai_anilist_connect_tv), onConnect, primary = !state.pinAvailable, opensHere = !state.pinAvailable)
                     }
                 }
         }

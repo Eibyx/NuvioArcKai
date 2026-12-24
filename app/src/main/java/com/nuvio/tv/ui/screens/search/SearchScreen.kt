@@ -622,6 +622,7 @@ fun SearchScreen(
                 item(key = "search_start") {
                     SearchStart(
                         items = uiState.discoverResults,
+                        voice = isVoiceSearchAvailable,
                         cardStyle = posterCardStyle,
                         firstRequester = discoverFirstItemFocusRequester,
                         allRequester = discoverButtonFocusRequester,
@@ -916,6 +917,7 @@ private fun FoundBesides(
 @Composable
 private fun SearchStart(
     items: List<MetaPreview>,
+    voice: Boolean,
     cardStyle: PosterCardStyle,
     firstRequester: FocusRequester,
     allRequester: FocusRequester,
@@ -937,7 +939,11 @@ private fun SearchStart(
         if (items.isEmpty()) {
             SearchNote(
                 tr("Busca lo que quieras ver", "Search for anything you want to watch"),
-                tr("Escribe con las letras de la izquierda, habla o usa tu celular. Los resultados salen aquí mientras escribes.", "Type with the letters on the left, speak or use your phone. Results show here as you type."),
+                if (voice) {
+                    tr("Escribe con las letras de la izquierda, habla o usa tu celular. Los resultados salen aquí mientras escribes.", "Type with the letters on the left, speak or use your phone. Results show here as you type.")
+                } else {
+                    tr("Escribe con las letras de la izquierda o usa tu celular. Los resultados salen aquí mientras escribes.", "Type with the letters on the left or use your phone. Results show here as you type.")
+                },
                 Modifier.padding(horizontal = 0.dp)
             )
         } else {

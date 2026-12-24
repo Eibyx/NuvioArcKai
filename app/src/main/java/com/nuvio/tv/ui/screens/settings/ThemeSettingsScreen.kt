@@ -637,9 +637,9 @@ private fun CardStyleCard(style: KaiCardStyle, selected: Boolean, onClick: () ->
     val paint = KaiGlass.sample(style, isLight)
     val ring = NuvioTheme.focusRing.brush()
     val (name, explanation) = when (style) {
-        KaiCardStyle.NORMAL -> "Normal" to tr("Tarjetas lisas, sin transparencia", "Flat cards, not see-through")
-        KaiCardStyle.GLASS -> "Glass" to tr("Vidrio que deja ver la imagen", "Glass that lets the image show")
-        KaiCardStyle.GRADIENT -> tr("Gradiente", "Gradient") to tr("Con los colores de tu tema", "With the colors of your theme")
+        KaiCardStyle.NORMAL -> "Normal" to tr("Tarjetas lisas y sólidas", "Flat, solid cards")
+        KaiCardStyle.GLASS -> "Glass" to tr("Deja ver la imagen", "Lets the image show")
+        KaiCardStyle.GRADIENT -> tr("Gradiente", "Gradient") to tr("Los colores de tu tema", "The colors of your theme")
     }
     ChoiceCard(name, explanation, selected, onClick, modifier) {
         drawImage(art.page(isLight), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))

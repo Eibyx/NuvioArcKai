@@ -190,8 +190,22 @@ internal data class ModernHeroSceneState(
     val trailerAudioUrl: String?,
     val trailerPlaybackKey: String?,
     val trailerMuted: Boolean,
-    val fullScreenBackdrop: Boolean
+    val fullScreenBackdrop: Boolean,
+    /** Kept from before while the focus runs: what it says about the picture is already old. */
+    val frozen: Boolean = false
 )
+
+/**
+ * The picture for this moment of the home: [held], the last one asked for, while the title is not
+ * settled, and an empty address for a title that has none. An old address handed back here put the
+ * picture of the previous title over the one in focus.
+ */
+internal fun ModernHeroSceneState.pictureToShow(held: String?): String? = when {
+    enrichmentActive || frozen -> held ?: heroBackdrop
+    heroBackdrop != null -> heroBackdrop
+    preview != null -> ""
+    else -> held
+}
 
 internal data class ModernCatalogRowBuildCacheEntry(
     val source: CatalogRow,

@@ -195,12 +195,12 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
     activeTrailerPreviewItemId = null
     trailerPreviewRequestVersion = 0L
     prefetchedExternalMetaIds.clear()
-    externalMetaPrefetchInFlightIds.clear()
+    externalMetaPrefetchInFlight.clear()
     externalMetaPrefetchJob?.cancel()
     pendingExternalMetaPrefetchItemId = null
     prefetchedTmdbIds.clear()
     tmdbEnrichFocusJob?.cancel()
-    pendingTmdbEnrichItemId = null
+    tmdbEnrichClaim.set(null)
     clearEnrichmentFailures()
     lastHeroEnrichmentSignature = null
     lastHeroEnrichedItems = emptyList()

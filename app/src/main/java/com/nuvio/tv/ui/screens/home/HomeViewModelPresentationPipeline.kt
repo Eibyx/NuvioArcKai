@@ -20,6 +20,7 @@ import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.TmdbSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -406,7 +407,7 @@ internal fun HomeViewModel.observeExternalMetaPrefetchPreferencePipeline() {
                 if (!enabled) {
                     externalMetaPrefetchJob?.cancel()
                     pendingExternalMetaPrefetchItemId = null
-                    externalMetaPrefetchInFlightIds.clear()
+                    externalMetaPrefetchInFlight.clear()
                 }
             }
     }
@@ -569,6 +570,26 @@ private suspend fun HomeViewModel.fetchExternalMetaOutcome(item: MetaPreview): E
         ExternalMetaOutcome.Failed
     }
 
+/**
+ * One request at a time for each title. When somebody is already asking (a neighbour's fetch, or an earlier
+ * visit to this title that is still being called off) it waits for that to end and then asks: an answer that
+ * arrived is in the cache of the repository, and one that never came is asked for here. Skipping the turn left
+ * the title without its details until the next visit.
+ */
+private suspend fun HomeViewModel.fetchExternalMetaInTurn(item: MetaPreview): ExternalMetaOutcome {
+    val mine = Job()
+    while (true) {
+        val other = externalMetaPrefetchInFlight.putIfAbsent(item.id, mine) ?: break
+        other.join()
+    }
+    return try {
+        fetchExternalMetaOutcome(item)
+    } finally {
+        externalMetaPrefetchInFlight.remove(item.id, mine)
+        mine.complete()
+    }
+}
+
 private fun HomeViewModel.prefetchDetailMeta(item: MetaPreview) {
     if (!backgroundMetaPrefetchedIds.add(item.id)) return
     viewModelScope.launch(Dispatchers.IO) {
@@ -578,6 +599,12 @@ private fun HomeViewModel.prefetchDetailMeta(item: MetaPreview) {
         ).first { it !is NetworkResult.Loading }
     }
 }
+
+/**
+ * A visit to a title whose data are being fetched. Each visit has its own: told apart by the title alone, one
+ * that ended late took away the claim of the next visit to the same title, which then fetched nothing.
+ */
+internal class EnrichClaim(val itemId: String)
 
 internal fun HomeViewModel.onItemFocusPipeline(item: MetaPreview) {
     if (startupGracePeriodActive) {
@@ -617,7 +644,7 @@ internal fun HomeViewModel.onItemFocusPipeline(item: MetaPreview) {
             return
         }
     }
-    if (pendingTmdbEnrichItemId == item.id) return
+    if (tmdbEnrichClaim.get()?.itemId == item.id) return
 
     // Clear enriching for previous item immediately when focus moves away
     if (_enrichingItemId.value != null && _enrichingItemId.value != item.id) {
@@ -628,12 +655,13 @@ internal fun HomeViewModel.onItemFocusPipeline(item: MetaPreview) {
         (_uiState.value.homeLayout != HomeLayout.MODERN || currentTmdbSettings.modernHomeEnabled)
     val willEnrich = tmdbEnabledForCurrentLayout || externalMetaPrefetchEnabled
 
-    pendingTmdbEnrichItemId = item.id
+    val claim = EnrichClaim(item.id)
+    tmdbEnrichClaim.set(claim)
     tmdbEnrichFocusJob?.cancel()
     tmdbEnrichFocusJob = viewModelScope.launch(Dispatchers.IO) {
         delay(HomeViewModel.EXTERNAL_META_PREFETCH_FOCUS_DEBOUNCE_MS)
-        if (pendingTmdbEnrichItemId != item.id) {
-            if (_enrichingItemId.value == item.id) setEnrichingItemId(null)
+        if (tmdbEnrichClaim.get() !== claim) {
+            if (_enrichingItemId.value == item.id && tmdbEnrichClaim.get()?.itemId != item.id) setEnrichingItemId(null)
             return@launch
         }
         prefetchDetailMeta(item)
@@ -669,17 +697,8 @@ internal fun HomeViewModel.onItemFocusPipeline(item: MetaPreview) {
             } else null
 
 
-            val externalMetaDeferred = if (externalMetaPrefetchEnabled &&
-                item.id !in prefetchedExternalMetaIds &&
-                externalMetaPrefetchInFlightIds.add(item.id)
-            ) {
-                // The id is claimed here, in the enclosing coroutine, but released when the
-                // deferred completes rather than inside its body. A focus that moves on during
-                // the debounce cancels this job before the body runs, and a body that never runs
-                // never reaches its own finally, which would strand the id in the in-flight set
-                // and block every later fetch for that item.
-                async { fetchExternalMetaOutcome(item) }
-                    .also { d -> d.invokeOnCompletion { externalMetaPrefetchInFlightIds.remove(item.id) } }
+            val externalMetaDeferred = if (externalMetaPrefetchEnabled && item.id !in prefetchedExternalMetaIds) {
+                async { fetchExternalMetaInTurn(item) }
             } else null
 
             // Await both results
@@ -727,9 +746,10 @@ internal fun HomeViewModel.onItemFocusPipeline(item: MetaPreview) {
             }
 
         } finally {
-            // Release the claim only if it is still ours: a later focus may have claimed another item.
-            if (pendingTmdbEnrichItemId == item.id) pendingTmdbEnrichItemId = null
-            if (_enrichingItemId.value == item.id) {
+            // Release the claim only if it is still ours: a later focus may have claimed another item, or
+            // this same one again, and then what it is loading is not ours to call off.
+            tmdbEnrichClaim.compareAndSet(claim, null)
+            if (_enrichingItemId.value == item.id && tmdbEnrichClaim.get()?.itemId != item.id) {
                 setEnrichingItemId(null)
                 // If enrichment completed but no enriched data exists for this item,
                 // mark it as failed so the UI can show addon data immediately.
@@ -751,15 +771,16 @@ internal fun HomeViewModel.onItemFocusPipeline(item: MetaPreview) {
 internal fun HomeViewModel.preloadAdjacentItemPipeline(item: MetaPreview) {
     if (startupGracePeriodActive) return
     if (item.id in prefetchedTmdbIds || item.id in prefetchedExternalMetaIds) return
-    if (pendingTmdbEnrichItemId == item.id || pendingAdjacentPrefetchItemId == item.id) return
+    if (tmdbEnrichClaim.get()?.itemId == item.id || adjacentPrefetchClaim.get()?.itemId == item.id) return
 
-    pendingAdjacentPrefetchItemId = item.id
+    val claim = EnrichClaim(item.id)
+    adjacentPrefetchClaim.set(claim)
     adjacentItemPrefetchJob?.cancel()
     adjacentItemPrefetchJob = viewModelScope.launch(Dispatchers.IO) {
         val tmdbEnabledForCurrentLayout = currentTmdbSettings.enabled &&
             (_uiState.value.homeLayout != HomeLayout.MODERN || currentTmdbSettings.modernHomeEnabled)
         delay(HomeViewModel.EXTERNAL_META_PREFETCH_ADJACENT_DEBOUNCE_MS)
-        if (pendingAdjacentPrefetchItemId != item.id) return@launch
+        if (adjacentPrefetchClaim.get() !== claim) return@launch
 
         if (item.id in prefetchedTmdbIds || item.id in prefetchedExternalMetaIds) return@launch
 
@@ -779,17 +800,8 @@ internal fun HomeViewModel.preloadAdjacentItemPipeline(item: MetaPreview) {
                 } else null
             } else null
 
-            val externalMetaDeferred = if (externalMetaPrefetchEnabled &&
-                item.id !in prefetchedExternalMetaIds &&
-                externalMetaPrefetchInFlightIds.add(item.id)
-            ) {
-                // The id is claimed here, in the enclosing coroutine, but released when the
-                // deferred completes rather than inside its body. A focus that moves on during
-                // the debounce cancels this job before the body runs, and a body that never runs
-                // never reaches its own finally, which would strand the id in the in-flight set
-                // and block every later fetch for that item.
-                async { fetchExternalMetaOutcome(item) }
-                    .also { d -> d.invokeOnCompletion { externalMetaPrefetchInFlightIds.remove(item.id) } }
+            val externalMetaDeferred = if (externalMetaPrefetchEnabled && item.id !in prefetchedExternalMetaIds) {
+                async { fetchExternalMetaInTurn(item) }
             } else null
 
             val tmdbEnrichment = tmdbDeferred?.await()
@@ -816,9 +828,7 @@ internal fun HomeViewModel.preloadAdjacentItemPipeline(item: MetaPreview) {
             }
 
         } finally {
-            if (pendingAdjacentPrefetchItemId == item.id) {
-                pendingAdjacentPrefetchItemId = null
-            }
+            adjacentPrefetchClaim.compareAndSet(claim, null)
         }
     }
 }

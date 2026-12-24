@@ -12,6 +12,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.kai.rememberStreamAdvice
 import com.nuvio.tv.ui.kai.kaiInk
+import com.nuvio.tv.ui.kai.onPicture
+import com.nuvio.tv.ui.kai.KaiOnPicture
 import com.nuvio.tv.ui.kai.KaiStreamRowsLoading
 import com.nuvio.tv.ui.kai.KaiStreamRow
 import com.nuvio.tv.ui.kai.KaiStreamAdvice
@@ -436,6 +438,7 @@ fun StreamScreen(
         }
     }
 
+    KaiOnPicture {
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
@@ -649,6 +652,7 @@ fun StreamScreen(
         }
 
     }
+    }
 }
 
 /** The artwork over the whole screen, a little more veiled than in Home: the sources go on it. */
@@ -659,16 +663,16 @@ internal fun StreamBackdrop(
     modifier: Modifier = Modifier
 ) {
     val size = LocalWindowInfo.current.containerSize
-    val cover = animateFloatAsState(
-        targetValue = if (isLoading) 0.16f else 0.34f,
+    val veil = animateFloatAsState(
+        targetValue = if (isLoading) 0f else 0.20f,
         animationSpec = tween(500),
-        label = "streamCover"
+        label = "streamVeil"
     )
     KaiBackdrop(
         url = { backdrop },
         widthPx = size.width.coerceAtLeast(1),
         heightPx = size.height.coerceAtLeast(1),
-        cover = { cover.value },
+        moreVeil = { veil.value },
         modifier = modifier.fillMaxSize()
     )
 }
@@ -723,7 +727,7 @@ internal fun LeftContentSection(
             if (heading != null) {
                 Text(
                     text = heading,
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold).onPicture(),
                     color = ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -733,8 +737,8 @@ internal fun LeftContentSection(
             if (facts.isNotEmpty()) {
                 Text(
                     text = facts.joinToString(", "),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                    color = ink.copy(alpha = 0.84f),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp).onPicture(),
+                    color = ink.copy(alpha = 0.88f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = if (heading != null) 4.dp else 13.dp).widthIn(max = 380.dp)
@@ -911,7 +915,7 @@ internal fun RightStreamSection(
                 ) {
                     Text(
                         text = tr("Fuentes", "Sources"),
-                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold).onPicture(),
                         color = kaiInk(),
                         modifier = Modifier.padding(end = 14.dp)
                     )
@@ -1016,7 +1020,7 @@ private fun ErrorState(
     ) {
         Text(
             text = message,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyLarge.onPicture(),
             color = kaiInk(),
             textAlign = TextAlign.Center
         )
@@ -1033,14 +1037,14 @@ private fun EmptyState() {
     ) {
         Text(
             text = tr("Ningún complemento encontró fuentes", "No add-on found sources"),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold).onPicture(),
             color = kaiInk(),
             textAlign = TextAlign.Center
         )
         Text(
             text = tr("Prueba con otro complemento, o pega el enlace de un video.", "Try another add-on, or paste the link of a video."),
-            style = MaterialTheme.typography.bodyMedium,
-            color = kaiInk().copy(alpha = 0.76f),
+            style = MaterialTheme.typography.bodyMedium.onPicture(),
+            color = kaiInk().copy(alpha = 0.80f),
             textAlign = TextAlign.Center
         )
     }
@@ -1298,7 +1302,7 @@ private fun StreamProviderHeader(sourceName: String?) {
         Text(
             text = sourceName,
             modifier = Modifier.padding(start = 6.dp, top = 4.dp),
-            style = MaterialTheme.typography.labelMedium.directedFor(sourceName),
+            style = MaterialTheme.typography.labelMedium.directedFor(sourceName).onPicture(),
             color = kaiInk().copy(alpha = 0.7f)
         )
     }

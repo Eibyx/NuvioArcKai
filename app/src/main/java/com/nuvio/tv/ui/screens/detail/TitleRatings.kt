@@ -26,6 +26,7 @@ import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.domain.model.MDBListRatings
 import com.nuvio.tv.ui.components.ratingIcon
 import com.nuvio.tv.ui.kai.kaiNameStyle
+import com.nuvio.tv.ui.kai.onPicture
 
 /** What a site says about the title, already written the way that site counts, and its logo. */
 @Immutable
@@ -66,7 +67,7 @@ internal fun siteRatings(
 @Composable
 internal fun TitleRatingsRow(sites: List<SiteRating>, mine: Double?, ink: Color, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val number = kaiNameStyle().copy(fontSize = 14.sp)
+    val number = kaiNameStyle().copy(fontSize = 14.sp).onPicture()
     Row(
         modifier = modifier.height(RATINGS_ROW_HEIGHT),
         horizontalArrangement = Arrangement.spacedBy(17.dp),

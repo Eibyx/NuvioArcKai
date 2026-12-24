@@ -218,16 +218,16 @@ fun Modifier.kaiGlass(paint: KaiGlassPaint, shape: Shape, rim: Dp = 1.dp): Modif
 }
 
 @Composable
-fun Modifier.kaiGlass(shape: Shape): Modifier = kaiGlass(KaiGlass.of(NuvioTheme.colors.isLight), shape)
+fun Modifier.kaiGlass(shape: Shape): Modifier = kaiGlass(KaiGlass.of(kaiLightHere()), shape)
 
 @Composable
 fun Modifier.kaiGlassPanel(shape: Shape): Modifier =
-    kaiGlass(KaiGlass.panel(NuvioTheme.colors.isLight), shape)
+    kaiGlass(KaiGlass.panel(kaiLightHere()), shape)
 
 /** Solid colour of what is chosen or in focus, and what is written on it. */
 @Composable
 @ReadOnlyComposable
-fun kaiSolid(): Color = if (NuvioTheme.colors.isLight) {
+fun kaiSolid(): Color = if (kaiLightHere()) {
     KaiArtwork.current?.tint?.lightInk ?: NuvioTheme.colors.TextPrimary
 } else {
     Color.White
@@ -235,7 +235,7 @@ fun kaiSolid(): Color = if (NuvioTheme.colors.isLight) {
 
 @Composable
 @ReadOnlyComposable
-fun kaiOnSolid(): Color = if (NuvioTheme.colors.isLight) Color.White else Color(0xFF0B0A12)
+fun kaiOnSolid(): Color = if (kaiLightHere()) Color.White else Color(0xFF0B0A12)
 
 val PillShape = RoundedCornerShape(percent = 50)
 
@@ -433,7 +433,7 @@ private fun KaiPillBody(
     dim: Boolean,
     content: @Composable RowScope.() -> Unit
 ) {
-    val glass = KaiGlass.of(NuvioTheme.colors.isLight)
+    val glass = KaiGlass.of(kaiLightHere())
     val fill = kaiSolidFor(focused)
     Row(
         modifier = Modifier

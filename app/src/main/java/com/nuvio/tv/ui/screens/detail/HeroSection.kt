@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.ui.kai.onPicture
 import android.widget.Toast
 import com.nuvio.tv.core.util.tr
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -269,8 +270,8 @@ private fun HeroSynopsis(synopsis: String, onOpen: () -> Unit, onFocus: (Boolean
                 fontSize = 14.sp,
                 lineHeight = 19.sp,
                 textDirection = synopsis.contentTextDirection()
-            ),
-            color = kaiInk().copy(alpha = 0.9f),
+            ).onPicture(),
+            color = kaiInk().copy(alpha = 0.95f),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (it.hasVisualOverflow != cut) cut = it.hasVisualOverflow },

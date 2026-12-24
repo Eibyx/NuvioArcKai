@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.screens.home
 
 import android.content.Context
 import androidx.lifecycle.viewModelScope
+import com.nuvio.tv.core.tmdb.TmdbService
 import com.nuvio.tv.data.remote.api.AddonApi
 import com.nuvio.tv.data.remote.dto.MetaDto
 import com.nuvio.tv.data.remote.dto.MetaResponseDto
@@ -16,7 +17,9 @@ import com.nuvio.tv.domain.repository.AddonRepository
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +28,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -92,6 +96,61 @@ class HomeEnrichmentRepositoryBoundaryTest {
             true,
             itemId in viewModel.prefetchedExternalMetaIds
         )
+    }
+
+    /** Right and left again on a busy TV: the first visit is still being closed when the second one begins. */
+    @Test
+    fun `an earlier visit that ends late does not stop the next one to the same title`() = runBlocking {
+        val lookups = AtomicInteger()
+        val closing = CompletableDeferred<Unit>()
+        val api = mockk<AddonApi>()
+        coEvery { api.getMeta(any()) } answers {
+            Response.success(MetaResponseDto(meta = MetaDto(id = itemId, type = "series", name = "Test Meta")))
+        }
+        val tmdb = mockk<TmdbService> {
+            coEvery { ensureTmdbId(any(), any()) } coAnswers {
+                if (lookups.incrementAndGet() == 1) withContext(NonCancellable) { closing.await() }
+                null
+            }
+        }
+        val viewModel = newViewModel(realRepository(api), tmdb)
+        viewModel.currentTmdbSettings = TmdbSettings(enabled = true, modernHomeEnabled = true)
+        viewModel.seedCatalog(item(itemId))
+
+        viewModel.onItemFocusPipeline(item(itemId))
+        awaitAtLeast(lookups, 1)
+        viewModel.onItemFocusPipeline(item(otherId))
+        viewModel.onItemFocusPipeline(item(itemId))
+        closing.complete(Unit)
+
+        withTimeoutOrNull(5_000) { while (itemId !in viewModel.prefetchedExternalMetaIds) delay(25) }
+        assertEquals("the second visit fetches the details", true, itemId in viewModel.prefetchedExternalMetaIds)
+    }
+
+    /** Along a row the next title is fetched ahead, and that is called off when the one after it takes the turn. */
+    @Test
+    fun `a title keeps its own request when the one made ahead for it is called off`() = runBlocking {
+        val metaCalls = AtomicInteger()
+        val answer = CompletableDeferred<Unit>()
+        val api = mockk<AddonApi>()
+        coEvery { api.getMeta(any()) } coAnswers {
+            metaCalls.incrementAndGet()
+            answer.await()
+            Response.success(MetaResponseDto(meta = MetaDto(id = itemId, type = "series", name = "Test Meta")))
+        }
+        val viewModel = newViewModel(realRepository(api))
+        viewModel.seedCatalog(item(itemId))
+
+        viewModel.preloadAdjacentItemPipeline(item(itemId))
+        awaitAtLeast(metaCalls, 1)
+        delay(200)
+        focusAndSettle(viewModel, item(itemId))
+        viewModel.preloadAdjacentItemPipeline(item(otherId))
+        delay(200)
+        answer.complete(Unit)
+
+        withTimeoutOrNull(5_000) { while (itemId !in viewModel.prefetchedExternalMetaIds) delay(25) }
+        assertEquals("the title on screen has its details", true, itemId in viewModel.prefetchedExternalMetaIds)
     }
 
     private suspend fun focusAndSettle(viewModel: HomeViewModel, item: MetaPreview) {
@@ -165,7 +224,10 @@ class HomeEnrichmentRepositoryBoundaryTest {
         sourceAddonBaseUrl = catalogSourceUrl
     )
 
-    private fun newViewModel(metaRepository: MetaRepositoryImpl): HomeViewModel {
+    private fun newViewModel(
+        metaRepository: MetaRepositoryImpl,
+        tmdbService: TmdbService = mockk(relaxed = true)
+    ): HomeViewModel {
         val profileManager = mockk<com.nuvio.tv.core.profile.ProfileManager>(relaxed = true) {
             every { activeProfileReady } returns MutableStateFlow(false)
             every { activeProfileId } returns MutableStateFlow(1)
@@ -195,7 +257,7 @@ class HomeEnrichmentRepositoryBoundaryTest {
             mdbListSettingsDataStore = mockk(relaxed = true),
             traktSettingsDataStore = mockk(relaxed = true),
             authSessionNoticeDataStore = mockk(relaxed = true),
-            tmdbService = mockk(relaxed = true),
+            tmdbService = tmdbService,
             tmdbMetadataService = mockk(relaxed = true),
             mdbListRepository = mockk(relaxed = true),
             imdbEpisodeRatingsRepository = mockk(relaxed = true),

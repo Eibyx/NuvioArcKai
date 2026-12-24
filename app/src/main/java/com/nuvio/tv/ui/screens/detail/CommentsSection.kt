@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.ui.kai.onPicture
 import com.nuvio.tv.core.util.tr
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -293,7 +294,7 @@ fun CommentsSection(
                 )
             }
             Spacer(Modifier.weight(1f))
-            Text(tr("De Trakt", "From Trakt"), style = kaiNoteStyle(), color = kaiInk().copy(alpha = 0.62f))
+            Text(tr("De Trakt", "From Trakt"), style = kaiNoteStyle().onPicture(), color = kaiInk().copy(alpha = 0.62f))
         }
         Spacer(modifier = Modifier.height(4.dp))
 

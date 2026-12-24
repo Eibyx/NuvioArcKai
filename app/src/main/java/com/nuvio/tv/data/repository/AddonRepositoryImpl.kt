@@ -87,6 +87,7 @@ class AddonRepositoryImpl(
         private const val LEGACY_MANIFEST_CACHE_KEY = "manifests"
         private const val MANIFEST_SUFFIX = "/manifest.json"
         private const val MANIFEST_CACHE_TTL_MS = 6 * 60 * 60 * 1000L 
+        private val MANIFEST_RETRY_WAITS_MS = longArrayOf(10_000L, 30_000L, 60_000L, 180_000L)
     }
 
     private val syncScope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -139,6 +140,7 @@ class AddonRepositoryImpl(
 
     private val manifestCacheLoaded = CompletableDeferred<Unit>()
     private val manifestFetchesInFlight = ConcurrentHashMap.newKeySet<String>()
+    private val manifestRetries = ConcurrentHashMap.newKeySet<String>()
 
     init {
         syncScope.launch {
@@ -303,14 +305,41 @@ class AddonRepositoryImpl(
 
     /** Deduplicated per URL: the list recomputes often and a dead addon holds its slot for 30s. */
     private fun warmManifest(url: String, canonical: String) {
-        if (!manifestFetchesInFlight.add(canonical)) return
         syncScope.launch {
+            if (fetchMissingManifest(url, canonical)) return@launch
+            if (!manifestRetries.add(canonical)) return@launch
             try {
-                fetchAddon(url)
+                // Without its manifest an add-on is not asked for links, and nothing asked for it again until
+                // the list changed: one slow answer after signing in, and every title said "Not available".
+                for (wait in MANIFEST_RETRY_WAITS_MS) {
+                    delay(wait)
+                    if (!isStillMissing(canonical)) break
+                    if (fetchMissingManifest(url, canonical)) break
+                }
             } finally {
-                manifestFetchesInFlight.remove(canonical)
+                manifestRetries.remove(canonical)
             }
         }
+    }
+
+    /** True when there is nothing left to try: it arrived, or asking again would get the same answer. */
+    private suspend fun fetchMissingManifest(url: String, canonical: String): Boolean {
+        // Somebody else is asking; it counts as not arrived yet.
+        if (!manifestFetchesInFlight.add(canonical)) return false
+        return try {
+            when (val result = fetchAddon(url)) {
+                is NetworkResult.Error -> result.code in 400..499 && result.code != 408 && result.code != 429
+                else -> true
+            }
+        } finally {
+            manifestFetchesInFlight.remove(canonical)
+        }
+    }
+
+    private suspend fun isStillMissing(canonical: String): Boolean {
+        if (getCachedManifest(canonical) != null) return false
+        if (preferences.installedAddonUrls.first().none { canonicalizeUrl(it) == canonical }) return false
+        return preferences.addonEnabledStates.first().entries.firstOrNull { canonicalizeUrl(it.key) == canonical }?.value ?: true
     }
 
     override suspend fun getResolvedInstalledAddons(): List<Addon> =

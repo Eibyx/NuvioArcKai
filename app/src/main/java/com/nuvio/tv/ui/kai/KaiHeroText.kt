@@ -30,13 +30,16 @@ import androidx.tv.material3.Text
 import com.nuvio.tv.ui.components.AutoScrollingText
 import com.nuvio.tv.ui.util.directedFor
 
+@Composable
+private fun kaiFactsStyle() = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+
 /** Facts of a title in one line, separated by dots: "2026 • Romance • 1 h 48 min". */
 @Composable
 fun KaiFacts(
     facts: List<String>,
     ink: Color,
     modifier: Modifier = Modifier,
-    style: TextStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
+    style: TextStyle = kaiFactsStyle().onPicture(),
     centred: Boolean = false
 ) {
     if (facts.isEmpty()) return
@@ -98,17 +101,22 @@ fun KaiHeroText(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            KaiFacts(facts = facts, ink = ink, modifier = Modifier.weight(1f, fill = false))
+            KaiFacts(
+                facts = facts,
+                ink = ink,
+                style = kaiFactsStyle().onPicture(),
+                modifier = Modifier.weight(1f, fill = false)
+            )
             factsEnd?.invoke()
         }
-        val bodyStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 19.sp)
+        val bodyStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 19.sp).onPicture()
         Spacer(Modifier.height(5.dp))
         Box(Modifier.heightIn(min = 19.dp * synopsisLines)) {
             if (!synopsis.isNullOrBlank()) {
                 AutoScrollingText(
                     text = synopsis,
                     style = bodyStyle.directedFor(synopsis),
-                    color = ink.copy(alpha = 0.9f),
+                    color = ink.copy(alpha = 0.95f),
                     maxLines = synopsisLines,
                     autoScrollEnabled = autoScroll,
                     paused = paused

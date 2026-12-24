@@ -60,7 +60,7 @@ val KaiMargin = 36.dp
 fun KaiSectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+        style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold).onPicture(),
         color = kaiInk(),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -86,7 +86,7 @@ fun KaiSection(
             if (!note.isNullOrBlank()) {
                 Text(
                     text = note,
-                    style = kaiNoteStyle(),
+                    style = kaiNoteStyle().onPicture(),
                     color = kaiInk().copy(alpha = 0.62f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -211,14 +211,14 @@ fun KaiCoverCard(
             FocusMarqueeText(
                 text = name,
                 focused = focused,
-                style = kaiNameStyle(),
+                style = kaiNameStyle().onPicture(),
                 color = kaiInk(),
                 modifier = Modifier.fillMaxWidth().padding(top = 9.dp)
             )
             if (!note.isNullOrBlank()) {
                 Text(
                     text = note,
-                    style = kaiNoteStyle(),
+                    style = kaiNoteStyle().onPicture(),
                     color = kaiInk().copy(alpha = 0.72f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

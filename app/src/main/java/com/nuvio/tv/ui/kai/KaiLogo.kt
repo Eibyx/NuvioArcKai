@@ -10,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,7 +86,8 @@ fun KaiLogo(
                     // Its pixels are read, and those of a picture kept in the graphics memory cannot be.
                     .allowHardware(false).crossfade(180).build()
             }
-            val light = ink.isDarkInk()
+            // Read while drawing: the ink changes with the picture behind, after the logo has arrived.
+            val latestInk = rememberUpdatedState(ink)
             AsyncImage(
                 model = model,
                 contentDescription = title,
@@ -93,8 +95,8 @@ fun KaiLogo(
                 transform = { state ->
                     if (state !is AsyncImagePainter.State.Success) return@AsyncImage state
                     val tone = toneOf(url, state.result.image)
-                    val vanishes = (light && tone == LogoTone.LIGHT) || (!light && tone == LogoTone.DARK)
-                    if (vanishes) state.copy(painter = InkPainter(state.painter, ink)) else state
+                    if (tone == LogoTone.COLOURED) state
+                    else state.copy(painter = InkPainter(state.painter, tone) { latestInk.value })
                 },
                 onState = {
                     if (it is AsyncImagePainter.State.Error) failed = true
@@ -112,7 +114,7 @@ fun KaiLogo(
                     lineHeight = if (titleStyle.fontSize.isSpecified) titleStyle.fontSize * 1.02f else 1.02.em,
                     letterSpacing = (-0.6).sp,
                     textAlign = if (centred) TextAlign.Center else TextAlign.Start
-                ).directedFor(title),
+                ).directedFor(title).onPicture(),
                 color = ink,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -160,8 +162,8 @@ private fun measureTone(bitmap: Bitmap): LogoTone {
     }
 }
 
-private class InkPainter(private val logo: Painter, ink: Color) : Painter() {
-    private val filter = ColorFilter.tint(ink)
+/** A logo of a single tone, in the ink of the page where its own would vanish. */
+private class InkPainter(private val logo: Painter, private val tone: LogoTone, private val ink: () -> Color) : Painter() {
     private var alpha = 1f
 
     override val intrinsicSize: Size get() = logo.intrinsicSize
@@ -172,6 +174,8 @@ private class InkPainter(private val logo: Painter, ink: Color) : Painter() {
     }
 
     override fun DrawScope.onDraw() {
-        with(logo) { draw(size, alpha, filter) }
+        val now = ink()
+        val vanishes = if (now.isDarkInk()) tone == LogoTone.LIGHT else tone == LogoTone.DARK
+        with(logo) { draw(size, alpha, if (vanishes) ColorFilter.tint(now) else null) }
     }
 }

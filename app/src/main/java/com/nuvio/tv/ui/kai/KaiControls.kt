@@ -153,7 +153,7 @@ fun KaiOption(
     below: (@Composable ColumnScope.(focused: Boolean) -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(18.dp)
-    val glass = KaiGlass.of(NuvioTheme.colors.isLight)
+    val glass = KaiGlass.of(kaiLightHere())
     KaiPressable(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
@@ -264,7 +264,7 @@ fun KaiTextField(
     val focusManager = LocalFocusManager.current
     var writing by remember { mutableStateOf(false) }
     val ink = kaiInk()
-    val glass = KaiGlass.of(NuvioTheme.colors.isLight)
+    val glass = KaiGlass.of(kaiLightHere())
     KaiPressable(
         onClick = {
             writing = true

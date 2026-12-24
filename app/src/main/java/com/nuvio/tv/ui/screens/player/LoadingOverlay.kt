@@ -31,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -102,15 +101,6 @@ fun LoadingOverlay(
             }
         }
         val colors = rememberKaiPlayerColors()
-        val overlayBrush = remember(colors) {
-            Brush.verticalGradient(
-                0f to colors.shade.copy(alpha = 0.34f),
-                0.35f to colors.shade.copy(alpha = 0.58f),
-                0.7f to colors.shade.copy(alpha = 0.80f),
-                1f to colors.shade.copy(alpha = 0.92f)
-            )
-        }
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -129,7 +119,7 @@ fun LoadingOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(overlayBrush)
+                    .background(colors.shade.copy(alpha = 0.62f))
             )
 
             Box(

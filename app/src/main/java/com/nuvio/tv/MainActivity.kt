@@ -1551,8 +1551,19 @@ private fun KaiPageHost(navController: NavHostController, content: @Composable (
     val entry by navController.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val ownBackground = route == Screen.Home.route || route?.startsWith("player") == true
+    // It stays until the screen that lies on it has faded out: taken away with the change of route, that
+    // screen was left on plain black for the whole fade.
+    var leaving by remember { mutableStateOf(!ownBackground) }
+    LaunchedEffect(ownBackground) {
+        if (ownBackground) {
+            val start = withFrameNanos { it }
+            val fadeNanos = com.nuvio.tv.ui.theme.NuvioMotion.tokens.durations.fast * 1_500_000L
+            while (withFrameNanos { it } - start < fadeNanos) Unit
+        }
+        leaving = !ownBackground
+    }
     Box(modifier = Modifier.fillMaxSize()) {
-        if (!ownBackground) com.nuvio.tv.ui.kai.KaiPage()
+        if (!ownBackground || leaving) com.nuvio.tv.ui.kai.KaiPage()
         com.nuvio.tv.ui.theme.NuvioGlassTheme(content)
     }
 }

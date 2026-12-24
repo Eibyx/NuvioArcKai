@@ -211,7 +211,7 @@ internal fun ArtworkPickerScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             val logo = choice?.logo ?: target.logo
-            key(logo) {
+            KaiOnPicture { key(logo) {
                 KaiLogo(
                     url = logo,
                     title = target.title,
@@ -221,7 +221,7 @@ internal fun ArtworkPickerScreen(
                     alignment = Alignment.CenterStart,
                     modifier = Modifier.width(430.dp).height(158.dp)
                 )
-            }
+            } }
             Spacer(Modifier.weight(1f))
             Artwork(
                 url = choice?.poster ?: target.poster,

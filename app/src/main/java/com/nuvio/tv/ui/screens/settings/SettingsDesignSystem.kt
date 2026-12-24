@@ -596,15 +596,19 @@ internal fun SettingsDialogActionButton(
     onClick: () -> Unit,
     primary: Boolean = false,
     enabled: Boolean = true,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** The window opens on this button instead of on its first one. */
+    opensHere: Boolean = false
 ) {
+    val here = remember { FocusRequester() }
+    if (opensHere) LaunchedEffect(Unit) { here.requestFocusAfterFrames() }
     KaiPill(
         text = text,
         onClick = onClick,
         enabled = enabled,
         height = 38.dp,
         fontSize = 14.sp,
-        modifier = modifier
+        modifier = if (opensHere) modifier.focusRequester(here) else modifier
     )
 }
 

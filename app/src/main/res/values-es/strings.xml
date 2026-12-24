@@ -375,7 +375,7 @@
     <string name="appearance_launcher_artwork_subtitle">Elige cómo aparece Nuvio en la pantalla de inicio de tu TV</string>
     <string name="ambient_mode_title">Modo ambiente</string>
     <string name="ambient_mode_subtitle">Muestra imágenes de tus catálogos mientras el televisor está inactivo</string>
-    <string name="ambient_mode_enabled_subtitle">Llena la pantalla con fondos tras un período sin usar el mando a distancia</string>
+    <string name="ambient_mode_enabled_subtitle">Llena la pantalla con fondos tras un período sin usar el control remoto</string>
     <string name="ambient_mode_timeout">Iniciar después de</string>
     <string name="ambient_mode_timeout_subtitle">Cuánto tiempo esperar antes de que se inicie el modo ambiente</string>
     <plurals name="ambient_mode_timeout_minutes">

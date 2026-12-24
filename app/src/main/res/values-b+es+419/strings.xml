@@ -2404,7 +2404,7 @@
     <string name="auth_qr_manual_instruction">O ve a %1$s e ingresa</string>
     <string name="auth_qr_refresh">Refrescar QR</string>
     <string name="auth_qr_continue_without_account">Continuar sin cuenta</string>
-    <string name="auth_qr_connected">Tu cuenta está conectada en este TV.</string>
+    <string name="auth_qr_connected">Tu cuenta está conectada en esta TV.</string>
     <string name="auth_qr_synced_data">Tus datos sincronizados</string>
     <string name="auth_qr_generating">Generando QR…</string>
     <string name="auth_qr_unavailable">QR no disponible. Refresca para reintentar.</string>

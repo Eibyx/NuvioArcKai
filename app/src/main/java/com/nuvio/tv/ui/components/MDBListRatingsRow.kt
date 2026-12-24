@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.kai.onPicture
+import com.nuvio.tv.ui.kai.kaiInk
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -96,8 +98,8 @@ private fun RatingBadge(
         )
         Text(
             text = formatMDBListRating(provider, rating),
-            style = MaterialTheme.typography.labelMedium,
-            color = NuvioTheme.extendedColors.textSecondary
+            style = MaterialTheme.typography.labelMedium.onPicture(),
+            color = kaiInk().copy(alpha = 0.86f)
         )
     }
 }

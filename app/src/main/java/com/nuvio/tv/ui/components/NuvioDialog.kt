@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.kai.KaiOnPicture
 import com.nuvio.tv.ui.theme.NuvioGlassTheme
 import com.nuvio.tv.ui.kai.KaiGlassPaint
 import com.nuvio.tv.ui.kai.kaiDialog
@@ -151,7 +152,7 @@ fun NuvioDialog(
                     )
                 }
 
-                NuvioGlassTheme { content() }
+                NuvioGlassTheme { KaiOnPicture(false) { content() } }
             }
         }
     }

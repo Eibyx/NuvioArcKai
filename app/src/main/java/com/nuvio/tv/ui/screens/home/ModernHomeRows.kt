@@ -117,6 +117,7 @@ import com.nuvio.tv.ui.kai.KAI_CARD_GROWTH
 import com.nuvio.tv.ui.kai.KaiAppearance
 import com.nuvio.tv.ui.kai.KaiRowFocus
 import com.nuvio.tv.ui.kai.kaiInk
+import com.nuvio.tv.ui.kai.onPicture
 import com.nuvio.tv.ui.kai.kaiRing
 import com.nuvio.tv.ui.kai.rememberCardShift
 import com.nuvio.tv.core.image.collectionCover
@@ -593,7 +594,7 @@ internal fun ModernRowSection(
         ) {
             Text(
                 text = rowTitle,
-                style = rowTitleStyle.directedFor(rowTitle),
+                style = rowTitleStyle.directedFor(rowTitle).onPicture(),
                 color = kaiInk(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1594,7 +1595,7 @@ private fun ModernCarouselCard(
             ) {
                 Text(
                     text = item.title,
-                    style = labelTitleStyle.directedFor(item.title),
+                    style = labelTitleStyle.directedFor(item.title).onPicture(),
                     color = kaiInk(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1603,8 +1604,8 @@ private fun ModernCarouselCard(
                     Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.labelSmall.directedFor(subtitle),
-                        color = NuvioTheme.colors.TextSecondary,
+                        style = MaterialTheme.typography.labelSmall.directedFor(subtitle).onPicture(),
+                        color = kaiInk().copy(alpha = 0.76f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

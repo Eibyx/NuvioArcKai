@@ -669,6 +669,7 @@ internal fun TrackingSettingsOverview(
                             title = stringResource(R.string.anilist_name),
                             subtitle = stringResource(R.string.anilist_description),
                             value = stringResource(if (aniListState.connected) R.string.anilist_connected else R.string.anilist_disconnected),
+                            valueColor = if (aniListState.connected) NuvioTheme.colors.Success else NuvioTheme.colors.TextSecondary,
                             leadingRawIconRes = R.raw.anilist_logo,
                             leadingArtworkSize = 40.dp,
                             onClick = onAniListClick,

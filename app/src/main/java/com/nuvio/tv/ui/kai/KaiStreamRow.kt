@@ -102,7 +102,7 @@ fun KaiStreamRow(
     val light = NuvioTheme.colors.isLight
     val art = KaiArtwork.current
     val glass = meltedGlass(art, light)
-    val ink = kaiInk()
+    val ink = kaiCardInk()
     KaiPressable(
         onClick = onClick,
         shape = RowShape,
@@ -222,7 +222,7 @@ private fun meltedGlass(art: ArtColors?, light: Boolean): KaiGlassPaint {
     if (art == null || KaiAppearance.cards != KaiCardStyle.GLASS) return KaiGlass.of(light)
     val tint = art.tint.veil(light)
     return if (light) {
-        KaiGlassPaint(tint.copy(alpha = 0.62f), tint.copy(alpha = 0.50f), Color.White.copy(alpha = 0.80f), Color.White.copy(alpha = 0.35f))
+        KaiGlassPaint(tint.copy(alpha = 0.76f), tint.copy(alpha = 0.66f), Color.White.copy(alpha = 0.80f), Color.White.copy(alpha = 0.35f))
     } else {
         KaiGlassPaint(tint.copy(alpha = 0.46f), tint.copy(alpha = 0.34f), Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.06f))
     }

@@ -59,10 +59,7 @@ internal fun ModernHeroScene(
     // is still on its way keeps the previous one instead of showing the add-on's for an instant.
     val held = remember { mutableStateOf(HeroBackdropState.lastDisplayedUrl) }
     val backdrop = remember {
-        derivedStateOf {
-            val current = latestState.value()
-            current.heroBackdrop?.takeUnless { current.enrichmentActive } ?: held.value ?: current.heroBackdrop
-        }
+        derivedStateOf { latestState.value().pictureToShow(held.value) }
     }
     LaunchedEffect(Unit) {
         snapshotFlow { backdrop.value }.collect { if (it != null) held.value = it }

@@ -9,7 +9,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.toArgb
 import coil3.BitmapImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
@@ -29,38 +28,23 @@ private const val MAX_REMEMBERED = 160
 @Stable
 class ArtColors internal constructor(val tint: ArtTint, private val sample: IntArray) {
     private val pages = arrayOfNulls<ImageBitmap>(2)
-    private val veils = arrayOfNulls<ImageBitmap>(2)
-    private val melts = arrayOfNulls<ImageBitmap>(2)
+    private val onDarkTheme by lazy(LazyThreadSafetyMode.PUBLICATION) { overPicture(sample, SAMPLE_WIDTH, SAMPLE_HEIGHT, light = false) }
+    private val onLightTheme by lazy(LazyThreadSafetyMode.PUBLICATION) { overPicture(sample, SAMPLE_WIDTH, SAMPLE_HEIGHT, light = true) }
 
     private val darkNeed by lazy(LazyThreadSafetyMode.PUBLICATION) { veilNeed(sample, SAMPLE_WIDTH, SAMPLE_HEIGHT, light = false) }
     private val lightNeed by lazy(LazyThreadSafetyMode.PUBLICATION) { veilNeed(sample, SAMPLE_WIDTH, SAMPLE_HEIGHT, light = true) }
+
+    /** How text goes straight on this artwork. */
+    fun over(light: Boolean): OverPicture = if (light) onLightTheme else onDarkTheme
 
     /** How much this artwork works against the text over it, see [veilNeed]. */
     fun need(light: Boolean): Float = if (light) lightNeed else darkNeed
 
     /** The page painted from this artwork: soft, without shapes. */
-    fun page(light: Boolean): ImageBitmap = cached(pages, light) { pagePixels(light).toImage() }
-
-    /** The veil that goes over the full screen artwork. */
-    fun veil(light: Boolean): ImageBitmap = cached(veils, light) {
-        veilPixels(SAMPLE_WIDTH, SAMPLE_HEIGHT, tint.veil(light), light, need(light)).toImage()
-    }
-
-    /** The page over the artwork, open at the top right. */
-    fun melt(light: Boolean): ImageBitmap = cached(melts, light) {
-        meltPixels(pagePixels(light), SAMPLE_WIDTH, SAMPLE_HEIGHT).toImage()
-    }
-
-    private fun pagePixels(light: Boolean) =
-        ambientPixels(sample, SAMPLE_WIDTH, SAMPLE_HEIGHT, tint.veil(light), light)
-
-    private inline fun cached(
-        slots: Array<ImageBitmap?>,
-        light: Boolean,
-        make: () -> ImageBitmap
-    ): ImageBitmap {
+    fun page(light: Boolean): ImageBitmap {
         val slot = if (light) 1 else 0
-        return slots[slot] ?: make().also { slots[slot] = it }
+        return pages[slot] ?: ambientPixels(sample, SAMPLE_WIDTH, SAMPLE_HEIGHT, tint.veil(light), light)
+            .toImage().also { pages[slot] = it }
     }
 
     private fun IntArray.toImage(): ImageBitmap =
@@ -70,17 +54,6 @@ class ArtColors internal constructor(val tint: ArtTint, private val sample: IntA
         internal fun of(bitmap: Bitmap): ArtColors {
             val pixels = samplePixels(bitmap)
             return ArtColors(artTintOf(pixels, SAMPLE_WIDTH, SAMPLE_HEIGHT), pixels)
-        }
-
-        internal fun plainMelt(background: Color): ImageBitmap {
-            val argb = background.toArgb()
-            val page = IntArray(SAMPLE_WIDTH * SAMPLE_HEIGHT) { argb }
-            return Bitmap.createBitmap(
-                meltPixels(page, SAMPLE_WIDTH, SAMPLE_HEIGHT),
-                SAMPLE_WIDTH,
-                SAMPLE_HEIGHT,
-                Bitmap.Config.ARGB_8888
-            ).asImageBitmap()
         }
 
         /** For a title without artwork: the page of the theme itself. */
@@ -177,9 +150,8 @@ object KaiArtwork {
                 synchronized(colors) { colors[url] = it }
             }
             // Painted here, off the main thread, for the look in use now.
-            val light = KaiAppearance.light
-            if (KaiAppearance.backdrop == KaiBackdropStyle.IMAGE) taken.veil(light) else taken.melt(light)
-            taken.page(light)
+            taken.page(KaiAppearance.light)
+            taken.over(KaiAppearance.light)
             KaiArt(url, bitmap.asImageBitmap(), taken)
         }
     }

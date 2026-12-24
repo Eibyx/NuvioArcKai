@@ -184,7 +184,7 @@ private fun boxBlur(data: FloatArray, width: Int, height: Int, radius: Int, hori
 }
 
 /**
- * How much the part of an artwork that goes under the text works against it, from 0 to 1: for
+ * How much an artwork works against what is written on the page that covers it, from 0 to 1: for
  * white letters, a bright picture or one full of bright details; for dark letters, the opposite.
  */
 internal fun veilNeed(sample: IntArray, width: Int, height: Int, light: Boolean): Float {
@@ -194,7 +194,7 @@ internal fun veilNeed(sample: IntArray, width: Int, height: Int, light: Boolean)
     for (y in (height * 0.30f).toInt() until height) {
         for (x in 0 until width / 2) {
             val color = sample[y * width + x]
-            val shine = (((color shr 16) and 0xFF) * 0.30f + ((color shr 8) and 0xFF) * 0.59f + (color and 0xFF) * 0.11f) / 255f
+            val shine = shineOf(color)
             val against = if (light) 1f - shine else shine
             sum += against
             squares += against * against
@@ -208,64 +208,68 @@ internal fun veilNeed(sample: IntArray, width: Int, height: Int, light: Boolean)
 }
 
 /**
- * What goes over a full screen artwork so that text can be read on its left and rows at its
- * bottom, in the colour of the artwork itself. The rest of the picture stays clean. [need] makes
- * it stronger under the text only, for the artworks where white letters would get lost.
+ * How text goes straight on an artwork: with [lightLetters] or dark ones, and how much [veil] covers
+ * the picture for them. It is one figure for the whole picture: a veil only under the text left one
+ * side of the page washed out.
  */
-internal fun veilPixels(width: Int, height: Int, veil: Color, light: Boolean, need: Float = 0f): IntArray {
-    fun more(usual: Float, most: Float) = usual + (most - usual) * need
-    val near = if (light) {
-        floatArrayOf(more(0.86f, 0.93f), more(0.70f, 0.86f), more(0.36f, 0.62f))
-    } else {
-        floatArrayOf(more(0.80f, 0.90f), more(0.60f, 0.82f), more(0.28f, 0.60f))
-    }
-    val bottom = if (light) 0.93f else 0.94f
-    val middle = if (light) more(0.36f, 0.46f) else more(0.46f, 0.56f)
-    val rgb = (veil.toArgb() and 0xFFFFFF)
-    return IntArray(width * height) { i ->
-        val x = (i % width + 0.5f) / width
-        val y = (i / width + 0.5f) / height
-        val dx = (x + 0.04f) / 0.651f
-        val dy = (y - 0.38f) / 0.833f
-        val distance = kotlin.math.sqrt(dx * dx + dy * dy)
-        val side = stops(
-            distance,
-            floatArrayOf(0f, 0.42f, 0.68f, 1f),
-            floatArrayOf(near[0], near[1], near[2], 0f)
-        )
-        val low = stops(
-            1f - y,
-            floatArrayOf(0f, 0.20f, middle * 0.76f, middle + 0.08f),
-            floatArrayOf(bottom, bottom * 0.84f, bottom * 0.40f, 0f)
-        )
-        val alpha = 1f - (1f - side) * (1f - low)
-        // Premultiplied is what the bitmap stores; setPixels does that conversion.
-        ((alpha * 255f + 0.5f).toInt() shl 24) or rgb
-    }
-}
+@Immutable
+data class OverPicture(val lightLetters: Boolean, val veil: Float)
 
-/** The page colours over the artwork, clear only at its top right: the picture melts into the page. */
-internal fun meltPixels(page: IntArray, width: Int, height: Int): IntArray = IntArray(width * height) { i ->
-    val x = (i % width + 0.5f) / width
-    val y = (i / width + 0.5f) / height
-    val fromLeft = smooth((x - 0.30f) / 0.42f)
-    val fromBottom = smooth((0.66f - y) / 0.40f)
-    val alpha = 1f - fromLeft * fromBottom
-    ((alpha * 255f + 0.5f).toInt() shl 24) or (page[i] and 0xFFFFFF)
-}
-
-private fun smooth(value: Float): Float {
-    val x = value.coerceIn(0f, 1f)
-    return x * x * (3f - 2f * x)
-}
-
-private fun stops(position: Float, at: FloatArray, values: FloatArray): Float {
-    if (position <= at.first()) return values.first()
-    for (i in 1 until at.size) {
-        if (position <= at[i]) {
-            val part = (position - at[i - 1]) / (at[i] - at[i - 1])
-            return values[i - 1] + (values[i] - values[i - 1]) * part
+/**
+ * The dark theme always writes in light letters. The light one keeps its dark letters while the
+ * picture can still be seen under the veil they need, and turns to light ones on a dark picture.
+ */
+internal fun overPicture(sample: IntArray, width: Int, height: Int, light: Boolean): OverPicture {
+    var sum = 0f
+    var squares = 0f
+    var steps = 0f
+    var count = 0
+    for (y in (height * 0.12f).toInt() until height) {
+        for (x in 0 until (width * 0.56f).toInt()) {
+            val shine = shineOf(sample[y * width + x])
+            sum += shine
+            squares += shine * shine
+            steps += (abs(shine - shineOf(sample[y * width + x + 1])) + abs(shine - shineOf(sample[(y - 1) * width + x]))) / 2f
+            count++
         }
     }
-    return values.last()
+    val mean = sum / count
+    val spread = kotlin.math.sqrt((squares / count - mean * mean).coerceAtLeast(0f)) * 0.8f
+    // The names under the last row go at the very bottom, which may have nothing to do with the rest.
+    val bottom = shineOfRows(sample, width, (height * 0.80f).toInt(), height)
+    val underLight = veilUnderLight(max(mean + spread, bottom))
+    val usual = veilUnderDark(mean - spread)
+    val underDark = max(usual, veilUnderDark(bottom))
+    val darkLetters = light && (usual <= USUAL_VEIL_FOR_DARK_LETTERS || usual <= underLight) &&
+        underDark <= MOST_VEIL_FOR_DARK_LETTERS
+    // Small shapes behind the letters, like a crowd or lit windows, bother more than plain light.
+    val forDetail = ((steps / count - CALM_DETAIL) * 4f).coerceIn(0f, 0.18f)
+    val veil = 1f - (1f - if (darkLetters) underDark else underLight) * (1f - forDetail)
+    return OverPicture(!darkLetters, veil.coerceIn(LEAST_VEIL, MOST_VEIL))
 }
+
+private fun veilUnderLight(shine: Float): Float =
+    if (shine <= MOST_UNDER_LIGHT) 0f else (shine - MOST_UNDER_LIGHT) / (shine - DARK_VEIL_SHINE)
+
+private fun veilUnderDark(shine: Float): Float =
+    if (shine >= LEAST_UNDER_DARK) 0f else (LEAST_UNDER_DARK - shine) / (LIGHT_VEIL_SHINE - shine)
+
+private fun shineOfRows(sample: IntArray, width: Int, from: Int, to: Int): Float {
+    var sum = 0f
+    for (i in from * width until to * width) sum += shineOf(sample[i])
+    return sum / ((to - from) * width)
+}
+
+private fun shineOf(color: Int): Float =
+    (((color shr 16) and 0xFF) * 0.30f + ((color shr 8) and 0xFF) * 0.59f + (color and 0xFF) * 0.11f) / 255f
+
+// How bright the picture may be left under light letters, and how dark under dark ones.
+private const val MOST_UNDER_LIGHT = 0.52f
+private const val LEAST_UNDER_DARK = 0.56f
+private const val DARK_VEIL_SHINE = 0.06f
+private const val LIGHT_VEIL_SHINE = 0.95f
+private const val USUAL_VEIL_FOR_DARK_LETTERS = 0.40f
+private const val MOST_VEIL_FOR_DARK_LETTERS = 0.46f
+private const val CALM_DETAIL = 0.055f
+private const val LEAST_VEIL = 0.12f
+private const val MOST_VEIL = 0.60f

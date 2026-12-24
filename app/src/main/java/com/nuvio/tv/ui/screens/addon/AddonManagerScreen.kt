@@ -744,7 +744,12 @@ fun AddonManagerScreen(
                 is AddonRow.Installed -> AddonRowCard(
                     name = row.addon.displayName,
                     logo = row.addon.logo,
-                    explanation = row.addon.description,
+                    // Without a version it is only its place in the list: the add-on itself has not answered.
+                    explanation = if (row.addon.enabled && row.addon.version.isBlank()) {
+                        tr("Todavía no responde. La app lo vuelve a intentar sola.", "It has not answered yet. The app keeps trying on its own.")
+                    } else {
+                        row.addon.description
+                    },
                     gives = remember(row.addon) { row.addon.gives() },
                     version = row.addon.version.takeIf { it.isNotBlank() },
                     speed = speeds[AddonSpeed.keyOf(row.addon)],
