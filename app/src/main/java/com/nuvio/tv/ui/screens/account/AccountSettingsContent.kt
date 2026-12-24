@@ -395,7 +395,7 @@ private fun SettingsActionButton(
             )
         ),
         shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.sm)),
-        scale = CardDefaults.scale(focusedScale = 1.02f)
+        scale = CardDefaults.scale(focusedScale = 1.02f, pressedScale = 1.02f)
     ) {
         Row(
             modifier = Modifier
@@ -479,7 +479,7 @@ private fun SignOutSettingsButton(
             )
         ),
         shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.sm)),
-        scale = CardDefaults.scale(focusedScale = 1.02f)
+        scale = CardDefaults.scale(focusedScale = 1.02f, pressedScale = 1.02f)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = NuvioTheme.spacing.sm),

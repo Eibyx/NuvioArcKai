@@ -64,7 +64,7 @@ internal fun PostPlayRecommendationPlayerWindow(
                 shape = shape
             )
         ),
-        scale = CardDefaults.scale(focusedScale = 1f)
+        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
         Box(modifier = Modifier.fillMaxSize())
     }

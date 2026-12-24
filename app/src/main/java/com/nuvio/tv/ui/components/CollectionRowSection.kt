@@ -291,7 +291,7 @@ private fun FolderCard(
                 shape = shape
             )
         ),
-        scale = CardDefaults.scale(focusedScale = posterCardStyle.focusedScale),
+        scale = CardDefaults.scale(focusedScale = posterCardStyle.focusedScale, pressedScale = posterCardStyle.focusedScale),
         glow = cardGlow
     ) {
         Box(

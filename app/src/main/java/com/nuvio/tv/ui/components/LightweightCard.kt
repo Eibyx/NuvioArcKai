@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.kai.rememberPressLight
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import android.os.Build
@@ -19,9 +20,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -60,7 +63,7 @@ import kotlinx.coroutines.launch
  * Drop-in replacement for tv-material `Card` as the home rows configure it: one [shape] and
  * [containerColor] for every state, no scale, [focusedBorder] while focused or pressed and
  * [focusedGlow] while focused (`CardDefaults.border(focusedBorder = ...)`,
- * `CardDefaults.glow(focusedGlow = ...)`, `CardDefaults.scale(focusedScale = 1f)`).
+ * `CardDefaults.glow(focusedGlow = ...)`, `CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)`).
  *
  * It draws the same layers in the same order as tv-material's `Surface` (glow, z-index, border,
  * background, clip) and handles D-pad select, focus and semantics the same way. The difference is
@@ -92,16 +95,20 @@ fun LightweightCard(
         targetValue = if (focused) FOCUSED_Z_INDEX else NON_FOCUSED_Z_INDEX,
         label = "zIndex"
     )
+    // Pressing does not touch the size: a card that has grown would fall back to its resting size and
+    // look as if it shrank under the finger, above all while OK is held for its options. It lights up.
     val scale = animateFloatAsState(
-        targetValue = if (focused && !pressed) focusedScale else 1f,
+        targetValue = if (focused) focusedScale else 1f,
         animationSpec = focusSpec ?: tween(
-            durationMillis = if (focused && !pressed) FOCUS_SCALE_DURATION_MS else UNFOCUS_SCALE_DURATION_MS,
+            durationMillis = if (focused) FOCUS_SCALE_DURATION_MS else UNFOCUS_SCALE_DURATION_MS,
             easing = SCALE_EASING
         ),
         label = "scale"
     )
+    var presses by remember { mutableIntStateOf(0) }
+    val light = rememberPressLight(presses)
     val border = if (focused || pressed) focusedBorder else Border.None
-    val glow = if (focused && !pressed) focusedGlow else Glow.None
+    val glow = if (focused) focusedGlow else Glow.None
     val glowColor = if (glow.elevationColor == MaterialTheme.colorScheme.surface) {
         MaterialTheme.colorScheme.surfaceColorAtElevation(glow.elevation)
     } else {
@@ -127,7 +134,12 @@ fun LightweightCard(
                     if (native.keyCode !in SELECT_KEY_CODES) return@onKeyEvent false
                     when (native.action) {
                         AndroidKeyEvent.ACTION_DOWN -> if (native.repeatCount == 0) {
-                            coroutineScope.launch { interactionSource.emit(pressInteraction) }
+                            presses++
+                            coroutineScope.launch {
+                                // The key that opened a menu was let go over the menu, not here.
+                                if (pressed) interactionSource.emit(PressInteraction.Release(pressInteraction))
+                                interactionSource.emit(pressInteraction)
+                            }
                         }
                         AndroidKeyEvent.ACTION_UP -> {
                             coroutineScope.launch {
@@ -172,6 +184,11 @@ fun LightweightCard(
                 .graphicsLayer {
                     this.shape = shape
                     clip = true
+                }
+                .drawWithContent {
+                    drawContent()
+                    val shown = light.value
+                    if (shown > 0f) drawRect(Color.White, alpha = shown)
                 },
             propagateMinConstraints = true
         ) {

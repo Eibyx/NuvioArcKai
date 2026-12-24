@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.LocaleCache
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -16,11 +17,9 @@ class SettingsCatalogTest {
                 SettingsCategory.HOME,
                 SettingsCategory.DETAILS,
                 SettingsCategory.PLAYBACK,
-                SettingsCategory.SUBTITLES,
-                SettingsCategory.CLOUD,
-                SettingsCategory.PHONE,
-                SettingsCategory.TRACKING,
                 SettingsCategory.ADDONS,
+                SettingsCategory.TRACKING,
+                SettingsCategory.PHONE,
                 SettingsCategory.NETWORK,
                 SettingsCategory.ABOUT,
                 SettingsCategory.DEBUG
@@ -40,7 +39,7 @@ class SettingsCatalogTest {
         val all = visibleSettingsCategories(isEssentialMode = false, isDebugBuild = false)
         val essential = visibleSettingsCategories(isEssentialMode = true, isDebugBuild = false)
 
-        assertEquals(setOf(SettingsCategory.DETAILS, SettingsCategory.SUBTITLES), all.toSet() - essential.toSet())
+        assertEquals(setOf(SettingsCategory.DETAILS), all.toSet() - essential.toSet())
         assertTrue(all.containsAll(essential))
     }
 
@@ -58,7 +57,7 @@ class SettingsCatalogTest {
             assertTrue(SettingsCategory.PROFILE in categories)
             assertTrue(SettingsCategory.TRACKING in categories)
             assertTrue(SettingsCategory.ADDONS in categories)
-            assertTrue(SettingsCategory.CLOUD in categories)
+            assertTrue(SettingsCategory.PLAYBACK in categories)
         }
     }
 
@@ -77,6 +76,23 @@ class SettingsCatalogTest {
         assertTrue(titles.all(String::isNotBlank))
         assertEquals(titles.distinct(), titles)
         SettingsCategory.entries.forEach { assertEquals(it, settingsSection(it).category) }
+    }
+
+    @Test
+    fun `no section has the name of a brand, in either language`() {
+        val before = LocaleCache.localeTag
+        try {
+            listOf("es-419", "en").forEach { language ->
+                LocaleCache.localeTag = language
+                val titles = SettingsCategory.entries.map { settingsSection(it).title }
+                assertEquals(titles.distinct(), titles)
+                titles.forEach { title ->
+                    assertFalse(title, listOf("TorBox", "Trakt", "AniList", "TMDB").any { title.contains(it, ignoreCase = true) })
+                }
+            }
+        } finally {
+            LocaleCache.localeTag = before
+        }
     }
 
     private fun allCombinations(): List<List<SettingsCategory>> =

@@ -127,7 +127,7 @@ fun TrackingAddonConsentDialog(
                             )
                         ),
                         shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.md)),
-                        scale = CardDefaults.scale(focusedScale = 1.02f)
+                        scale = CardDefaults.scale(focusedScale = 1.02f, pressedScale = 1.02f)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = NuvioTheme.spacing.lg, vertical = 14.dp),
@@ -170,7 +170,7 @@ fun TrackingAddonConsentDialog(
                             )
                         ),
                         shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.md)),
-                        scale = CardDefaults.scale(focusedScale = 1.05f)
+                        scale = CardDefaults.scale(focusedScale = 1.05f, pressedScale = 1.05f)
                     ) {
                         Text(
                             text = stringResource(R.string.addon_tracking_consent_cancel),
@@ -200,7 +200,7 @@ fun TrackingAddonConsentDialog(
                             )
                         ),
                         shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.md)),
-                        scale = CardDefaults.scale(focusedScale = 1.05f)
+                        scale = CardDefaults.scale(focusedScale = 1.05f, pressedScale = 1.05f)
                     ) {
                         Text(
                             text = stringResource(R.string.addon_tracking_consent_install),

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A light behind the logo that breathes, moved by the render thread. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:name="all"
+            android:width="600dp"
+            android:height="300dp"
+            android:alpha="0.45"
+            android:viewportWidth="600"
+            android:viewportHeight="300">
+            <group
+                android:pivotX="300"
+                android:pivotY="150"
+                android:scaleY="0.5">
+                <path android:pathData="M0,-150 H600 V450 H0 Z">
+                    <aapt:attr name="android:fillColor">
+                        <gradient
+                            android:centerX="300"
+                            android:centerY="150"
+                            android:gradientRadius="300"
+                            android:type="radial">
+                            <item android:color="#66FFFFFF" android:offset="0" />
+                            <item android:color="#3DFFFFFF" android:offset="0.3" />
+                            <item android:color="#14FFFFFF" android:offset="0.62" />
+                            <item android:color="#00FFFFFF" android:offset="1" />
+                        </gradient>
+                    </aapt:attr>
+                </path>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="all">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="1700"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="alpha"
+                android:repeatCount="infinite"
+                android:repeatMode="reverse"
+                android:valueFrom="0.45"
+                android:valueTo="1"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+</animated-vector>

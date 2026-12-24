@@ -70,7 +70,7 @@ internal fun ProfileSettingsContent(
 ) {
     val entry = if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester) else Modifier
     SettingsScroll(
-        title = tr("Perfil", "Profile"),
+        title = tr("Cuenta y perfiles", "Account and profiles"),
         explanation = tr("Tu cuenta de Nuvio y las personas que usan esta TV.", "Your Nuvio account and the people who use this TV.")
     ) {
         if (isPrimaryProfile) {
@@ -83,7 +83,7 @@ internal fun ProfileSettingsContent(
             )
         } else {
             SettingsActionRow(
-                title = tr("Cuenta y perfiles", "Account and profiles"),
+                title = tr("Tu cuenta y los perfiles", "Your account and the profiles"),
                 subtitle = tr("Se cambian desde el perfil principal de esta TV. Entra con ese perfil para editarlos.", "They are changed from the main profile of this TV. Switch to that profile to edit them."),
                 leadingIcon = Icons.Outlined.ManageAccounts,
                 onClick = {},
@@ -203,46 +203,6 @@ private fun AccountCard(email: String, overview: SyncOverview?, loading: Boolean
     }
 }
 
-/** Services and accounts the videos come from. */
-@Composable
-internal fun CloudSettingsContent(initialFocusRequester: FocusRequester?) {
-    val pages = buildList {
-        add(
-            SettingsPage(
-                id = "debrid",
-                name = tr("TorBox y servicios parecidos", "TorBox and similar services"),
-                explanation = tr("Conecta TorBox, Real-Debrid, Premiumize y otros para ver las fuentes sin esperar a que se descarguen, y elige cómo se ordenan.", "Connect TorBox, Real-Debrid, Premiumize and others to play sources without waiting for a download, and choose how they are sorted."),
-                icon = Icons.Outlined.CloudQueue,
-                whole = true
-            ) { requester -> DebridSettingsContent(initialFocusRequester = requester) }
-        )
-        add(
-            SettingsPage(
-                id = "servers",
-                name = tr("Mis nubes y servidores", "My clouds and servers"),
-                explanation = tr("Google Drive, TeraBox, WebDAV, Plex, Jellyfin y otros. Lo que tengas ahí aparece como una fuente más de cada episodio.", "Google Drive, TeraBox, WebDAV, Plex, Jellyfin and others. What you have there shows as one more source of each episode."),
-                icon = Icons.Outlined.Dns,
-                whole = true
-            ) { requester -> ServersPages(requester) }
-        )
-        add(
-            SettingsPage(
-                id = "usenet",
-                name = "Usenet",
-                explanation = tr("Para quien paga un proveedor de Usenet: pon tu servidor y tu buscador y la app baja y reproduce sola, sin complementos.", "For those who pay for a Usenet provider: enter your server and your indexer and the app downloads and plays by itself, without add-ons."),
-                icon = Icons.Outlined.Newspaper,
-                whole = true
-            ) { requester -> UsenetSettingsContent(initialFocusRequester = requester) }
-        )
-    }
-    SettingsPages(
-        title = tr("TorBox y nube", "TorBox and cloud"),
-        explanation = tr("De dónde salen los videos además de los complementos.", "Where videos come from besides the add-ons."),
-        pages = pages,
-        initialFocusRequester = initialFocusRequester
-    )
-}
-
 /** The list of servers and accounts, and the page of the one that was opened. */
 @Composable
 private fun ServersPages(requester: FocusRequester) {
@@ -276,7 +236,6 @@ private fun ServersPages(requester: FocusRequester) {
 /** Everything that is done with the phone in the hand. */
 @Composable
 internal fun PhoneSettingsContent(
-    onNavigateToAddons: () -> Unit,
     initialFocusRequester: FocusRequester?,
     folders: SubtitleFoldersViewModel = hiltViewModel(),
     fonts: SubtitleFontsViewModel = hiltViewModel(),
@@ -308,12 +267,6 @@ internal fun PhoneSettingsContent(
             onClick = { cloud.startSetup(CloudSetupMode.ACCOUNTS) }
         )
         SettingsActionRow(
-            title = tr("Instalar complementos", "Install add-ons"),
-            subtitle = tr("Pega la dirección del complemento en el celular en vez de escribirla con el control. Se hace desde la lista de complementos.", "Paste the add-on address on your phone instead of typing it with the remote. It is done from the list of add-ons."),
-            leadingIcon = Icons.Outlined.Extension,
-            onClick = onNavigateToAddons
-        )
-        SettingsActionRow(
             title = tr("Leer el diagnóstico en el celular", "Read the diagnostics on my phone"),
             subtitle = tr("Abre los registros de la app: dentro hay un botón que los muestra en el celular, para leerlos cómodo o enviarlos si algo falla.", "Opens the app logs: a button inside shows them on your phone, to read them comfortably or send them if something fails."),
             leadingIcon = Icons.Outlined.BugReport,
@@ -341,7 +294,10 @@ internal fun PhoneSettingsContent(
     if (showLogs) AppLogsDialog(onDismiss = { showLogs = false })
 }
 
-/** What gives titles and links to the app. */
+/** The name of the section, said also where the app sends the person to it. */
+internal fun addonsAndServices(): String = tr("Complementos y servicios", "Add-ons and services")
+
+/** Everything the videos come from: the add-ons, and the services and accounts of the person. */
 @Composable
 internal fun AddonsSettingsContent(
     onNavigateToAddons: () -> Unit,
@@ -349,16 +305,19 @@ internal fun AddonsSettingsContent(
     showPlugins: Boolean,
     initialFocusRequester: FocusRequester?
 ) {
+    val addons = tr("Complementos", "Add-ons")
+    val services = tr("Servicios", "Services")
     SettingsPages(
-        title = tr("Complementos", "Add-ons"),
-        explanation = tr("Los complementos traen los catálogos, las fuentes para ver y los subtítulos. Sin ellos la app no tiene qué mostrar.", "Add-ons bring the catalogs, the sources and the subtitles. Without them the app has nothing to show."),
+        title = addonsAndServices(),
+        explanation = tr("De dónde salen los catálogos, los videos y los subtítulos.", "Where the catalogs, the videos and the subtitles come from."),
         pages = buildList {
             add(
                 SettingsPage(
                     id = "addons",
                     name = tr("Mis complementos", "My add-ons"),
-                    explanation = tr("Mira los que tienes, instala otro, apaga el que no uses, cambia el orden y mide cuánto tarda en responder cada uno.", "See the ones you have, install another, turn off the ones you do not use, change the order and measure how long each takes to answer."),
+                    explanation = tr("Mira los que tienes, instala otro (también desde el celular), apaga el que no uses, cambia el orden y mide cuánto tarda en responder cada uno.", "See the ones you have, install another (also from your phone), turn off the ones you do not use, change the order and measure how long each takes to answer."),
                     icon = Icons.Outlined.Extension,
+                    group = addons,
                     onOpen = onNavigateToAddons
                 )
             )
@@ -369,10 +328,41 @@ internal fun AddonsSettingsContent(
                         name = "Plugins",
                         explanation = tr("Buscadores de fuentes que corren dentro de la TV, sin servidor. Gastan más memoria que un complemento: en esta TV conviene tener pocos.", "Source finders that run inside the TV, without a server. They use more memory than an add-on: on this TV it is better to have few."),
                         icon = Icons.Outlined.Power,
+                        group = addons,
                         onOpen = onNavigateToPlugins
                     )
                 )
             }
+            add(
+                SettingsPage(
+                    id = "debrid",
+                    name = tr("Servicios debrid", "Debrid services"),
+                    explanation = tr("Conecta tu cuenta de TorBox, Real-Debrid, Premiumize u otro para ver las fuentes sin esperar a que se descarguen, y elige cómo se ordenan.", "Connect your TorBox, Real-Debrid, Premiumize or other account to play sources without waiting for a download, and choose how they are sorted."),
+                    icon = Icons.Outlined.CloudQueue,
+                    group = services,
+                    whole = true
+                ) { requester -> DebridSettingsContent(initialFocusRequester = requester) }
+            )
+            add(
+                SettingsPage(
+                    id = "servers",
+                    name = tr("Nubes y servidores", "Clouds and servers"),
+                    explanation = tr("Google Drive, TeraBox, WebDAV, Plex, Jellyfin y otros. Lo que tengas ahí aparece como una fuente más de cada episodio.", "Google Drive, TeraBox, WebDAV, Plex, Jellyfin and others. What you have there shows as one more source of each episode."),
+                    icon = Icons.Outlined.Dns,
+                    group = services,
+                    whole = true
+                ) { requester -> ServersPages(requester) }
+            )
+            add(
+                SettingsPage(
+                    id = "usenet",
+                    name = "Usenet",
+                    explanation = tr("Para quien paga un proveedor de Usenet: pon tu servidor y tu buscador y la app baja y reproduce sola, sin complementos.", "For those who pay for a Usenet provider: enter your server and your indexer and the app downloads and plays by itself, without add-ons."),
+                    icon = Icons.Outlined.Newspaper,
+                    group = services,
+                    whole = true
+                ) { requester -> UsenetSettingsContent(initialFocusRequester = requester) }
+            )
         },
         initialFocusRequester = initialFocusRequester
     )

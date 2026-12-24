@@ -63,7 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -200,7 +200,7 @@ fun TmdbSourcePickerContent(
                                 focusedContentColor = NuvioTheme.colors.Primary
                             ),
                             shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-                            scale = ButtonDefaults.scale(focusedScale = 1f)
+                            scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)
                         ) {
                             Text(tmdbModeLabel(mode))
                         }
@@ -800,7 +800,7 @@ fun TmdbActionButton(
             )
         ),
         shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-        scale = ButtonDefaults.scale(focusedScale = 1f)
+        scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             content()
@@ -1027,7 +1027,7 @@ fun TmdbChoiceButton(
             focusedContentColor = NuvioTheme.colors.Primary
         ),
         shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-        scale = ButtonDefaults.scale(focusedScale = 1f)
+        scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
         Text(label)
     }
@@ -1052,7 +1052,7 @@ fun TmdbPickerCard(title: String, subtitle: String, onClick: () -> Unit) {
             )
         ),
         shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-        scale = CardDefaults.scale(focusedScale = 1f)
+        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
         Column(modifier = Modifier.padding(NuvioTheme.spacing.lg), verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = NuvioTheme.colors.TextPrimary)

@@ -107,6 +107,8 @@ jobs:
             --tests 'com.nuvio.tv.ui.screens.settings.*' --tests 'com.nuvio.tv.core.artwork.*' \
             --tests 'com.nuvio.tv.core.addon.*' --tests 'com.nuvio.tv.ui.util.RowTitlesTest' --tests 'com.nuvio.tv.ui.util.EpisodeNumberInNameTest' --tests 'com.nuvio.tv.ui.util.TrimTransparentEdgesTest' --tests 'com.nuvio.tv.ui.util.HeroMetadataFormatterTest' --tests 'com.nuvio.tv.ui.screens.search.*' --tests 'com.nuvio.tv.ui.screens.player.PlayerPlayPauseTest' --tests 'com.nuvio.tv.ui.kai.*' --tests 'com.nuvio.tv.ui.theme.*' --tests 'com.nuvio.tv.ui.screens.cast.*' --tests 'com.nuvio.tv.core.streams.StreamWordsTest' --tests 'com.nuvio.tv.core.fonts.*' --tests 'com.nuvio.tv.core.util.*' --tests 'com.nuvio.tv.core.player.SystemFontCacheTest' --tests 'com.nuvio.tv.ui.navigation.OpenFromOutsideTest' --tests 'com.nuvio.tv.ui.screens.player.UnsupportedFormatMpvFallbackPolicyTest' \
             --tests 'com.nuvio.tv.core.server.PhoneTypingServerTest' --tests 'com.nuvio.tv.core.server.PasteLinkServerTest' \
+            --tests 'com.nuvio.tv.core.network.ErrorForPeopleTest' --tests 'com.nuvio.tv.ui.screens.home.HeroStillWaitsTest' \
+            --tests 'com.nuvio.tv.ui.screens.home.HomeEnrichmentRetryTest' --tests 'com.nuvio.tv.ui.screens.detail.SeasonDetailsTest' \
             --tests 'com.nuvio.tv.core.tmdb.*' --tests 'com.nuvio.tv.core.sync.ProviderCredentialModelsTest' --stacktrace
           # Separate run: compiling the debug and release variants at once ran the runner out of memory.
           ./gradlew :app:assembleLiteRelease -PkaiVersionName='${{ inputs.version_name }}' -PkaiVersionCode='${{ inputs.version_code }}' -PkaiEdition="${EDITION}" --stacktrace
@@ -175,6 +177,15 @@ jobs:
             cat > notes.md <<NOTES
           Nuvio Modern — NuvioTV Lite con el diseño nuevo y las funciones de Kai. Solo armeabi-v7a (Android 7+). Antes se llamaba NuvioLiteKai 2: para Android es otra app, se instala aparte y hay que volver a entrar con la cuenta de Nuvio.
 
+          - Inicio más rápido: de cada título se pide solo lo que se ve. Antes se bajaba el reparto entero y las temporadas completas de todo lo que tienes en "Seguir viendo".
+          - La ficha se abre enseguida con su título, resumen e imagen; el reparto y los episodios llegan después, sin esperar.
+          - Animación de carga nueva, que no se detiene aunque la TV esté ocupada.
+          - Al presionar una tarjeta o un botón ya no se encoge: se ilumina. El menú de "Seguir viendo" es nuevo, con iconos.
+          - Los avisos de error dicen qué pasa y qué puedes hacer, en palabras normales.
+          - La barra del reproductor se queda 5 segundos en vez de 3.
+          - Los códigos QR para conectar AniList, Trakt, Simkl, MDBList, Plex y los servicios debrid salen a pantalla completa: antes, en la TV, se cortaban y no se podían escanear.
+          - Las ventanas de la app salen con su ancho completo. Android las dejaba a la mitad y el texto se apretaba.
+          - Ajustes ordenados: "Reproducción" junta el reproductor, el sonido, la imagen, todo lo de subtítulos y lo automático. "Complementos y servicios" junta los complementos, los servicios debrid, las nubes y Usenet. Ya no hay secciones repetidas ni con nombres de marcas, en español y en inglés.
           - Botones nuevos en el reproductor: una sola barra lisa, sin vidrio; el que está elegido se abre con el color del tema y dice su nombre.
           - Saltar intro, resumen y créditos ahora también en series y películas (introdb.app), y esas partes se ven en amarillo en la barra.
           - Adelantar y retroceder: varios toques seguidos son un solo salto, y se ve cuánto ("+30 s").

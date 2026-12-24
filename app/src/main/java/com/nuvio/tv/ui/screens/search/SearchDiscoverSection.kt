@@ -790,7 +790,7 @@ private fun DiscoverActionCard(
                     shape = cardShape
                 )
             ),
-            scale = CardDefaults.scale(focusedScale = posterCardStyle.focusedScale)
+            scale = CardDefaults.scale(focusedScale = posterCardStyle.focusedScale, pressedScale = posterCardStyle.focusedScale)
         ) {
             Box(
                 modifier = Modifier

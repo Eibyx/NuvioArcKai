@@ -8,13 +8,11 @@ import android.content.Context
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -41,35 +39,30 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.TextStyle
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.core.debrid.DebridDeviceAuthorization
 import com.nuvio.tv.core.debrid.DebridDeviceAuthorizationTokenResult
 import com.nuvio.tv.core.debrid.DebridProvider
 import com.nuvio.tv.core.debrid.DebridProviderAuthMethod
 import com.nuvio.tv.core.debrid.DebridProviders
-import com.nuvio.tv.core.qr.QrCodeGenerator
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.domain.model.DebridStreamAudioChannel
 import com.nuvio.tv.domain.model.DebridStreamAudioTag
@@ -83,6 +76,7 @@ import com.nuvio.tv.domain.model.DebridStreamSortDirection
 import com.nuvio.tv.domain.model.DebridStreamSortKey
 import com.nuvio.tv.domain.model.DebridStreamVisualTag
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.kai.KaiQrWindow
 import com.nuvio.tv.ui.screens.addon.QrCodeOverlay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -937,7 +931,7 @@ private fun DebridTextListDialog(
                 focusedContainerColor = NuvioTheme.colors.BackgroundElevated
             ),
             shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
-            scale = CardDefaults.scale(focusedScale = 1f)
+            scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
         ) {
             Box(modifier = Modifier.padding(14.dp)) {
                 BasicTextField(
@@ -1354,30 +1348,17 @@ private fun DebridDeviceAuthDialog(
             }
         } else {
             session?.let { activeSession ->
-                val qrBitmap = remember(activeSession.friendlyVerificationUrl) {
-                    runCatching { QrCodeGenerator.generate(activeSession.friendlyVerificationUrl, 420, margin = 1) }.getOrNull()
-                }
-                Text(
-                    text = stringResource(R.string.debrid_device_auth_instructions),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NuvioTheme.colors.TextSecondary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (qrBitmap != null) {
-                    Image(
-                        bitmap = qrBitmap.asImageBitmap(),
-                        contentDescription = stringResource(R.string.cd_qr_code),
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .size(196.dp),
-                        contentScale = ContentScale.Fit
-                    )
-                }
-                DebridDeviceAuthCodes(
-                    userCode = activeSession.userCode,
-                    verificationUrl = activeSession.friendlyVerificationUrl,
-                    modifier = Modifier.fillMaxWidth()
+                KaiQrWindow(
+                    title = tr("Conectar ${provider.displayName}", "Connect ${provider.displayName}"),
+                    steps = listOf(
+                        tr("Apunta la cámara del celular al código, o entra tú mismo a la dirección de abajo.", "Point your phone camera at the code, or open the address below yourself."),
+                        tr("Entra a tu cuenta de ${provider.displayName} y acepta. Si te pide un código, es este:", "Sign in to your ${provider.displayName} account and accept. If it asks for a code, it is this one:")
+                    ),
+                    link = activeSession.friendlyVerificationUrl,
+                    address = activeSession.friendlyVerificationUrl,
+                    code = activeSession.userCode,
+                    status = statusMessage,
+                    onClose = onDismiss
                 )
             }
             statusMessage?.let { message ->
@@ -1425,33 +1406,6 @@ private fun DebridDeviceAuthDialog(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun DebridDeviceAuthCodes(
-    userCode: String,
-    verificationUrl: String,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
-    ) {
-        Text(
-            text = userCode,
-            style = MaterialTheme.typography.headlineSmall,
-            color = NuvioTheme.colors.TextPrimary,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            text = verificationUrl,
-            style = MaterialTheme.typography.bodySmall,
-            color = NuvioTheme.colors.TextTertiary,
-            textAlign = TextAlign.Center
-        )
     }
 }
 
@@ -1538,7 +1492,7 @@ private fun DebridApiKeyDialog(
                 )
             ),
             shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
-            scale = CardDefaults.scale(focusedScale = 1f)
+            scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
         ) {
             Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = NuvioTheme.spacing.md)) {
                 BasicTextField(

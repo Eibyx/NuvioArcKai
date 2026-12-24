@@ -41,7 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
@@ -637,7 +637,7 @@ private fun KaiEmptySection(section: KaiHomeSection, loading: Boolean, onShowAll
                 color = NuvioTheme.colors.TextPrimary
             )
             Text(
-                text = tr("Instala un add-on con catálogos de $name en Ajustes, Add-ons.", "Install an add-on with $name catalogs in Settings, Add-ons."),
+                text = tr("Instala un complemento con catálogos de $name en Ajustes, Complementos y servicios.", "Install an add-on with $name catalogs in Settings, Add-ons and services."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = NuvioTheme.colors.TextSecondary
             )

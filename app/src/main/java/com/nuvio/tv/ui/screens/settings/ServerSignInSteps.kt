@@ -2,7 +2,6 @@
 
 package com.nuvio.tv.ui.screens.settings
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -21,65 +20,46 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
-import com.nuvio.tv.core.qr.QrCodeGenerator
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.ui.components.LoadingIndicator
+import com.nuvio.tv.ui.kai.KaiQrWindow
 import com.nuvio.tv.ui.screens.account.InputField
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 /** A sign-in code approved on another device: the instructions, a QR code for [link], the code and the page to type it on. */
 @Composable
-internal fun ColumnScope.ServerSignInCode(instructions: String, link: String, code: String, page: String, waiting: String) {
-    val qr = remember(link) { runCatching { QrCodeGenerator.generate(link, 420, margin = 1) }.getOrNull() }
-    Text(
-        text = instructions,
-        style = MaterialTheme.typography.bodyMedium,
-        color = NuvioTheme.colors.TextSecondary,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth()
-    )
-    if (qr != null) {
-        Image(
-            bitmap = qr.asImageBitmap(),
-            contentDescription = stringResource(R.string.cd_qr_code),
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .size(196.dp),
-            contentScale = ContentScale.Fit
-        )
-    }
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
-    ) {
-        Text(
-            text = code,
-            style = MaterialTheme.typography.headlineSmall,
-            color = NuvioTheme.colors.TextPrimary,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            text = page,
-            style = MaterialTheme.typography.bodySmall,
-            color = NuvioTheme.colors.TextTertiary,
-            textAlign = TextAlign.Center
-        )
-    }
+internal fun ServerSignInCode(
+    server: String,
+    instructions: String,
+    link: String,
+    code: String,
+    page: String,
+    waiting: String,
+    onCancel: () -> Unit,
+    moreText: String? = null,
+    onMore: () -> Unit = {}
+) {
     ServerSignInStatus(waiting, loading = true)
+    KaiQrWindow(
+        title = tr("Conectar $server", "Connect $server"),
+        steps = listOf(instructions),
+        link = link,
+        address = page,
+        code = code,
+        status = waiting,
+        moreText = moreText,
+        onMore = onMore,
+        onClose = onCancel
+    )
 }
 
 /** A list to pick one entry from (servers, users, profiles) that scrolls when long; focus starts on [focusIndex], none when negative. */

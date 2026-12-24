@@ -40,37 +40,31 @@ fun PlaybackSettingsScreen(
     BackHandler { onBackPress() }
 
     SettingsStandaloneScaffold(title = tr("Reproducción", "Playback"), subtitle = "") {
-        PlaybackSettingsContent(part = PlaybackPart.PLAYBACK, viewModel = viewModel)
+        PlaybackSettingsContent(viewModel = viewModel)
     }
 }
 
 @Composable
 internal fun PlaybackSettingsContent(
-    part: PlaybackPart,
     viewModel: PlaybackSettingsViewModel = hiltViewModel(),
     initialFocusRequester: FocusRequester? = null
 ) {
     PlaybackPagesHost(viewModel = viewModel) { state ->
-        when (part) {
-            PlaybackPart.SUBTITLES -> SettingsPages(
-                title = tr("Subtítulos y letras", "Subtitles and fonts"),
-                explanation = tr("En qué idioma salen, cómo se ven, y de qué carpetas toma los tuyos.", "Their language, how they look, and which folders yours come from."),
-                pages = state.subtitlePages(),
-                initialFocusRequester = initialFocusRequester
-            )
-            else -> SettingsPages(
-                title = tr("Reproducción", "Playback"),
-                explanation = tr("Con qué se reproduce, qué fuente se elige sola, qué se salta y cómo salen el audio y el video.", "What plays the video, which source is picked by itself, what is skipped and how audio and video come out."),
-                pages = state.pages(part) + SettingsPage(
+        SettingsPages(
+            title = tr("Reproducción", "Playback"),
+            explanation = tr("Todo lo que pasa al ver un video: el reproductor, la imagen, el sonido, los subtítulos y lo que la app hace sola.", "Everything about watching a video: the player, the picture, the sound, the subtitles and what the app does by itself."),
+            pages = state.playbackPages(
+                animeSkip = SettingsPage(
                     id = "anime_skip",
                     name = tr("Saltar openings de anime", "Skip anime openings"),
                     explanation = tr("Usa la comunidad Anime-Skip para saber en qué segundo empieza y termina el opening, el ending y el resumen de cada episodio.", "Uses the Anime-Skip community to know when the opening, the ending and the recap of each episode start and end."),
                     icon = Icons.Default.Bolt,
+                    group = tr("Automático", "Automatic"),
                     whole = true
-                ) { requester -> AnimeSkipSettingsContent(initialFocusRequester = requester) },
-                initialFocusRequester = initialFocusRequester
-            )
-        }
+                ) { requester -> AnimeSkipSettingsContent(initialFocusRequester = requester) }
+            ),
+            initialFocusRequester = initialFocusRequester
+        )
     }
 }
 

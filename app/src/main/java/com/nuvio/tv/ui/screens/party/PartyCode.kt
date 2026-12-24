@@ -50,7 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
@@ -272,7 +272,7 @@ private fun KeypadButton(
             focusedContainerColor = Color.White,
             focusedContentColor = Color.Black,
         ),
-        scale = ButtonDefaults.scale(focusedScale = 1.04f),
+        scale = ButtonDefaults.scale(focusedScale = 1.04f, pressedScale = 1.04f),
         contentPadding = PaddingValues(0.dp),
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

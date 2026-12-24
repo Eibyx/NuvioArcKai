@@ -43,6 +43,20 @@ class SettingsStructureTest {
     }
 
     @Test
+    fun `every playback section is listed somewhere`() {
+        // Playback lists its own, the automatic ones and the subtitles; the network section, the rest.
+        assertEquals(
+            listOf(PlaybackSection.PLAYER, PlaybackSection.PLAYER_INTERFACE, PlaybackSection.AUDIO, PlaybackSection.VIDEO),
+            PlaybackSection.entries.filter { it.part == PlaybackPart.PLAYBACK }
+        )
+        assertEquals(
+            listOf(PlaybackSection.STREAM_SELECTION, PlaybackSection.UP_NEXT, PlaybackSection.SKIP_SEGMENTS),
+            PlaybackSection.entries.filter { it.part == PlaybackPart.AUTOMATIC }
+        )
+        assertEquals(listOf(PlaybackSection.SUBTITLES), PlaybackSection.entries.filter { it.part == PlaybackPart.SUBTITLES })
+    }
+
+    @Test
     fun `layout sections follow the documented order`() {
         assertEquals(
             listOf(

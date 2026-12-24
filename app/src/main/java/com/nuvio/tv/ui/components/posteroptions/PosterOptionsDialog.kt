@@ -8,7 +8,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.BookmarkRemove
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,7 +38,9 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
+import com.nuvio.tv.ui.components.MENU_GAP
+import com.nuvio.tv.ui.components.MenuOption
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
@@ -74,78 +83,45 @@ fun PosterOptionsDialog(
     NuvioDialog(
         onDismiss = onDismiss,
         title = title,
-        subtitle = stringResource(R.string.home_poster_dialog_subtitle)
+        subtitle = stringResource(R.string.home_poster_dialog_subtitle),
+        contentSpacing = MENU_GAP
     ) {
-        Button(
+        MenuOption(
+            name = stringResource(R.string.cw_action_go_to_details),
+            icon = Icons.Outlined.Info,
             onClick = onDetails,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(primaryFocusRequester),
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
-        ) {
-            Text(stringResource(R.string.cw_action_go_to_details))
-        }
+            modifier = Modifier.focusRequester(primaryFocusRequester)
+        )
 
         ChooseArtworkButton(onChooseArtwork)
 
-        Button(
+        MenuOption(
+            name = when {
+                showManageLists -> stringResource(R.string.library_manage_lists)
+                isInLibrary -> stringResource(R.string.hero_remove_from_library)
+                else -> stringResource(R.string.hero_add_to_library)
+            },
+            icon = when {
+                showManageLists -> Icons.AutoMirrored.Outlined.List
+                isInLibrary -> Icons.Outlined.BookmarkRemove
+                else -> Icons.Outlined.BookmarkAdd
+            },
             onClick = onToggleLibrary,
-            enabled = !isLibraryPending,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
-        ) {
-            Text(
-                if (showManageLists) {
-                    stringResource(R.string.library_manage_lists)
-                } else {
-                    if (isInLibrary) {
-                        stringResource(R.string.hero_remove_from_library)
-                    } else {
-                        stringResource(R.string.hero_add_to_library)
-                    }
-                }
-            )
-        }
+            enabled = !isLibraryPending
+        )
 
-        Button(
+        MenuOption(
+            name = stringResource(if (isWatched) R.string.hero_mark_unwatched else R.string.hero_mark_watched),
+            icon = if (isWatched) Icons.Outlined.VisibilityOff else Icons.Outlined.Check,
             onClick = onToggleWatched,
-            enabled = !isWatchedPending,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
-        ) {
-            Text(
-                if (isWatched) {
-                    stringResource(R.string.hero_mark_unwatched)
-                } else {
-                    stringResource(R.string.hero_mark_watched)
-                }
-            )
-        }
+            enabled = !isWatchedPending
+        )
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 internal fun ChooseArtworkButton(onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        colors = ButtonDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            contentColor = NuvioTheme.colors.TextPrimary
-        )
-    ) {
-        Text(tr("Cambiar logo, fondo o póster", "Change logo, background or poster"))
-    }
+    MenuOption(tr("Cambiar logo, fondo o póster", "Change logo, background or poster"), Icons.Outlined.Image, onClick)
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)

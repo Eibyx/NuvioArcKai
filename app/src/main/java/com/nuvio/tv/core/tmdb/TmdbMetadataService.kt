@@ -8,6 +8,7 @@ import com.nuvio.tv.data.remote.api.TmdbCastMember
 import com.nuvio.tv.data.remote.api.TmdbCollectionPart
 import com.nuvio.tv.data.remote.api.TmdbCreditsResponse
 import com.nuvio.tv.data.remote.api.TmdbCrewMember
+import com.nuvio.tv.data.remote.api.TmdbDetailsResponse
 import com.nuvio.tv.data.remote.api.TmdbDiscoverResult
 import com.nuvio.tv.data.remote.api.TmdbEpisode
 import com.nuvio.tv.data.remote.api.TmdbImage
@@ -38,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -60,6 +62,9 @@ class TmdbMetadataService(
 
     // In-memory caches
     private val enrichmentCache = lruCacheMap<String, TmdbEnrichment>(48)
+    // What the home shows of a title. Many more of them are looked at than opened.
+    private val cardCache = lruCacheMap<String, CardParts>(96)
+    private val oneEpisodeCache = lruCacheMap<String, TmdbEpisodeEnrichment>(96)
     private val episodeCache = lruCacheMap<String, Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>(48)
     private val enrichmentInFlight = ConcurrentHashMap<String, CompletableDeferred<TmdbEnrichment?>>()
     private val episodeInFlight = ConcurrentHashMap<String, CompletableDeferred<Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>>()
@@ -73,23 +78,58 @@ class TmdbMetadataService(
     fun cachedOriginalTitle(tmdbId: String, contentType: ContentType): String? {
         val prefix = "$tmdbId:${contentType.name}:"
         return enrichmentCache.entries.firstOrNull { it.key.startsWith(prefix) }?.value?.originalTitle
+            ?: cardCache.entries.firstOrNull { it.key.startsWith(prefix) }?.value?.enrichment?.originalTitle
+    }
+
+    /** What a card already brought, so that opening its title asks only for the rest. */
+    private class CardParts(
+        val details: TmdbDetailsResponse,
+        val ageRating: String?,
+        val enrichment: TmdbEnrichment
+    )
+
+    /**
+     * Title, synopsis, pictures, genres, length, status and age rating: what the home shows of a
+     * title. It is one request. [fetchEnrichment] makes six or more, and the cast and crew of a long
+     * series are megabytes that a TV reads slowly; asked for every series being watched, they kept
+     * it busy for minutes after opening the app.
+     */
+    suspend fun fetchCard(tmdbId: String, contentType: ContentType, language: String = "en"): TmdbEnrichment? {
+        val cacheKey = "$tmdbId:${contentType.name}:${normalizeTmdbLanguage(language)}"
+        return cardCache[cacheKey]?.enrichment ?: fetchEnrichment(tmdbId, contentType, language, cardOnly = true)
     }
 
     suspend fun fetchEnrichment(
         tmdbId: String,
         contentType: ContentType,
         language: String = "en"
+    ): TmdbEnrichment? = fetchEnrichment(tmdbId, contentType, language, cardOnly = false)
+
+    private suspend fun fetchEnrichment(
+        tmdbId: String,
+        contentType: ContentType,
+        language: String,
+        cardOnly: Boolean
     ): TmdbEnrichment? =
         withContext(ioDispatcher) {
             val normalizedLanguage = normalizeTmdbLanguage(language)
-            val cacheKey = "$tmdbId:${contentType.name}:$normalizedLanguage"
-            enrichmentCache[cacheKey]?.let { return@withContext it }
-            enrichmentInFlight[cacheKey]?.let { return@withContext it.await() }
-
+            val titleKey = "$tmdbId:${contentType.name}:$normalizedLanguage"
+            enrichmentCache[titleKey]?.let { return@withContext it }
+            val cacheKey = if (cardOnly) "$titleKey:card" else titleKey
+            val known = if (cardOnly) null else cardCache[titleKey]
             val numericId = tmdbId.toIntOrNull() ?: return@withContext null
             val requestDeferred = CompletableDeferred<TmdbEnrichment?>()
-            enrichmentInFlight.putIfAbsent(cacheKey, requestDeferred)?.let { existing ->
-                return@withContext existing.await()
+            while (true) {
+                val asked = (if (cardOnly) enrichmentInFlight[titleKey] else null)
+                    ?: enrichmentInFlight.putIfAbsent(cacheKey, requestDeferred)
+                    ?: break
+                try {
+                    return@withContext asked.await()
+                } catch (left: CancellationException) {
+                    // Whoever asked first left before the answer came. It is still wanted here.
+                    ensureActive()
+                    enrichmentInFlight.values.remove(asked)
+                }
             }
             val tmdbType = when (contentType) {
                 ContentType.SERIES, ContentType.TV -> "tv"
@@ -104,10 +144,27 @@ class TmdbMetadataService(
                     append(",en,null")
                 }
 
+                val card = if (!cardOnly) null else when (tmdbType) {
+                    "tv" -> tmdbApi.getTvCard(numericId, TMDB_API_KEY, normalizedLanguage, includeImageLanguage)
+                    else -> tmdbApi.getMovieCard(numericId, TMDB_API_KEY, normalizedLanguage, includeImageLanguage)
+                }.body()
+
                 // Fetch details, credits, images, alt titles, and trailers in parallel
-                val (details, credits, images, ageRating, altTitles, trailers) = coroutineScope {
-                    val detailsDeferred = async {
+                val (details, credits, images, ageRating, altTitles, trailers) = if (cardOnly) {
+                    Sextuple(
+                        card,
+                        null,
+                        card?.images,
                         when (tmdbType) {
+                            "tv" -> selectTvAgeRating(card?.contentRatings?.results.orEmpty(), normalizedLanguage)
+                            else -> selectMovieAgeRating(card?.releaseDates?.results.orEmpty(), normalizedLanguage)
+                        },
+                        emptyList(),
+                        emptyList()
+                    )
+                } else coroutineScope {
+                    val detailsDeferred = async {
+                        known?.details ?: when (tmdbType) {
                             "tv" -> tmdbApi.getTvDetails(numericId, TMDB_API_KEY, normalizedLanguage)
                             else -> tmdbApi.getMovieDetails(numericId, TMDB_API_KEY, normalizedLanguage)
                         }.body()
@@ -122,13 +179,14 @@ class TmdbMetadataService(
                         }
                     }
                     val imagesDeferred = async {
-                        when (tmdbType) {
+                        // The logo is all that is taken from them, and the card already chose it.
+                        if (known != null) null else when (tmdbType) {
                             "tv" -> tmdbApi.getTvImages(numericId, TMDB_API_KEY, includeImageLanguage)
                             else -> tmdbApi.getMovieImages(numericId, TMDB_API_KEY, includeImageLanguage)
                         }.body()
                     }
                     val ageRatingDeferred = async {
-                        when (tmdbType) {
+                        if (known != null) known.ageRating else when (tmdbType) {
                             "tv" -> {
                                 val ratings = tmdbApi.getTvContentRatings(numericId, TMDB_API_KEY).body()?.results.orEmpty()
                                 selectTvAgeRating(ratings, normalizedLanguage)
@@ -166,7 +224,7 @@ class TmdbMetadataService(
                     )
                 }
 
-                val needsCastEnglishFallback = !normalizedLanguage.startsWith("en") &&
+                val needsCastEnglishFallback = !cardOnly && !normalizedLanguage.startsWith("en") &&
                     !normalizedLanguage.startsWith("ja") &&
                     !normalizedLanguage.startsWith("ko") &&
                     !normalizedLanguage.startsWith("zh") &&
@@ -311,7 +369,7 @@ class TmdbMetadataService(
                     selectBestLocalizedImagePath(it, normalizedLanguage)
                 }
 
-                val logo = buildImageUrl(logoPath, size = "w500")
+                val logo = known?.enrichment?.logo ?: buildImageUrl(logoPath, size = "w500")
 
                 val castMembers = credits?.cast
                     .orEmpty()
@@ -498,7 +556,11 @@ class TmdbMetadataService(
                     alternativeTitles = altTitles,
                     trailers = trailers
                 )
-                enrichmentCache[cacheKey] = enrichment
+                if (cardOnly) {
+                    details?.let { cardCache[titleKey] = CardParts(it.copy(images = null), ageRating, enrichment) }
+                } else {
+                    enrichmentCache[titleKey] = enrichment
+                }
                 requestDeferred.complete(enrichment)
                 enrichment
             } catch (e: CancellationException) {
@@ -598,6 +660,30 @@ class TmdbMetadataService(
                     .thenByDescending { it.publishedAt.orEmpty() }
             )
             .toList()
+    }
+
+    /** The texts and the picture of one episode, without asking for the rest of its season. */
+    suspend fun fetchOneEpisode(
+        tmdbId: String,
+        season: Int,
+        episode: Int,
+        language: String = "en"
+    ): TmdbEpisodeEnrichment? = withContext(ioDispatcher) {
+        val normalizedLanguage = normalizeTmdbLanguage(language)
+        episodeCache["$tmdbId:$season:$normalizedLanguage"]?.let { return@withContext it[season to episode] }
+        val cacheKey = "$tmdbId:$season:$episode:$normalizedLanguage"
+        oneEpisodeCache[cacheKey]?.let { return@withContext it }
+        val numericId = tmdbId.toIntOrNull() ?: return@withContext null
+        try {
+            tmdbApi.getTvEpisode(numericId, season, episode, TMDB_API_KEY, normalizedLanguage).body()
+                ?.toEnrichment(seasonPoster = null)
+                ?.also { oneEpisodeCache[cacheKey] = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to fetch TMDB episode: ${e.message}")
+            null
+        }
     }
 
     suspend fun fetchEpisodeEnrichment(

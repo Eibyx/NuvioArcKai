@@ -659,7 +659,7 @@ internal fun HomeViewModel.onItemFocusPipeline(item: MetaPreview) {
                 val tmdbId = runCatching { tmdbService.ensureTmdbId(item.id, item.apiType) }.getOrNull()
                 if (tmdbId != null) async {
                     runCatching {
-                        tmdbMetadataService.fetchEnrichment(
+                        tmdbMetadataService.fetchCard(
                             tmdbId = tmdbId,
                             contentType = item.type,
                             language = currentTmdbSettings.language
@@ -770,7 +770,7 @@ internal fun HomeViewModel.preloadAdjacentItemPipeline(item: MetaPreview) {
                 val tmdbId = runCatching { tmdbService.ensureTmdbId(item.id, item.apiType) }.getOrNull()
                 if (tmdbId != null) async {
                     runCatching {
-                        tmdbMetadataService.fetchEnrichment(
+                        tmdbMetadataService.fetchCard(
                             tmdbId = tmdbId,
                             contentType = item.type,
                             language = currentTmdbSettings.language

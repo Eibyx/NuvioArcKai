@@ -65,6 +65,35 @@ interface TmdbApi {
         @Query("language") language: String? = null
     ): Response<TmdbDetailsResponse>
 
+    /** Title, synopsis, pictures and age rating in one answer, without the people or the videos. */
+    @GET("movie/{movie_id}")
+    suspend fun getMovieCard(
+        @Path("movie_id") movieId: Int,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String,
+        @Query("include_image_language") includeImageLanguage: String,
+        @Query("append_to_response") append: String = "images,release_dates"
+    ): Response<TmdbDetailsResponse>
+
+    @GET("tv/{tv_id}")
+    suspend fun getTvCard(
+        @Path("tv_id") tvId: Int,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String,
+        @Query("include_image_language") includeImageLanguage: String,
+        @Query("append_to_response") append: String = "images,content_ratings"
+    ): Response<TmdbDetailsResponse>
+
+    /** One episode; its season brings the whole crew and the guests of every one of them. */
+    @GET("tv/{tv_id}/season/{season_number}/episode/{episode_number}")
+    suspend fun getTvEpisode(
+        @Path("tv_id") tvId: Int,
+        @Path("season_number") seasonNumber: Int,
+        @Path("episode_number") episodeNumber: Int,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String
+    ): Response<TmdbEpisode>
+
     @GET("movie/{movie_id}/credits")
     suspend fun getMovieCredits(
         @Path("movie_id") movieId: Int,
@@ -443,7 +472,11 @@ data class TmdbDetailsResponse(
     @Json(name = "last_air_date") val lastAirDate: String? = null,
     @Json(name = "status") val status: String? = null,
     @Json(name = "belongs_to_collection") val belongsToCollection: TmdbCollectionSummary? = null,
-    @Json(name = "seasons") val seasons: List<TmdbSeasonSummary>? = null
+    @Json(name = "seasons") val seasons: List<TmdbSeasonSummary>? = null,
+    // Only in the answers of getMovieCard and getTvCard.
+    @Json(name = "images") val images: TmdbImagesResponse? = null,
+    @Json(name = "release_dates") val releaseDates: TmdbMovieReleaseDatesResponse? = null,
+    @Json(name = "content_ratings") val contentRatings: TmdbTvContentRatingsResponse? = null
 )
 
 @JsonClass(generateAdapter = true)

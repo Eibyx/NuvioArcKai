@@ -3,6 +3,12 @@ package com.nuvio.tv.ui.components
 import com.nuvio.tv.ui.screens.home.continueWatchingItemKey
 
 import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +72,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.tv.material3.Border
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
 import com.nuvio.tv.ui.screens.home.ContinueWatchingItem
@@ -1187,20 +1193,15 @@ fun ContinueWatchingOptionsDialog(
     NuvioDialog(
         onDismiss = onDismiss,
         title = title,
-        subtitle = stringResource(R.string.cw_dialog_subtitle)
+        subtitle = stringResource(R.string.cw_dialog_subtitle),
+        contentSpacing = MENU_GAP
     ) {
-        Button(
+        MenuOption(
+            name = stringResource(R.string.cw_action_go_to_details),
+            icon = Icons.Outlined.Info,
             onClick = onDetails,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(detailsFocusRequester),
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
-        ) {
-            Text(stringResource(R.string.cw_action_go_to_details))
-        }
+            modifier = Modifier.focusRequester(detailsFocusRequester)
+        )
 
         com.nuvio.tv.ui.components.posteroptions.ChooseArtworkButton(
             onClick = {
@@ -1210,54 +1211,22 @@ fun ContinueWatchingOptionsDialog(
         )
 
         if (showPlayManually && isPlayEnabled) {
-            Button(
-                onClick = onPlayManually,
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.play_manually))
-            }
+            MenuOption(stringResource(R.string.play_manually), Icons.Outlined.PlayArrow, onPlayManually)
         }
 
         if (item is ContinueWatchingItem.InProgress && isPlayEnabled) {
-            Button(
-                onClick = onStartFromBeginning,
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.cw_action_start_from_beginning))
-            }
+            MenuOption(
+                name = stringResource(R.string.cw_action_start_from_beginning),
+                icon = Icons.Outlined.Replay,
+                onClick = onStartFromBeginning
+            )
         }
 
         if (item.canMarkWatched()) {
-            Button(
-                onClick = onMarkWatched,
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.hero_mark_watched))
-            }
+            MenuOption(stringResource(R.string.hero_mark_watched), Icons.Outlined.Check, onMarkWatched)
         }
 
-        Button(
-            onClick = onRemove,
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            ),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(stringResource(R.string.cw_action_remove))
-        }
+        MenuOption(stringResource(R.string.cw_action_remove), Icons.Outlined.DeleteOutline, onRemove)
     }
 }
 

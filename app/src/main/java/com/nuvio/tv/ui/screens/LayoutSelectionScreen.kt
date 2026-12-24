@@ -36,7 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -192,7 +192,7 @@ private fun LayoutOptionCard(
             )
         ),
         shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.xl)),
-        scale = CardDefaults.scale(focusedScale = 1.03f)
+        scale = CardDefaults.scale(focusedScale = 1.03f, pressedScale = 1.03f)
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Column(

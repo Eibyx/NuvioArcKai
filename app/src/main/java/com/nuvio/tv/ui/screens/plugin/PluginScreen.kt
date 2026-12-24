@@ -83,7 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -439,7 +439,7 @@ private fun PluginStreamGroupingCard(
             )
         ),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f)
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f, pressedScale = 1.01f)
     ) {
         Row(
             modifier = Modifier
@@ -505,7 +505,7 @@ private fun PluginsEnabledCard(
             )
         ),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f)
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f, pressedScale = 1.01f)
     ) {
         Row(
             modifier = Modifier
@@ -598,7 +598,7 @@ private fun AddRepositoryInline(
                         )
                     ),
                     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f)
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f)
                 ) {
                     Box(modifier = Modifier.padding(NuvioTheme.spacing.md)) {
                         BasicTextField(
@@ -712,7 +712,7 @@ private fun ManageFromPhoneCard(
             )
         ),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(18.dp)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f)
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f, pressedScale = 1.01f)
     ) {
         Row(
             modifier = Modifier
@@ -796,6 +796,7 @@ private fun ConfirmRepoChangesDialog(
         contentAlignment = Alignment.Center
     ) {
         Surface(
+            scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.03f, pressedScale = 1.03f),
             onClick = { },
             modifier = Modifier
                 .width(560.dp)
@@ -910,6 +911,7 @@ private fun ConfirmRepoChangesDialog(
                         horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
                     ) {
                         Surface(
+                            scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.03f, pressedScale = 1.03f),
                             onClick = onReject,
                             modifier = Modifier.semantics { role = Role.Button },
                             colors = ClickableSurfaceDefaults.colors(
@@ -943,6 +945,7 @@ private fun ConfirmRepoChangesDialog(
                         }
 
                         Surface(
+                            scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.03f, pressedScale = 1.03f),
                             onClick = onConfirm,
                             modifier = Modifier
                                 .focusRequester(focusRequester)
@@ -993,6 +996,7 @@ private fun ConfirmScraperEnableDialog(
         contentAlignment = Alignment.Center
     ) {
         Surface(
+            scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.03f, pressedScale = 1.03f),
             onClick = { },
             modifier = Modifier.width(560.dp),
             colors = ClickableSurfaceDefaults.colors(
@@ -1023,6 +1027,7 @@ private fun ConfirmScraperEnableDialog(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)) {
                     Surface(
+                        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.03f, pressedScale = 1.03f),
                         onClick = onDismiss,
                         modifier = Modifier.semantics { role = Role.Button },
                         colors = ClickableSurfaceDefaults.colors(
@@ -1056,6 +1061,7 @@ private fun ConfirmScraperEnableDialog(
                     }
 
                     Surface(
+                        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.03f, pressedScale = 1.03f),
                         onClick = onConfirm,
                         modifier = Modifier
                             .focusRequester(focusRequester)
@@ -1189,7 +1195,7 @@ private fun RepositoryCard(
                             )
                         ),
                         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f)
+                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm),
@@ -1397,7 +1403,7 @@ private fun ScraperCard(
                                 )
                             ),
                             shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-                            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f)
+                            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1428,6 +1434,7 @@ private fun ScraperCard(
                     if (testDiagnostics != null && testDiagnostics.steps.isNotEmpty()) {
                         var diagnosticsExpanded by remember { mutableStateOf(false) }
                         Surface(
+                            scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.03f, pressedScale = 1.03f),
                             onClick = { diagnosticsExpanded = !diagnosticsExpanded },
                             colors = ClickableSurfaceDefaults.colors(
                                 containerColor = NuvioTheme.colors.Surface,
@@ -1595,6 +1602,7 @@ private fun MessageOverlay(
             val message = successMessage ?: errorMessage ?: ""
 
             Surface(
+                scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.03f, pressedScale = 1.03f),
                 onClick = { },
                 colors = ClickableSurfaceDefaults.colors(
                     containerColor = if (isSuccess)

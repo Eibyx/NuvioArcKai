@@ -106,11 +106,13 @@ private fun ColumnScope.PlexCodeStep(state: PlexSignInState, onNewCode: () -> Un
         state.codePhase == PlexCodePhase.STARTING || pin == null ->
             ServerSignInStatus(stringResource(R.string.servers_code_starting), loading = true)
         else -> ServerSignInCode(
+            server = "Plex",
             instructions = stringResource(R.string.plex_code_instructions, PlexAccountClient.LINK_PAGE),
             link = "https://${PlexAccountClient.LINK_PAGE}?pin=${pin.code}",
             code = pin.code,
             page = PlexAccountClient.LINK_PAGE,
-            waiting = stringResource(R.string.plex_code_waiting)
+            waiting = stringResource(R.string.plex_code_waiting),
+            onCancel = onCancel
         )
     }
     SettingsDialogActionRow(horizontalAlignment = Alignment.CenterHorizontally) {

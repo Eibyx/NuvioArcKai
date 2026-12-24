@@ -5,22 +5,18 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.font.FontWeight
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
-import com.nuvio.tv.core.qr.QrCodeGenerator
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.data.anilist.AniListTvState
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.kai.KaiQrWindow
 import com.nuvio.tv.ui.theme.NuvioTheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
@@ -29,10 +25,21 @@ internal fun AniListAccountDialog(state: AniListTvState, onConnect: () -> Unit, 
     onSync: () -> Unit, onDismiss: () -> Unit, onConnectWithPhone: () -> Unit = {}) {
     // NuvioArcKai: the Auth Pin page on the TV (pinPageUrl) or LiteOG's optional HTTPS relay (authorizationUrl).
     val qrTarget = state.pinPageUrl ?: state.authorizationUrl
-    val qr by produceState<android.graphics.Bitmap?>(null, qrTarget) {
-        value = qrTarget?.let { url -> withContext(Dispatchers.Default) {
-            runCatching { QrCodeGenerator.generate(url, 640, margin = 4) }.getOrNull()
-        } }
+    if (qrTarget != null && !state.connected) {
+        KaiQrWindow(
+            title = tr("Conectar AniList", "Connect AniList"),
+            steps = if (state.pinPageUrl != null) listOf(
+                tr("Con el celular en el mismo Wi-Fi que la TV (uno de confianza, como el de tu casa), apunta la cámara al código. Se abre una página.", "With your phone on the same Wi-Fi as the TV (one you trust, like your home's), point the camera at the code. A page opens."),
+                tr("Toca «Abrir AniList», entra a tu cuenta y autoriza a Nuvio. Copia entero el texto largo que te muestra.", "Tap “Open AniList”, sign in and authorize Nuvio. Copy all of the long text it shows."),
+                tr("Vuelve a la página, escribe este código, pega el texto y envíalo a la TV:", "Go back to the page, type this code, paste the text and send it to the TV:")
+            ) else listOf(stringResource(R.string.anilist_phone_instructions)),
+            link = qrTarget,
+            address = state.pinPageUrl,
+            code = state.pinCode?.chunked(3)?.joinToString(" "),
+            status = state.error ?: tr("Esperando a tu celular…", "Waiting for your phone…"),
+            onClose = onDismiss
+        )
+        return
     }
     NuvioDialog(onDismiss = onDismiss, title = stringResource(R.string.anilist_name),
         subtitle = stringResource(R.string.anilist_description), width = 620.dp, suppressFirstKeyUp = false) {
@@ -50,25 +57,7 @@ internal fun AniListAccountDialog(state: AniListTvState, onConnect: () -> Unit, 
             }
             if (!state.configured) Text(stringResource(R.string.anilist_missing_config))
             state.error?.let { Text(it) }
-            qr?.let { bitmap ->
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Image(bitmap.asImageBitmap(), stringResource(R.string.anilist_qr_description), Modifier.size(220.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (state.pinPageUrl != null) {
-                            Text(stringResource(R.string.kai_anilist_pin_instructions))
-                            state.pinCode?.let { code ->
-                                Text(stringResource(R.string.kai_anilist_pin_code, code.chunked(3).joinToString(" ")),
-                                    fontSize = 30.sp, fontWeight = FontWeight.Bold, color = NuvioTheme.colors.TextPrimary)
-                            }
-                            Text(state.pinPageUrl, color = NuvioTheme.colors.TextTertiary)
-                            Text(stringResource(R.string.kai_anilist_pin_trusted_network), color = NuvioTheme.colors.TextSecondary)
-                        } else {
-                            Text(stringResource(R.string.anilist_phone_instructions))
-                        }
-                    }
-                }
-            }
-            if (!state.connected && !state.pinAvailable && qr == null)
+            if (!state.connected && !state.pinAvailable)
                 Text(stringResource(R.string.kai_anilist_pin_unavailable), color = NuvioTheme.colors.TextTertiary)
             if (!state.connected && state.configured && !com.nuvio.tv.data.anilist.AniListConfig.usesPhonePairing)
                 Text(stringResource(R.string.anilist_tv_browser_instructions), color = NuvioTheme.colors.TextSecondary)
@@ -82,7 +71,7 @@ internal fun AniListAccountDialog(state: AniListTvState, onConnect: () -> Unit, 
                 if (state.connected) {
                     SettingsDialogActionButton(stringResource(R.string.anilist_sync_now), onSync)
                     SettingsDialogActionButton(stringResource(R.string.anilist_disconnect), onDisconnect)
-                } else if (state.authorizationUrl == null && state.webAuthorizationUrl == null && state.pinPageUrl == null) {
+                } else if (state.webAuthorizationUrl == null) {
                     if (state.pinAvailable) {
                         SettingsDialogActionButton(stringResource(R.string.kai_anilist_connect_phone), onConnectWithPhone, primary = true)
                     }

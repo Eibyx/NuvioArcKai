@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.outlined.BugReport
-import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Home
@@ -36,7 +35,6 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PlayCircle
-import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -106,17 +104,15 @@ private sealed interface ExperienceModeLoadState {
 }
 
 internal fun settingsSection(category: SettingsCategory): SettingsSectionSpec = when (category) {
-    SettingsCategory.PROFILE -> SettingsSectionSpec(category, tr("Perfil", "Profile"), Icons.Outlined.Person)
+    SettingsCategory.PROFILE -> SettingsSectionSpec(category, tr("Cuenta y perfiles", "Account and profiles"), Icons.Outlined.Person)
     SettingsCategory.APPEARANCE -> SettingsSectionSpec(category, tr("Apariencia", "Appearance"), Icons.Outlined.Palette)
     SettingsCategory.HOME -> SettingsSectionSpec(category, tr("Inicio", "Home"), Icons.Outlined.Home)
     SettingsCategory.DETAILS -> SettingsSectionSpec(category, tr("Detalles", "Details"), Icons.Outlined.Description)
     SettingsCategory.PLAYBACK -> SettingsSectionSpec(category, tr("Reproducción", "Playback"), Icons.Outlined.PlayCircle)
-    SettingsCategory.SUBTITLES -> SettingsSectionSpec(category, tr("Subtítulos y letras", "Subtitles and fonts"), Icons.Outlined.Subtitles)
-    SettingsCategory.CLOUD -> SettingsSectionSpec(category, tr("TorBox y nube", "TorBox and cloud"), Icons.Outlined.Cloud)
     SettingsCategory.PHONE -> SettingsSectionSpec(category, tr("Mi celular", "My phone"), Icons.Outlined.PhoneAndroid)
-    SettingsCategory.TRACKING -> SettingsSectionSpec(category, tr("AniList y Trakt", "AniList and Trakt"), Icons.Outlined.Sync)
-    SettingsCategory.ADDONS -> SettingsSectionSpec(category, tr("Complementos", "Add-ons"), Icons.Outlined.Extension)
-    SettingsCategory.NETWORK -> SettingsSectionSpec(category, tr("Red y memoria", "Network"), Icons.Outlined.NetworkCheck)
+    SettingsCategory.TRACKING -> SettingsSectionSpec(category, tr("Seguimiento", "Tracking"), Icons.Outlined.Sync)
+    SettingsCategory.ADDONS -> SettingsSectionSpec(category, addonsAndServices(), Icons.Outlined.Extension)
+    SettingsCategory.NETWORK -> SettingsSectionSpec(category, tr("Red y memoria", "Network and memory"), Icons.Outlined.NetworkCheck)
     SettingsCategory.ABOUT -> SettingsSectionSpec(category, tr("Acerca de", "About"), Icons.Outlined.Info)
     SettingsCategory.DEBUG -> SettingsSectionSpec(category, tr("Pruebas", "Tests"), Icons.Outlined.BugReport)
 }
@@ -360,7 +356,7 @@ fun SettingsScreen(
                 Column(
                     modifier = Modifier
                         .padding(vertical = 21.dp)
-                        .width(212.dp)
+                        .width(254.dp)
                         .fillMaxHeight()
                         .settingsPanel()
                         .padding(horizontal = 11.dp)
@@ -538,17 +534,9 @@ private fun SettingsDetailPane(
         SettingsCategory.PLAYBACK -> if (isEssentialMode) {
             EssentialPlaybackSettingsContent(initialFocusRequester = focusRequester)
         } else {
-            PlaybackSettingsContent(part = PlaybackPart.PLAYBACK, initialFocusRequester = focusRequester)
+            PlaybackSettingsContent(initialFocusRequester = focusRequester)
         }
-        SettingsCategory.SUBTITLES -> PlaybackSettingsContent(
-            part = PlaybackPart.SUBTITLES,
-            initialFocusRequester = focusRequester
-        )
-        SettingsCategory.CLOUD -> CloudSettingsContent(initialFocusRequester = focusRequester)
-        SettingsCategory.PHONE -> PhoneSettingsContent(
-            onNavigateToAddons = onNavigateToAddons,
-            initialFocusRequester = focusRequester
-        )
+        SettingsCategory.PHONE -> PhoneSettingsContent(initialFocusRequester = focusRequester)
         SettingsCategory.TRACKING -> TrackingSettingsContent(initialFocusRequester = focusRequester)
         SettingsCategory.ADDONS -> AddonsSettingsContent(
             onNavigateToAddons = onNavigateToAddons,

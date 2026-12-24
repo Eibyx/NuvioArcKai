@@ -45,6 +45,8 @@ internal class SettingsPage(
     val name: String,
     val explanation: String,
     val icon: ImageVector? = null,
+    /** The heading it goes under, with the pages next to it that say the same. */
+    val group: String? = null,
     @param:RawRes val logo: Int? = null,
     val value: String? = null,
     val tag: String? = null,
@@ -111,6 +113,7 @@ internal fun SettingsPages(
     SettingsScroll(title = title, explanation = explanation) {
         before?.invoke(this, if (restored == null) entry else Modifier)
         pages.forEachIndexed { index, page ->
+            if (page.group != null && page.group != pages.getOrNull(index - 1)?.group) SettingsBlockTitle(page.group)
             SettingsActionRow(
                 title = page.name,
                 subtitle = page.explanation,

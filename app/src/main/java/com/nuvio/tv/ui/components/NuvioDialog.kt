@@ -7,6 +7,9 @@ import com.nuvio.tv.ui.util.contentTextDirection
 
 import android.os.SystemClock
 import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
@@ -50,7 +55,8 @@ fun NuvioDialog(
     width: Dp = 520.dp,
     titleTextAlign: TextAlign = TextAlign.Start,
     suppressFirstKeyUp: Boolean = true,
-    usePlatformDefaultWidth: Boolean = true,
+    /** With true Android caps the window at about half of a TV, whatever [width] says. */
+    usePlatformDefaultWidth: Boolean = false,
     containerBrush: Brush? = null,
     containerBorderColor: Color? = null,
     containerBorderWidth: Dp = NuvioTheme.spacing.hairline,
@@ -74,8 +80,15 @@ fun NuvioDialog(
         properties = DialogProperties(usePlatformDefaultWidth = usePlatformDefaultWidth)
     ) {
         AmbientDialogEffect(onDismiss)
+        // It rises into its place while it comes in.
+        val arrival = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { arrival.animateTo(1f, tween(240, easing = LinearOutSlowInEasing)) }
         Box(
             modifier = Modifier
+                .graphicsLayer {
+                    alpha = arrival.value
+                    translationY = (1f - arrival.value) * 22.dp.toPx()
+                }
                 .width(width)
                 .heightIn(max = maxDialogHeight)
                 .clip(containerShape)

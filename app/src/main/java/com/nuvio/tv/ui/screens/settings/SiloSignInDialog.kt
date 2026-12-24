@@ -144,11 +144,15 @@ private fun ColumnScope.SiloCodeStep(state: SiloSignInState, flow: SiloSignInFlo
         state.codePhase == SiloCodePhase.STARTING || code == null ->
             ServerSignInStatus(stringResource(R.string.servers_code_starting), loading = true)
         else -> ServerSignInCode(
+            server = "Silo",
             instructions = stringResource(R.string.silo_code_instructions),
             link = code.linkWithCode,
             code = code.shownCode,
             page = code.link.substringAfter("://"),
-            waiting = stringResource(R.string.silo_code_waiting)
+            waiting = stringResource(R.string.silo_code_waiting),
+            onCancel = onCancel,
+            moreText = if (server?.passwordSignIn == true) stringResource(R.string.silo_use_password) else null,
+            onMore = flow::usePassword
         )
     }
     SettingsDialogActionRow(horizontalAlignment = Alignment.CenterHorizontally) {

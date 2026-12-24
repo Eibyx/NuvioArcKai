@@ -1,5 +1,9 @@
 package com.nuvio.tv.ui.kai
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.State
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -247,6 +251,33 @@ fun Modifier.kaiRing(brush: Brush, shape: Shape, visible: () -> Float, width: Dp
         }
     }
 
+/** Lights the whole piece up while it is pressed, in the drawing alone. */
+internal fun Modifier.kaiLight(shape: Shape, amount: () -> Float): Modifier = drawWithCache {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    onDrawWithContent {
+        drawContent()
+        val alpha = amount()
+        if (alpha > 0f) drawOutline(outline, Color.White, alpha = alpha)
+    }
+}
+
+/**
+ * The light of a press: it comes on at once and goes out by itself. Holding OK opens a menu over the
+ * piece, and the key is let go there: waiting for the release would leave it lit.
+ */
+@Composable
+internal fun rememberPressLight(presses: Int): State<Float> {
+    val light = remember { Animatable(0f) }
+    LaunchedEffect(presses) {
+        if (presses == 0) return@LaunchedEffect
+        light.animateTo(PRESS_LIGHT, tween(80, easing = KaiEaseOut))
+        light.animateTo(0f, tween(520, easing = KaiEaseOut))
+    }
+    return light.asState()
+}
+
+private const val PRESS_LIGHT = 0.2f
+
 internal val KaiRingWidth = 2.4.dp
 
 /**
@@ -286,10 +317,14 @@ fun KaiPressable(
     val latestOnFocus by rememberUpdatedState(onFocus)
     val latestOnLongClick by rememberUpdatedState(onLongClick)
     val lift = animateFloatAsState(
-        targetValue = if (focused && !pressed) 1f else 0f,
+        targetValue = if (focused) 1f else 0f,
         animationSpec = tween(if (focused) 240 else 160, easing = KaiEaseOut),
         label = "lift"
     )
+    // It lights up when it is pressed and keeps its size: shrinking looked like a fault.
+    val presses = remember { mutableIntStateOf(0) }
+    LaunchedEffect(pressed) { if (pressed) presses.intValue++ }
+    val light = rememberPressLight(presses.intValue)
     val ringAlpha = animateFloatAsState(
         targetValue = if (focused) 1f else 0f,
         animationSpec = tween(140),
@@ -332,6 +367,7 @@ fun KaiPressable(
                 scaleX = scale
                 scaleY = scale
             }
+            .kaiLight(shape) { light.value }
             .then(if (ring) Modifier.kaiRing(brush, shape, { ringAlpha.value }) else Modifier),
         contentAlignment = contentAlignment
     ) {

@@ -58,7 +58,6 @@ import com.nuvio.tv.core.util.ANY_FOUR_DIGIT_REGEX
 import com.nuvio.tv.core.util.YEAR_REGEX
 import com.nuvio.tv.core.util.withAppLocale
 import com.nuvio.tv.core.util.isUnreleased
-import com.nuvio.tv.core.util.selectEpisodeReleaseValue
 import java.time.LocalDate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -1121,7 +1120,29 @@ class MetaDetailsViewModel @Inject constructor(
 
     private suspend fun applyMetaWithEnrichment(meta: Meta) {
         if (!isServerItem) loadMoreLikeThisAsync(meta)
-        val enriched = if (isServerItem) meta else enrichMeta(meta)
+        // The cast of a long series and its episodes can take seconds. The page opens with its title,
+        // synopsis and pictures, which the home already has, and they come in later.
+        val settings = tmdbSettingsDataStore.settings.first()
+        val seasons = if (isServerItem || !settings.asksForEpisodes(meta)) emptyList() else seasonsToAsk(
+            videos = meta.videos,
+            onScreen = _uiState.value.nextToWatch?.nextSeason ?: findPreferredDefaultEpisode(meta)?.season,
+            everySeason = settings.useSeasonPosters
+        )
+        askedSeasons = seasons.toSet()
+        val details = if (isServerItem) null else viewModelScope.async {
+            try {
+                enrichMeta(meta, seasons)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "The details of ${meta.id} did not come: ${error.message}")
+                meta
+            }
+        }
+        val complete = details?.let { withTimeoutOrNull(TITLE_DETAILS_WAIT_MS) { it.await() } }
+        val enriched = complete ?: if (details == null) meta else {
+            withTimeoutOrNull(TITLE_DETAILS_WAIT_MS) { enrichMeta(meta, emptyList(), cardOnly = true) } ?: meta
+        }
 
         syncEffectiveContentId(enriched)
         val cachedNextToWatch = metaDetailsSessionState.getNextToWatch(
@@ -1139,6 +1160,11 @@ class MetaDetailsViewModel @Inject constructor(
             initialNextToWatch = cachedNextToWatch,
             cachedMdbListRatings = cachedMdbListRatings
         )
+
+        if (details != null && complete == null) {
+            viewModelScope.launch { completeMeta(details.await(), seasons) }
+        }
+        fillInSeasonsOnScreen(meta.id)
 
         val contentId = _effectiveContentId.value
 
@@ -1168,7 +1194,60 @@ class MetaDetailsViewModel @Inject constructor(
         val watchedEpisodes = watchedDeferred.await()
         val precomputedNextToWatch = computeNextToWatch(enriched, progressMap, watchedEpisodes)
         updateNextToWatch(precomputedNextToWatch)
+        if (details != null && complete == null) {
+            updateNextToWatch(computeNextToWatch(details.await(), progressMap, watchedEpisodes))
+        }
     }
+
+    /** The cast, the studios and the episodes, on the page that is already open. */
+    private fun completeMeta(late: Meta, seasons: List<Int>) {
+        val before = _uiState.value
+        _uiState.update { state ->
+            val shown = state.meta?.takeIf { it.id == late.id } ?: return@update state
+            val meta = withHandoffTrailer(late).copy(videos = episodesAfterLateDetails(shown.videos, late.videos, seasons))
+            state.copy(meta = meta, episodesForSeason = getEpisodesForSeason(meta, state.selectedSeason))
+        }
+        // The search for the trailer began without the ones that have just arrived.
+        if (before.trailerUrl == null && before.meta?.trailerYtIds.isNullOrEmpty() && late.trailerYtIds.isNotEmpty()) {
+            fetchTrailerUrl()
+        }
+    }
+
+    /** Seasons whose texts and pictures were already asked for. */
+    private var askedSeasons: Set<Int> = emptySet()
+    private var seasonDetailsJob: Job? = null
+
+    /** Asks for the episodes of each season when it is the one on screen. */
+    private fun fillInSeasonsOnScreen(metaId: String) {
+        seasonDetailsJob?.cancel()
+        if (isServerItem) return
+        seasonDetailsJob = viewModelScope.launch {
+            _uiState.map { it.selectedSeason }.distinctUntilChanged().collect { season ->
+                val meta = _uiState.value.meta?.takeIf { it.id == metaId } ?: return@collect
+                if (season in askedSeasons || meta.videos.none { it.season == season }) return@collect
+                val settings = tmdbSettingsDataStore.settings.first()
+                if (!settings.enabled || !settings.asksForEpisodes(meta)) return@collect
+                askedSeasons = askedSeasons + season
+                launch {
+                    val tmdbId = tmdbIdOf(meta) ?: return@launch
+                    val details = tmdbMetadataService.fetchEpisodeEnrichment(tmdbId, listOf(season), settings.language)
+                    if (details.isEmpty()) return@launch
+                    _uiState.update { state ->
+                        val shown = state.meta?.takeIf { it.id == metaId } ?: return@update state
+                        val updated = shown.copy(videos = shown.videos.withEpisodeDetails(details, settings))
+                        state.copy(meta = updated, episodesForSeason = getEpisodesForSeason(updated, state.selectedSeason))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun TmdbSettings.asksForEpisodes(meta: Meta): Boolean =
+        (useEpisodes || useSeasonPosters) && meta.apiType in listOf("series", "tv")
+
+    private suspend fun tmdbIdOf(meta: Meta): String? =
+        tmdbService.ensureTmdbId(meta.id, resolveTmdbContentType(meta).toApiString(), fallbackImdbId = meta.imdbId)
+            ?: tmdbService.ensureTmdbId(itemId, itemType, fallbackImdbId = meta.imdbId)
 
     private fun NextToWatch.resolveForMeta(meta: Meta): NextToWatch? {
         val isSeries = meta.apiType.equals("series", ignoreCase = true) ||
@@ -1680,31 +1759,24 @@ class MetaDetailsViewModel @Inject constructor(
         }
     }
 
-    private suspend fun enrichMeta(meta: Meta): Meta {
+    /** [seasons] are the ones to bring with their episodes. With [cardOnly], just what the home shows. */
+    private suspend fun enrichMeta(meta: Meta, seasons: List<Int>, cardOnly: Boolean = false): Meta {
         val settings = tmdbSettingsDataStore.settings.first()
         if (!settings.enabled) return meta
 
         val tmdbContentType = resolveTmdbContentType(meta)
-        val tmdbLookupType = tmdbContentType.toApiString()
-        val tmdbId = tmdbService.ensureTmdbId(meta.id, tmdbLookupType, fallbackImdbId = meta.imdbId)
-            ?: tmdbService.ensureTmdbId(itemId, itemType, fallbackImdbId = meta.imdbId)
-            ?: return meta
-
-        val isSeries = meta.apiType in listOf("series", "tv")
-        val needsEpisodes = (settings.useEpisodes || settings.useSeasonPosters) && isSeries
+        val tmdbId = tmdbIdOf(meta) ?: return meta
 
         // Fetch main enrichment and episode enrichment in parallel.
         val (enrichment, episodeMap) = coroutineScope {
             val main = async(Dispatchers.IO) {
-                tmdbMetadataService.fetchEnrichment(
-                    tmdbId = tmdbId,
-                    contentType = tmdbContentType,
-                    language = settings.language
-                )
+                // The card comes first, or is there already, and the rest of the details build on it.
+                val card = tmdbMetadataService.fetchCard(tmdbId, tmdbContentType, settings.language)
+                if (cardOnly) card else tmdbMetadataService.fetchEnrichment(tmdbId, tmdbContentType, settings.language)
             }
-            val episodes = if (needsEpisodes) {
+            val episodes = if (seasons.isNotEmpty()) {
                 async(Dispatchers.IO) {
-                    val seasonNumbers = meta.videos.mapNotNull { it.season }.distinct()
+                    val seasonNumbers = seasons
                     tmdbMetadataService.fetchEpisodeEnrichment(
                         tmdbId = tmdbId,
                         seasonNumbers = seasonNumbers,
@@ -1794,27 +1866,10 @@ class MetaDetailsViewModel @Inject constructor(
         }
 
         if (!episodeMap.isNullOrEmpty()) {
-            updated = updated.copy(
-                videos = meta.videos.map { video ->
-                    val key = if (video.season != null && video.episode != null) video.season to video.episode else null
-                    val ep = key?.let { episodeMap[it] }
-                    video.copy(
-                        title = if (settings.useEpisodes) ep?.title ?: video.title else video.title,
-                        overview = if (settings.useEpisodes) ep?.overview ?: video.overview else video.overview,
-                        released = selectEpisodeReleaseValue(
-                            addonReleased = video.released,
-                            tmdbAirDate = ep?.airDate,
-                            useTmdbReleaseDates = false
-                        ),
-                        thumbnail = if (settings.useEpisodes) ep?.thumbnail ?: video.thumbnail else video.thumbnail,
-                        runtime = if (settings.useEpisodes) ep?.runtimeMinutes ?: video.runtime else video.runtime,
-                        seasonPoster = if (settings.useSeasonPosters) ep?.seasonPoster ?: video.seasonPoster else video.seasonPoster
-                    )
-                }
-            )
+            updated = updated.copy(videos = meta.videos.withEpisodeDetails(episodeMap, settings))
         }
 
-        if (enrichment?.collectionId != null) {
+        if (enrichment?.collectionId != null && !cardOnly) {
             loadCollectionAsync(enrichment.collectionId, enrichment.collectionName, settings)
         }
 

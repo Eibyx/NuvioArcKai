@@ -744,3 +744,14 @@ internal fun ContinueWatchingItem.episode(): Int? {
         is ContinueWatchingItem.NextUp -> info.seedEpisode
     }
 }
+
+/** The longest the top of the home stays without the title in focus, waiting for its details. */
+internal const val HERO_DETAILS_WAIT_MS = 1_500L
+
+/** Whether the top of the home still keeps quiet instead of showing what the catalog already says. */
+internal fun heroStillWaits(
+    itemKnown: Boolean,
+    waitedEnough: Boolean,
+    detailsOnTheWay: Boolean,
+    detailsExpected: Boolean
+): Boolean = !itemKnown || (!waitedEnough && (detailsOnTheWay || detailsExpected))

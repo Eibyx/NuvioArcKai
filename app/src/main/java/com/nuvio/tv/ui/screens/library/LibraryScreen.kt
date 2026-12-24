@@ -443,7 +443,7 @@ fun LibraryScreen(
                         LibrarySourceMode.LOCAL -> null
                     }
                     if (service != null && !uiState.isTrackingAuthenticated) {
-                        LibraryNote(tr("Conecta tu cuenta de $service", "Connect your $service account"), tr("Entra a Ajustes, AniList y Trakt, y conecta $service para ver aquí tus listas.", "Go to Settings, AniList and Trakt, and connect $service to see your lists here."))
+                        LibraryNote(tr("Conecta tu cuenta de $service", "Connect your $service account"), tr("Entra a Ajustes, Seguimiento, y conecta $service para ver aquí tus listas.", "Go to Settings, Tracking, and connect $service to see your lists here."))
                     } else if (uiState.allItems.isEmpty()) {
                         LibraryNote(
                             tr("Tu biblioteca está vacía", "Your library is empty"),
@@ -590,11 +590,11 @@ fun LibraryScreen(
                         ) { LoadingIndicator() }
                         !uiState.cloudLibrary.isEnabled -> LibraryNote(
                             tr("Tu nube está apagada", "Your cloud is off"),
-                            tr("Enciéndela en Ajustes, TorBox y nube, para ver aquí todo lo que guardas.", "Turn it on in Settings, TorBox and cloud, to see everything you keep here.")
+                            tr("Enciéndela en Ajustes, Complementos y servicios, para ver aquí todo lo que guardas.", "Turn it on in Settings, Add-ons and services, to see everything you keep here.")
                         )
                         !uiState.cloudLibrary.hasConnectedProvider -> LibraryNote(
                             tr("Conecta tu TorBox", "Connect your TorBox"),
-                            tr("Entra a Ajustes, TorBox y nube, y pon la clave de tu cuenta. Aquí saldrán tus descargas.", "Go to Settings, TorBox and cloud, and enter the key of your account. Your downloads will show here.")
+                            tr("Entra a Ajustes, Complementos y servicios, y pon la clave de tu cuenta. Aquí saldrán tus descargas.", "Go to Settings, Add-ons and services, and enter the key of your account. Your downloads will show here.")
                         )
                         uiState.cloudSearchQuery.isNotBlank() -> LibraryNote(tr("No encontré ese archivo", "That file was not found"), tr("Prueba con menos letras o con otra parte del nombre.", "Try fewer letters or another part of the name."))
                         else -> LibraryNote(tr("Tu nube está vacía", "Your cloud is empty"), tr("Lo que descargues en TorBox aparecerá aquí, listo para ver.", "What you download on TorBox shows here, ready to watch."))

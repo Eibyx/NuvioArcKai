@@ -93,6 +93,7 @@ import com.nuvio.tv.ui.util.recompositionHighlighter
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -741,6 +742,17 @@ fun ModernHomeContent(
                 }
             }
 
+            // The title, its synopsis and its picture wait for the details so as not to change in front
+            // of the person, but only for a moment: a slow add-on left the top of the home empty.
+            val waitedForItemId = remember { mutableStateOf<String?>(null) }
+            // The rows are rebuilt while the catalogs arrive; the wait does not start over for that.
+            val latestActiveItem = rememberUpdatedState(activeCarouselItemState)
+            LaunchedEffect(Unit) {
+                snapshotFlow { latestActiveItem.value.value?.metaPreview?.id }.collectLatest { id ->
+                    delay(HERO_DETAILS_WAIT_MS)
+                    waitedForItemId.value = id
+                }
+            }
             val resolvedHeroState = remember(activeCarouselItemState, enrichedPreviews, enrichingItemId, heroItem, uiState.heroEnrichmentEnabled, uiState.homeImdbRatingsVisibility, failedEnrichmentIds) {
                 derivedStateOf {
                     val activeCarouselItem = activeCarouselItemState.value
@@ -791,8 +803,14 @@ fun ModernHomeContent(
                     // Also treat as pending when activeCarouselItem is null (row not yet resolved).
                     val heroEnrichmentEnabled = uiState.heroEnrichmentEnabled
                     val enrichmentFailed = activeItemId != null && activeItemId in failedEnrichmentIds.value
-                    val effectiveEnrichmentActive = activeCarouselItem == null || enrichmentActive ||
-                        (enrichedHero == null && activeItemId != null && heroEnrichmentEnabled && !enrichmentFailed)
+                    val waitedEnough = activeItemId != null && waitedForItemId.value == activeItemId
+                    val effectiveEnrichmentActive = heroStillWaits(
+                        itemKnown = activeCarouselItem != null,
+                        waitedEnough = waitedEnough,
+                        detailsOnTheWay = enrichmentActive,
+                        detailsExpected = enrichedHero == null && activeItemId != null &&
+                            heroEnrichmentEnabled && !enrichmentFailed
+                    )
                     
                     val chosen = when (val payload = activeCarouselItem?.payload) {
                         is ModernPayload.Catalog -> ArtworkChoices.of(payload.itemId, activeCarouselItem.metaPreview?.imdbId)

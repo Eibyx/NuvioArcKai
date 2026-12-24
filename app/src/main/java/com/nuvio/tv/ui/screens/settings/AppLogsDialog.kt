@@ -198,6 +198,7 @@ internal fun AppLogsDialog(onDismiss: () -> Unit) {
 private fun LogRow(text: String, color: Color) {
     // Focusable, so the D-pad scrolls through the lines.
     Surface(
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.03f, pressedScale = 1.03f),
         onClick = {},
         modifier = Modifier.fillMaxWidth(),
         colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(

@@ -137,7 +137,7 @@ class HomeEnrichmentRetryTest {
             coEvery { ensureTmdbId(eq(otherId), any()) } returns "2000"
         }
         val tmdbMetadataService = mockk<TmdbMetadataService>(relaxed = true) {
-            coEvery { fetchEnrichment(any(), any(), any()) } returns mockk<TmdbEnrichment>(relaxed = true)
+            coEvery { fetchCard(any(), any(), any()) } returns mockk<TmdbEnrichment>(relaxed = true)
         }
         val viewModel = newViewModel(repository, tmdbService, tmdbMetadataService)
         viewModel.currentTmdbSettings = TmdbSettings(enabled = true, modernHomeEnabled = true)
@@ -162,7 +162,9 @@ class HomeEnrichmentRetryTest {
             "the external retry resolved, so it should now be cached too",
             itemId in viewModel.prefetchedExternalMetaIds
         )
-        coVerify(exactly = 1) { tmdbMetadataService.fetchEnrichment(eq("1399"), any(), any()) }
+        coVerify(exactly = 1) { tmdbMetadataService.fetchCard(eq("1399"), any(), any()) }
+        // The home never asks for the cast, the crew and the videos.
+        coVerify(exactly = 0) { tmdbMetadataService.fetchEnrichment(any(), any(), any()) }
     }
 
     /**
@@ -253,7 +255,7 @@ class HomeEnrichmentRetryTest {
             coEvery { ensureTmdbId(any(), any()) } returns "1399"
         }
         val tmdbMetadataService = mockk<TmdbMetadataService>(relaxed = true) {
-            coEvery { fetchEnrichment(any(), any(), any()) } returns mockk<TmdbEnrichment>(relaxed = true)
+            coEvery { fetchCard(any(), any(), any()) } returns mockk<TmdbEnrichment>(relaxed = true)
         }
         val viewModel = newViewModel(repository, tmdbService, tmdbMetadataService)
         viewModel.currentTmdbSettings = TmdbSettings(enabled = true, modernHomeEnabled = true)
@@ -263,6 +265,7 @@ class HomeEnrichmentRetryTest {
         focusAndSettle(viewModel, item(itemId))
 
         assertEquals("external already resolved, so it is not fetched again", 0, calls.get())
+        coVerify(exactly = 0) { tmdbMetadataService.fetchCard(any(), any(), any()) }
         coVerify(exactly = 0) { tmdbMetadataService.fetchEnrichment(any(), any(), any()) }
     }
 

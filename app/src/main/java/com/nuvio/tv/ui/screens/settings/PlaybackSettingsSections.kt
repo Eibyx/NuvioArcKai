@@ -34,35 +34,71 @@ internal class PlaybackPagesState(
     val onClearTorrentCache: () -> Unit
 )
 
+/** The pages of "Reproducción": the player, its subtitles, and what the app does by itself. */
+@Composable
+internal fun PlaybackPagesState.playbackPages(animeSkip: SettingsPage): List<SettingsPage> {
+    val pages = pages(PlaybackPart.PLAYBACK, group = tr("Reproductor", "Player")) +
+        subtitlePages() +
+        pages(PlaybackPart.AUTOMATIC, group = animeSkip.group)
+    return pages + animeSkip
+}
+
 /** One page for each section of [part], in their order. */
 @Composable
-internal fun PlaybackPagesState.pages(part: PlaybackPart): List<SettingsPage> =
+internal fun PlaybackPagesState.pages(part: PlaybackPart, group: String? = null): List<SettingsPage> =
     visiblePlaybackSections(playerSettings).filter { it.part == part }.map { section ->
         SettingsPage(
+            group = group,
             id = section.name,
-            name = stringResource(section.title),
-            explanation = stringResource(section.description),
+            name = section.plainName() ?: stringResource(section.title),
+            explanation = section.plainExplanation() ?: stringResource(section.description),
             icon = section.icon,
             tag = PlaybackSettingsTestTags.section(section)
         ) { PlaybackSectionContent(section, this@pages) }
     }
+
+/** What each page is about, in the words of somebody who only wants to watch something. */
+private fun PlaybackSection.plainName(): String? = when (this) {
+    PlaybackSection.PLAYER -> tr("Motor de reproducción", "Playback engine")
+    PlaybackSection.PLAYER_INTERFACE -> tr("Qué se ve en el reproductor", "What the player shows")
+    PlaybackSection.AUDIO -> tr("Sonido", "Sound")
+    PlaybackSection.VIDEO -> tr("Imagen", "Picture")
+    PlaybackSection.STREAM_SELECTION -> tr("Elegir la fuente", "Picking the source")
+    PlaybackSection.UP_NEXT -> tr("Siguiente episodio", "Next episode")
+    PlaybackSection.SKIP_SEGMENTS -> tr("Saltar intro, resumen y créditos", "Skip intro, recap and credits")
+    else -> null
+}
+
+private fun PlaybackSection.plainExplanation(): String? = when (this) {
+    PlaybackSection.PLAYER -> tr("Con qué se reproduce: ExoPlayer, mpv o un reproductor de fuera, y qué hace la app si uno no puede con el video.", "What plays the video: ExoPlayer, mpv or an outside player, and what the app does if one cannot handle it.")
+    PlaybackSection.PLAYER_INTERFACE -> tr("El reloj, los datos del video y los avisos que salen encima mientras ves algo.", "The clock, the facts of the video and the notices over it while you watch.")
+    PlaybackSection.AUDIO -> tr("En qué idioma sale el audio, por cuántos parlantes, y el modo noche para que las explosiones no despierten a nadie.", "The language of the audio, how many speakers it uses, and the night mode so explosions wake nobody up.")
+    PlaybackSection.VIDEO -> tr("Dolby Vision, HDR, los cuadros por segundo de la TV y quién decodifica la imagen.", "Dolby Vision, HDR, the frame rate of the TV and what decodes the picture.")
+    PlaybackSection.STREAM_SELECTION -> tr("Si te muestra la lista de fuentes o elige una sola al presionar Ver, y con qué reglas.", "Whether you get the list of sources or one is picked when you press Watch, and with which rules.")
+    PlaybackSection.UP_NEXT -> tr("Si el que sigue empieza solo, cuándo sale el aviso, y qué te sugiere al terminar.", "Whether the next one starts by itself, when the notice shows, and what is suggested at the end.")
+    PlaybackSection.SKIP_SEGMENTS -> tr("El botón para saltarlos, o que la app los salte sola.", "The button to skip them, or letting the app skip them by itself.")
+    else -> null
+}
 
 /** The subtitles have enough options to be five short pages instead of a long one. */
 @Composable
 internal fun PlaybackPagesState.subtitlePages(): List<SettingsPage> {
     var showFolders by remember { mutableStateOf(false) }
     val style = playerSettings.subtitleStyle
+    val group = tr("Subtítulos", "Subtitles")
     if (showFolders) SubtitleFoldersDialog(onDismiss = { showFolders = false })
     return listOf(
         SettingsPage(
+            group = group,
             id = "subtitle_language",
-            name = tr("Idioma", "Language"),
+            name = tr("Idioma de los subtítulos", "Subtitle language"),
             explanation = tr("En qué idioma se ponen solos, cuál usar si no hay de ese, y si se esconden los demás idiomas de la lista.", "Which language is picked by itself, which one to use if it is missing, and whether other languages are hidden from the list."),
             icon = Icons.Default.Translate,
             value = subtitleLanguageLabel(style),
             tag = PlaybackSettingsTestTags.section(PlaybackSection.SUBTITLES)
         ) { SubtitleLanguageOptions(playerSettings, onUpdate, onOpenDialog) },
         SettingsPage(
+            group = group,
             id = "subtitle_folders",
             name = tr("Mis carpetas de subtítulos", "My subtitle folders"),
             explanation = tr("Las carpetas donde guardas los tuyos: TeraBox, Google Drive, WebDAV (también la de tu celular) o un USB. La app busca ahí el del episodio que ves.", "The folders where you keep yours: TeraBox, Google Drive, WebDAV (your phone too) or a USB drive. The app looks there for the episode you are watching."),
@@ -70,18 +106,21 @@ internal fun PlaybackPagesState.subtitlePages(): List<SettingsPage> {
             onOpen = { showFolders = true }
         ),
         SettingsPage(
+            group = group,
             id = "subtitle_look",
-            name = tr("Cómo se ven", "How they look"),
-            explanation = tr("Letra, tamaño, color, borde, sombra y altura en la pantalla. Aquí también se elige cómo salen en videos HDR para que no encandilen.", "Font, size, color, outline, shadow and height on the screen. You also choose here how they show on HDR videos so they do not dazzle."),
+            name = tr("Letra, tamaño y color", "Font, size and color"),
+            explanation = tr("Cómo se ven los subtítulos: letra, borde, sombra y altura en la pantalla. Aquí también se elige cómo salen en videos HDR para que no encandilen.", "How the subtitles look: font, outline, shadow and height on the screen. You also choose here how they show on HDR videos so they do not dazzle."),
             icon = Icons.Default.FormatSize
         ) { SubtitleLookOptions(playerSettings, onUpdate, onOpenDialog) },
         SettingsPage(
+            group = group,
             id = "subtitle_sync",
-            name = tr("Sincronizar solos", "Automatic sync"),
+            name = tr("Sincronizar con el audio", "Sync with the sound"),
             explanation = tr("Compara los subtítulos con el audio del video y los adelanta o atrasa solo, para que no tengas que hacerlo a mano.", "Compares the subtitles with the sound of the video and moves them by itself, so you do not have to do it by hand."),
             icon = Icons.Default.Sync
         ) { SubtitleSyncOptions(playerSettings) },
         SettingsPage(
+            group = group,
             id = "subtitle_anime",
             name = tr("Subtítulos de anime (ASS)", "Anime subtitles (ASS)"),
             explanation = tr("Los de los fansubs, con letras propias, colores, carteles traducidos y karaoke. Aquí se activan y se elige qué tan nítidos se dibujan.", "The ones from fansubs, with their own fonts, colors, translated signs and karaoke. Turn them on here and choose how sharp they are drawn."),

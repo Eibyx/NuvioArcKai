@@ -55,7 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
@@ -248,6 +248,7 @@ private fun MonthNavigation(
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(
+            scale = androidx.tv.material3.IconButtonDefaults.scale(focusedScale = 1.06f, pressedScale = 1.06f),
             onClick = onPrevious,
             enabled = canGoBack,
             colors = iconColors,
@@ -272,6 +273,7 @@ private fun MonthNavigation(
                 .widthIn(min = 180.dp)
         )
         IconButton(
+            scale = androidx.tv.material3.IconButtonDefaults.scale(focusedScale = 1.06f, pressedScale = 1.06f),
             onClick = onNext,
             enabled = canGoForward,
             colors = iconColors,

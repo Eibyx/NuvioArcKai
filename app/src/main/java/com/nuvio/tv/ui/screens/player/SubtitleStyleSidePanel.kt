@@ -447,6 +447,7 @@ private fun SubtitleStyleColorChip(
     }
 
     IconButton(
+        scale = androidx.tv.material3.IconButtonDefaults.scale(focusedScale = 1.06f, pressedScale = 1.06f),
         onClick = onClick,
         modifier = Modifier
             .size(30.dp)

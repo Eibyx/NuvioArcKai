@@ -62,7 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -223,7 +223,7 @@ fun GenrePickerOptionCard(
             )
         ),
         shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-        scale = CardDefaults.scale(focusedScale = 1.01f)
+        scale = CardDefaults.scale(focusedScale = 1.01f, pressedScale = 1.01f)
     ) {
         Row(
             modifier = Modifier
@@ -406,7 +406,7 @@ fun EmojiPickerContent(
                                         )
                                     ),
                                     shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-                                    scale = CardDefaults.scale(focusedScale = 1.1f)
+                                    scale = CardDefaults.scale(focusedScale = 1.1f, pressedScale = 1.1f)
                                 ) {
                                     Box(
                                         modifier = Modifier.fillMaxSize(),

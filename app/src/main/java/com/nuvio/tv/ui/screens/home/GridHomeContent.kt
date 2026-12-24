@@ -978,7 +978,7 @@ private fun SeeAllGridCard(
                 )
             ),
             scale = CardDefaults.scale(
-                focusedScale = posterCardStyle.focusedScale
+                focusedScale = posterCardStyle.focusedScale, pressedScale = posterCardStyle.focusedScale
             )
         ) {
             Box(
@@ -1072,7 +1072,7 @@ private fun GridCollectionFolderCard(
                 shape = cardShape
             )
         ),
-        scale = CardDefaults.scale(focusedScale = posterCardStyle.focusedScale),
+        scale = CardDefaults.scale(focusedScale = posterCardStyle.focusedScale, pressedScale = posterCardStyle.focusedScale),
         glow = cardGlow
     ) {
         Box(

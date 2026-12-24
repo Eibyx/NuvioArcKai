@@ -95,6 +95,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -3487,7 +3488,7 @@ private fun SpeedSelectionDialog(
         runCatching { speedFocusRequesters[selectedIndex].requestFocus() }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         // The dialog is its own window, so the player's controls dim does not reach it.
         Box(
             modifier = Modifier
@@ -3537,7 +3538,7 @@ private fun DiscTitlesDialog(
         runCatching { focusRequesters[selectedIndex].requestFocus() }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
             modifier = Modifier
                 .width(480.dp)

@@ -40,7 +40,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -50,7 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
@@ -58,12 +57,13 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.core.util.openLink
 import com.nuvio.tv.R
-import com.nuvio.tv.core.qr.QrCodeGenerator
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.data.repository.TraktProgressService
 import com.nuvio.tv.data.simkl.SIMKL_AUTOMATIC_REFRESH_INTERVAL_MINUTES
 import com.nuvio.tv.data.simkl.SimklConnectionMode
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.kai.KaiQrWindow
 import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.theme.NuvioPrimitives
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -124,8 +124,6 @@ internal fun TraktAccountDialog(
                 providerName = stringResource(R.string.trakt_name),
                 logo = logo,
                 logoContentDescription = stringResource(R.string.cd_trakt_logo),
-                qrContentDescription = stringResource(R.string.cd_trakt_qr),
-                instruction = stringResource(R.string.trakt_awaiting_instruction),
                 userCode = state.deviceUserCode,
                 displayUrl = displayUrl,
                 qrUrl = qrUrl,
@@ -241,8 +239,6 @@ internal fun SimklAccountDialog(
                 providerName = stringResource(R.string.simkl_name),
                 logo = logo,
                 logoContentDescription = stringResource(R.string.cd_simkl_logo),
-                qrContentDescription = stringResource(R.string.cd_simkl_qr),
-                instruction = stringResource(R.string.simkl_awaiting_instruction),
                 userCode = state.userCode,
                 displayUrl = state.verificationUri,
                 qrUrl = state.verificationUri,
@@ -266,8 +262,6 @@ internal fun TrackingDeviceAuthContent(
     providerName: String,
     logo: Painter,
     logoContentDescription: String,
-    qrContentDescription: String,
-    instruction: String,
     userCode: String?,
     displayUrl: String?,
     qrUrl: String?,
@@ -303,9 +297,6 @@ internal fun TrackingDeviceAuthContent(
             }
         }
         !userCode.isNullOrBlank() && !qrUrl.isNullOrBlank() -> {
-            val qrBitmap = remember(qrUrl) {
-                runCatching { QrCodeGenerator.generate(qrUrl, 420, margin = 1) }.getOrNull()
-            }
             val nowMillis by produceState(
                 initialValue = System.currentTimeMillis(),
                 key1 = expiresAtEpochMs
@@ -315,60 +306,24 @@ internal fun TrackingDeviceAuthContent(
                     delay(1_000L)
                 }
             }
-            Text(
-                text = instruction,
-                style = MaterialTheme.typography.bodyMedium,
-                color = NuvioTheme.colors.TextSecondary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
+            val expires = expiresAtEpochMs?.let { expiresAt ->
+                stringResource(R.string.trakt_code_expires, formatTrackingDuration((expiresAt - nowMillis).coerceAtLeast(0L)))
+            }
+            val retry = !isPolling && errorMessage != null
+            KaiQrWindow(
+                title = tr("Conectar $providerName", "Connect $providerName"),
+                steps = listOf(
+                    tr("Apunta la cámara del celular al código, o entra tú mismo a la dirección de abajo.", "Point your phone camera at the code, or open the address below yourself."),
+                    tr("Entra a tu cuenta de $providerName y acepta. Si te pide un código, es este:", "Sign in to your $providerName account and accept. If it asks for a code, it is this one:")
+                ),
+                link = qrUrl,
+                address = displayUrl,
+                code = userCode,
+                status = listOfNotNull(errorMessage ?: statusMessage, expires).joinToString(" · "),
+                moreText = if (retry) stringResource(R.string.action_retry) else null,
+                onMore = onRetryPolling,
+                onClose = onDismiss
             )
-            if (qrBitmap != null) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        bitmap = qrBitmap.asImageBitmap(),
-                        contentDescription = qrContentDescription,
-                        modifier = Modifier.size(144.dp),
-                        contentScale = ContentScale.Fit
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)
-            ) {
-                Text(
-                    text = userCode,
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                    color = NuvioTheme.colors.TextPrimary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (!displayUrl.isNullOrBlank()) {
-                    Text(
-                        text = displayUrl,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NuvioTheme.colors.TextTertiary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                expiresAtEpochMs?.let { expiresAt ->
-                    Text(
-                        text = stringResource(
-                            R.string.trakt_code_expires,
-                            formatTrackingDuration((expiresAt - nowMillis).coerceAtLeast(0L))
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NuvioTheme.colors.TextSecondary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
         }
         else -> {
             Text(
@@ -693,7 +648,7 @@ private fun TrackingBrandPrimaryButton(
             disabledContainerColor = Color.White.copy(alpha = 0.34f),
             disabledContentColor = Color.White.copy(alpha = 0.7f)
         ),
-        scale = ButtonDefaults.scale(focusedScale = 1.02f),
+        scale = ButtonDefaults.scale(focusedScale = 1.02f, pressedScale = 1.02f),
         shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
         contentPadding = PaddingValues(0.dp)
     ) {
@@ -744,7 +699,7 @@ private fun TrackingBrandFooterButton(
             disabledContainerColor = Color.Transparent,
             disabledContentColor = Color.White.copy(alpha = 0.38f)
         ),
-        scale = ButtonDefaults.scale(focusedScale = 1.02f),
+        scale = ButtonDefaults.scale(focusedScale = 1.02f, pressedScale = 1.02f),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
     ) {
         Box(

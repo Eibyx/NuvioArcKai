@@ -63,7 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -306,7 +306,7 @@ fun CollectionEditorScreen(
                         )
                     ),
                     shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-                    scale = CardDefaults.scale(focusedScale = 1.02f)
+                    scale = CardDefaults.scale(focusedScale = 1.02f, pressedScale = 1.02f)
                 ) {
                     Row(
                         modifier = Modifier
@@ -363,7 +363,7 @@ fun CollectionEditorScreen(
                         )
                     ),
                     shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-                    scale = CardDefaults.scale(focusedScale = 1.02f)
+                    scale = CardDefaults.scale(focusedScale = 1.02f, pressedScale = 1.02f)
                 ) {
                     Row(
                         modifier = Modifier
@@ -488,7 +488,7 @@ fun CollectionEditorScreen(
                             )
                         ),
                         shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-                        scale = CardDefaults.scale(focusedScale = 1.02f)
+                        scale = CardDefaults.scale(focusedScale = 1.02f, pressedScale = 1.02f)
                     ) {
                         Row(
                             modifier = Modifier

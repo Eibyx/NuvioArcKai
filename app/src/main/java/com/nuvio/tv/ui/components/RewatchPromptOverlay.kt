@@ -160,7 +160,7 @@ private fun RewatchQuestion(
                             )
                         ),
                         shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.md)),
-                        scale = CardDefaults.scale(focusedScale = 1.05f)
+                        scale = CardDefaults.scale(focusedScale = 1.05f, pressedScale = 1.05f)
                     ) {
                         Text(
                             text = stringResource(R.string.rewatch_prompt_dismiss),
@@ -192,7 +192,7 @@ private fun RewatchQuestion(
                             )
                         ),
                         shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.md)),
-                        scale = CardDefaults.scale(focusedScale = 1.05f)
+                        scale = CardDefaults.scale(focusedScale = 1.05f, pressedScale = 1.05f)
                     ) {
                         Text(
                             text = stringResource(R.string.rewatch_prompt_confirm),

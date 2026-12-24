@@ -514,7 +514,7 @@ fun CatalogRowSection(
                                 shape = seeAllCardShape
                             )
                         ),
-                        scale = CardDefaults.scale(focusedScale = posterCardStyle.focusedScale)
+                        scale = CardDefaults.scale(focusedScale = posterCardStyle.focusedScale, pressedScale = posterCardStyle.focusedScale)
                     ) {
                         Box(
                             modifier = Modifier

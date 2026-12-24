@@ -553,7 +553,7 @@ internal fun SourceField(label: String, value: String, changed: (String) -> Unit
         Text(label, style = MaterialTheme.typography.labelMedium, color = NuvioTheme.colors.TextSecondary)
         Card(onClick = { focus.requestFocus() }, modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.colors(containerColor = NuvioTheme.colors.Background,
-                focusedContainerColor = NuvioTheme.colors.BackgroundElevated), scale = CardDefaults.scale(focusedScale = 1f)) {
+                focusedContainerColor = NuvioTheme.colors.BackgroundElevated), scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)) {
             BasicTextField(value = value, onValueChange = changed, singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(12.dp).focusRequester(focus).testTag(label)
                     // A focused text field keeps the D-pad; without this a remote cannot reach the next field.

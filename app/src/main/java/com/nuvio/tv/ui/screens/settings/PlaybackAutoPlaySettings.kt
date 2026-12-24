@@ -54,7 +54,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.TextStyle
 import com.nuvio.tv.R
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -625,7 +625,7 @@ private fun StreamAutoPlayProviderSelectionDialog(
                     focusedContainerColor = NuvioTheme.colors.FocusBackground
                 ),
                 shape = CardDefaults.shape(shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
-                scale = CardDefaults.scale(focusedScale = 1f)
+                scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
             ) {
                 Row(
                     modifier = Modifier
@@ -687,7 +687,7 @@ private fun StreamAutoPlayProviderSelectionDialog(
                                 focusedContainerColor = NuvioTheme.colors.FocusBackground
                             ),
                             shape = CardDefaults.shape(shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
-                            scale = CardDefaults.scale(focusedScale = 1f)
+                            scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -827,7 +827,7 @@ private fun StreamRegexDialog(
                                 )
                             ),
                             shape = CardDefaults.shape(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)),
-                            scale = CardDefaults.scale(focusedScale = 1.02f)
+                            scale = CardDefaults.scale(focusedScale = 1.02f, pressedScale = 1.02f)
                         ) {
                             Text(
                                 text = label,
@@ -859,7 +859,7 @@ private fun StreamRegexDialog(
                         )
                     ),
                     shape = CardDefaults.shape(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
-                    scale = CardDefaults.scale(focusedScale = 1f)
+                    scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
                 ) {
                     Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = NuvioTheme.spacing.md)) {
                         BasicTextField(

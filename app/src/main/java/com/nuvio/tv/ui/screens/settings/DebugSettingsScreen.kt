@@ -245,7 +245,7 @@ private fun DebugProgressIndicatorCard() {
             )
         ),
         shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-        scale = CardDefaults.scale(focusedScale = 1.02f)
+        scale = CardDefaults.scale(focusedScale = 1.02f, pressedScale = 1.02f)
     ) {
         Column(
             modifier = Modifier
@@ -320,7 +320,7 @@ private fun DebugToggleCard(
             )
         ),
         shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-        scale = CardDefaults.scale(focusedScale = 1.02f)
+        scale = CardDefaults.scale(focusedScale = 1.02f, pressedScale = 1.02f)
     ) {
         Row(
             modifier = Modifier
@@ -383,7 +383,7 @@ private fun DebugActionCard(
             )
         ),
         shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-        scale = CardDefaults.scale(focusedScale = 1.02f)
+        scale = CardDefaults.scale(focusedScale = 1.02f, pressedScale = 1.02f)
     ) {
         Column(
             modifier = Modifier
@@ -422,7 +422,7 @@ private fun DebugDialogButton(
             focusedContainerColor = NuvioTheme.colors.Secondary
         ),
         shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.sm)),
-        scale = CardDefaults.scale(focusedScale = 1.0f)
+        scale = CardDefaults.scale(focusedScale = 1.0f, pressedScale = 1.0f)
     ) {
         Text(
             text = text,

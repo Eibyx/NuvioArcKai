@@ -1459,11 +1459,12 @@ private suspend fun HomeViewModel.resolveCurrentEpisodeDescription(
                 if (tmdbId != null) {
                     val tmdbStartedAtMs = SystemClock.elapsedRealtime()
                     val tmdbOverview = runCatching {
-                        tmdbMetadataService.fetchEpisodeEnrichment(
+                        tmdbMetadataService.fetchOneEpisode(
                             tmdbId = tmdbId,
-                            seasonNumbers = listOf(season),
+                            season = season,
+                            episode = episode,
                             language = currentTmdbSettings.language
-                        )[season to episode]?.overview
+                        )?.overview
                     }.getOrNull()
                     debug?.recordTmdbCall(
                         kind = "current-episode-description",
@@ -3166,7 +3167,7 @@ private suspend fun HomeViewModel.resolveContinueWatchingTmdbData(
         val (movieMeta, mdbImdbRating) = coroutineScope {
             val movieDeferred = async {
                 runCatching {
-                    tmdbMetadataService.fetchEnrichment(
+                    tmdbMetadataService.fetchCard(
                         tmdbId = tmdbId,
                         contentType = ContentType.MOVIE,
                         language = language
@@ -3205,16 +3206,17 @@ private suspend fun HomeViewModel.resolveContinueWatchingTmdbData(
     val (episodeMeta, showMeta) = coroutineScope {
         val episodeDeferred = async {
             runCatching {
-                tmdbMetadataService.fetchEpisodeEnrichment(
+                tmdbMetadataService.fetchOneEpisode(
                     tmdbId = tmdbId,
-                    seasonNumbers = listOf(season),
+                    season = season,
+                    episode = episode,
                     language = language
-                )[season to episode]
+                )
             }.getOrNull()
         }
         val showDeferred = async {
             runCatching {
-                tmdbMetadataService.fetchEnrichment(
+                tmdbMetadataService.fetchCard(
                     tmdbId = tmdbId,
                     contentType = ContentType.SERIES,
                     language = language

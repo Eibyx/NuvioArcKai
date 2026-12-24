@@ -1310,11 +1310,12 @@ class FolderDetailViewModel @Inject constructor(
                 val tmdbId = runCatching { tmdbService.ensureTmdbId(item.id, item.apiType) }.getOrNull()
                 if (tmdbId != null) {
                     enrichment = runCatching {
-                        tmdbMetadataService.fetchEnrichment(
-                            tmdbId = tmdbId,
-                            contentType = item.type,
-                            language = tmdbSettings.language
-                        )
+                        // The trailers are the only thing here that the light request does not bring.
+                        if (_uiState.value.focusedPosterBackdropTrailerEnabled) {
+                            tmdbMetadataService.fetchEnrichment(tmdbId, item.type, tmdbSettings.language)
+                        } else {
+                            tmdbMetadataService.fetchCard(tmdbId, item.type, tmdbSettings.language)
+                        }
                     }.getOrNull()
                 }
             }
@@ -1632,7 +1633,7 @@ class FolderDetailViewModel @Inject constructor(
                     val tmdbId = runCatching { tmdbService.ensureTmdbId(item.id, item.apiType) }.getOrNull()
                     if (tmdbId != null) {
                         val enrichment = runCatching {
-                            tmdbMetadataService.fetchEnrichment(
+                            tmdbMetadataService.fetchCard(
                                 tmdbId = tmdbId,
                                 contentType = item.type,
                                 language = tmdbSettings.language
