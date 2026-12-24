@@ -36,6 +36,14 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         override fun event(eventId: Int, data: MPVNode) {
             if (eventId == MPV.mpvEvent.MPV_EVENT_END_FILE) {
                 mpvPlaybackFailure(data)?.let(playbackFailure::set)
+            } else if (eventId == MPV.mpvEvent.MPV_EVENT_VIDEO_RECONFIG) {
+                // The first picture has been decoded: now mpv knows whether the TV chip does it.
+                val heavy = MpvLowEndTuning.isHeavySoftwareVideo(
+                    hwdecCurrent = runCatching { mpv.getPropertyString("hwdec-current") }.getOrNull(),
+                    videoWidth = runCatching { mpv.getPropertyInt("width") }.getOrNull() ?: 0,
+                    videoHeight = runCatching { mpv.getPropertyInt("height") }.getOrNull() ?: 0
+                ) ?: return
+                post { onHeavySoftwareVideo(heavy) }
             }
         }
         override fun eventProperty(property: String) = Unit
@@ -57,6 +65,9 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
     private var hardwareDecodeMode: MpvHardwareDecodeMode = MpvHardwareDecodeMode.HARDWARE_DIRECT
     private var hi10pGnextSoftwareFallbackActive = false
     private var appliedHi10pGnextSoftwareFallback: Boolean? = null
+    private var smoothSoftwareVideo = false
+    private var heavySoftwareVideo = false
+    private var drawingSize: Pair<Int, Int>? = null
     private var cachedTrackList: MpvTrackListCache? = null
     private var currentAspectMode: AspectMode = AspectMode.ORIGINAL
     private var pendingAspectRetryCount = 0
@@ -397,13 +408,49 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
             mpv.setPropertyString("vo", videoOutput)
             mpv.setPropertyString("hwdec", hardwareDecoder)
             // Kai: lighter decoding while it runs in software (see MpvLowEndTuning).
-            MpvLowEndTuning.softwareDecodeOptions(active).forEach { (key, value) ->
-                runCatching { mpv.setPropertyString(key, value) }
-            }
+            applyDecodeOptions()
             appliedHi10pGnextSoftwareFallback = active
         }.onFailure {
             Log.w(TAG, "Failed to apply mpv Hi10P G-NEXT SW fallback (active=$active): ${it.message}")
         }
+    }
+
+    /** Kai: lighter decoding and a 720p picture for what the TV chip cannot decode (see [MpvLowEndTuning]). */
+    fun applySmoothSoftwareVideo(enabled: Boolean) {
+        if (smoothSoftwareVideo != enabled) {
+            smoothSoftwareVideo = enabled
+            if (initialized) applyDecodeOptions()
+        }
+        applyDrawingSize()
+    }
+
+    private fun onHeavySoftwareVideo(heavy: Boolean) {
+        if (!initialized || heavySoftwareVideo == heavy) return
+        heavySoftwareVideo = heavy
+        applyDecodeOptions()
+        applyDrawingSize()
+    }
+
+    private fun currentDecodeOptions() = MpvLowEndTuning.decodeOptions(
+        smooth = smoothSoftwareVideo,
+        software = hi10pGnextSoftwareFallbackActive || (smoothSoftwareVideo && heavySoftwareVideo)
+    )
+
+    private fun applyDecodeOptions() {
+        currentDecodeOptions().forEach { (key, value) -> runCatching { mpv.setPropertyString(key, value) } }
+    }
+
+    private fun applyDrawingSize() {
+        val size = MpvLowEndTuning.drawingSize(
+            smooth = smoothSoftwareVideo,
+            heavySoftware = heavySoftwareVideo || hi10pGnextSoftwareFallbackActive,
+            viewWidth = width,
+            viewHeight = height
+        )
+        if (size == drawingSize) return
+        drawingSize = size
+        if (size == null) holder.setSizeFromLayout() else holder.setFixedSize(size.first, size.second)
+        Log.i(TAG, "mpv draws at ${size?.let { "${it.first}x${it.second}" } ?: "the size of the screen"}")
     }
 
     fun setSubtitleDelayMs(delayMs: Int) {
@@ -473,6 +520,7 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         pendingAspectRetryCount = 0
         removeCallbacks(aspectReapplyRunnable)
         post {
+            applyDrawingSize()
             applyAspectModeInternal(currentAspectMode, allowRetry = true)
         }
     }
@@ -926,6 +974,7 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         requestedMediaUrl = null
         pathAtMediaRequest = null
         appliedHi10pGnextSoftwareFallback = null
+        heavySoftwareVideo = false
         cachedTrackList = null
         appliedAssOverride = null
         appliedStyleIsAss = null
@@ -970,7 +1019,7 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         MpvLowEndTuning.subtitleCacheOptions(com.nuvio.tv.core.device.DeviceMemoryTier.isLowRam).forEach { (key, value) ->
             mpv.setOptionString(key, value)
         }
-        MpvLowEndTuning.softwareDecodeOptions(hi10pGnextSoftwareFallbackActive).forEach { (key, value) ->
+        currentDecodeOptions().forEach { (key, value) ->
             mpv.setOptionString(key, value)
         }
         mpv.setOptionString("keep-open", "yes")

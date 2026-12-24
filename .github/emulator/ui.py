@@ -35,6 +35,16 @@ def wait(text, seconds):
         time.sleep(1)
     return None
 
+def frames():
+    """Pictures per second that the video layer really showed, from the times the screen keeps."""
+    sf = lambda *a: adb("shell", "dumpsys SurfaceFlinger " + " ".join(a)).stdout.decode("utf-8", "replace")
+    for layer in [l.strip() for l in sf("--list").splitlines() if l.startswith("SurfaceView") and "nuviomodern" in l]:
+        times = [int(l.split()[1]) for l in sf("--latency", f"'{layer}'").splitlines()[1:] if len(l.split()) == 3]
+        times = [t for t in times if 0 < t < 2 ** 62]
+        if len(times) > 2:
+            gaps = [(b - a) / 1e6 for a, b in zip(times, times[1:])]
+            print(f"PICTURES {(len(times) - 1) * 1e9 / (times[-1] - times[0]):.1f} per second, longest wait {max(gaps):.0f} ms, {len(times)} seen", flush=True)
+
 def tap(text, seconds=30):
     box = wait(text, seconds)
     if not box:
@@ -49,13 +59,16 @@ def go(text, turns=16):
     middle = lambda box: ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
     for _ in range(turns):
         nodes = [n for n in dump() if n[1][2] > n[1][0]]
-        target = next((n for n in nodes if n[0].lower().startswith(text.lower())), None)
+        named = [n for n in nodes if n[0].lower().startswith(text.lower())]
+        target = next(iter(named), None)
         focused = min((n for n in nodes if n[2]), key=lambda n: (n[1][2] - n[1][0]) * (n[1][3] - n[1][1]), default=None)
+        # With the focus, a round button also has its name in a balloon over it: two boxes, one name.
+        inside = lambda n: focused[1][0] <= middle(n[1])[0] <= focused[1][2] and focused[1][1] <= middle(n[1])[1] <= focused[1][3]
         if target is None:
             press = 20  # The bar is hidden: down brings it.
         elif focused is None:
             press = 22
-        elif focused[1] == target[1]:
+        elif focused in named or (focused[1][2] - focused[1][0] < 900 and any(inside(n) for n in named)):
             print("focus on:", target[0], flush=True)
             return True
         else:
@@ -74,5 +87,7 @@ if __name__ == "__main__":
         sys.exit(0 if go(rest[0]) else 1)
     if what == "wait":
         sys.exit(0 if wait(rest[0], int(rest[1])) else 1)
+    if what == "frames":
+        frames()
     if what == "texts":
         print(" / ".join(texts()))

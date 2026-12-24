@@ -370,6 +370,50 @@ class ParallelRangeChunkLeaseTest {
         assertAllMemoryReturned()
     }
 
+    /**
+     * The last player closes and empties the pool in the very moment in which a download that has just
+     * ended is giving its chunk back: the queue it holds is the one that is being emptied.
+     */
+    @Test
+    fun `a chunk given back while the pool is emptied is not lost`() {
+        @Suppress("UNCHECKED_CAST")
+        val pool = ParallelRangeDataSource::class.java.getDeclaredField("globalBufferPool")
+            .apply { isAccessible = true }.get(null) as MutableMap<Any, Any>
+        val queue = object : java.util.concurrent.ConcurrentLinkedDeque<Any>() {
+            override fun offerLast(element: Any): Boolean {
+                call(ParallelRangeDataSource.Companion, "clearGlobalPool")
+                return super.offerLast(element)
+            }
+        }
+        pool[CHUNK] = queue
+        try {
+            releaseSessionBuffer(pooledBuffer(memory.allocate(CHUNK.toInt())), 4)
+            drainPool()
+            assertEquals("the chunk can still be found and freed", 1, memory.freed.get())
+            assertEquals(0, memory.badFrees.get())
+        } finally {
+            pool.remove(CHUNK)
+        }
+    }
+
+    /** Closing a video or changing to another one, at any moment of the download, keeps no piece. */
+    @Test
+    fun `a chunk that lands while its session is torn down is always given back`() {
+        serve()
+        repeat(150) { round ->
+            val reader = Reader(source(), viaByteBuffer = round % 2 == 0)
+            val teardown = Thread {
+                LockSupport.parkNanos(Random.nextLong(1, 4_000_000))
+                teardownSessions()
+            }.apply { start() }
+            reader.readTo(2 * CHUNK + 1_000)
+            reader.close()
+            teardown.join(5_000)
+            assertEquals("round $round, ${reader.stats()}", 0, reader.mismatches)
+        }
+        assertAllMemoryReturned()
+    }
+
     private companion object {
         const val CHUNK = 64L * 1024L
         const val POISON: Byte = 0x5A

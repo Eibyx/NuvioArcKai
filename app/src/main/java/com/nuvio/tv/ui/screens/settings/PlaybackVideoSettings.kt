@@ -39,6 +39,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.core.player.DisplayCapabilities
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.data.local.Dv7HandlingMode
 import com.nuvio.tv.data.local.FrameRateMatchingMode
 import com.nuvio.tv.data.local.MpvHardwareDecodeMode
@@ -145,6 +146,18 @@ internal fun PlaybackVideoSection(
             enabled = enabled
         )
     }
+
+    SettingsSectionLabel(text = tr("Videos que tu TV no puede decodificar", "Videos your TV cannot decode"))
+    SettingsToggleRow(
+        title = tr("Verlos más fluidos", "Play them smoother"),
+        subtitle = tr(
+            "Esos videos los abre mpv con el procesador. Los dibuja a 720p, junto con sus subtítulos, para que no se traben. Apágalo para verlos en 1080p.",
+            "mpv plays those with the processor. It draws them at 720p, with their subtitles, so they do not stutter. Turn it off to see them in 1080p."
+        ),
+        checked = settings.mpvSmoothSoftwareVideo,
+        onToggle = { onUpdate { setMpvSmoothSoftwareVideo(!settings.mpvSmoothSoftwareVideo) } },
+        enabled = enabled
+    )
 
     if (settings.usesMpvEngine) {
         SettingsSectionLabel(text = stringResource(R.string.playback_mpv_decoding_label))

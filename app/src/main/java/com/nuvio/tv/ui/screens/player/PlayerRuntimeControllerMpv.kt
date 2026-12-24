@@ -25,6 +25,7 @@ internal fun PlayerRuntimeController.attachMpvView(view: NuvioMpvSurfaceView?) {
         performPendingMpvHardRestartIfNeeded(view)
         view.applyHi10pGnextSoftwareFallback(shouldUseMpvHi10pGnextSoftwareFallback())
         view.applyHardwareDecodeMode(mpvHardwareDecodeModeSetting)
+        view.applySmoothSoftwareVideo(mpvSmoothSoftwareVideoSetting)
         registerMpvEventRelay(view)
         view.applyClearKeys(currentClearKeys)
         val effectiveHeaders = PlayerPlaybackNetworking.resolvePlaybackHeadersForUrl(currentStreamUrl, currentHeaders)
@@ -103,6 +104,10 @@ internal fun PlayerRuntimeController.initializeMpvPlayer(
     _exoPlayer?.release()
     _exoPlayer = null
     trackSelector = null
+    // Kai: on a 1 GB TV the covers of the home make room for the video; they come back from disk on the way out.
+    if (com.nuvio.tv.core.device.DeviceMemoryTier.isLowRam) {
+        runCatching { coil3.SingletonImageLoader.get(context).memoryCache?.clear() }
+    }
     releaseMediaSession()
     notifyAudioSessionUpdate(false)
 
@@ -133,6 +138,7 @@ internal fun PlayerRuntimeController.initializeMpvPlayer(
         performPendingMpvHardRestartIfNeeded(view)
         view.applyHi10pGnextSoftwareFallback(shouldUseMpvHi10pGnextSoftwareFallback())
         view.applyHardwareDecodeMode(mpvHardwareDecodeModeSetting)
+        view.applySmoothSoftwareVideo(mpvSmoothSoftwareVideoSetting)
         registerMpvEventRelay(view)
         val initialResumePosition = resolvePendingInitialResumePosition()
             .takeIf { it > 0L }

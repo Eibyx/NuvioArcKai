@@ -45,6 +45,36 @@ internal object MpvLowEndTuning {
         return String.format(java.util.Locale.US, "%.3f", amount) to if (relative) "relative+keyframes" else "absolute+keyframes"
     }
 
+    /**
+     * The options of a stream. The cheap decoder paths only touch decoding in the processor (the TV chip ignores
+     * them), so with [smooth] they are ready before mpv knows who decodes; late frames are only dropped inside the
+     * decoder while [software] decoding is really going on.
+     */
+    fun decodeOptions(smooth: Boolean, software: Boolean): Map<String, String> =
+        softwareDecodeOptions(smooth || software) + ("framedrop" to softwareDecodeOptions(software).getValue("framedrop"))
+
+    private const val SMOOTH_HEIGHT = 720
+
+    /** Up to DVD size the processor has plenty of time, and drawing smaller would gain nothing. */
+    private const val EASY_PIXELS = 1024 * 576
+
+    /** Whether the processor, and not the TV chip, decodes a picture big enough to need help. Null: not known yet. */
+    fun isHeavySoftwareVideo(hwdecCurrent: String?, videoWidth: Int, videoHeight: Int): Boolean? = when {
+        hwdecCurrent.isNullOrBlank() || videoWidth <= 0 || videoHeight <= 0 -> null
+        hwdecCurrent != "no" -> false
+        else -> videoWidth * videoHeight > EASY_PIXELS
+    }
+
+    /**
+     * Size of the picture mpv draws while the processor decodes: 720 lines, that the TV enlarges by itself. Video and
+     * styled subtitles are then under half the points of 1080p, in work and in memory. Null: the size of the screen.
+     */
+    fun drawingSize(smooth: Boolean, heavySoftware: Boolean, viewWidth: Int, viewHeight: Int): Pair<Int, Int>? {
+        if (!smooth || !heavySoftware || viewWidth <= 0 || viewHeight <= SMOOTH_HEIGHT) return null
+        val width = (viewWidth.toLong() * SMOOTH_HEIGHT / viewHeight).toInt()
+        return (width - width % 2) to SMOOTH_HEIGHT
+    }
+
     /** Option → value while software decoding; the second map puts mpv's defaults back. */
     fun softwareDecodeOptions(active: Boolean): Map<String, String> = if (active) {
         mapOf("vd-lavc-skiploopfilter" to "all", "vd-lavc-fast" to "yes", "framedrop" to "decoder+vo")

@@ -4,7 +4,7 @@
 set -u
 export ANDROID_USER_HOME=$HOME/.android ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p "$ANDROID_AVD_HOME"
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$PWD; OUT=$ROOT/out; mkdir -p "$OUT" work/www; cd work
-APK_URL=${APK_URL:-https://github.com/Eibyx/NuvioArcKai/releases/download/modern-3.1.0/NuvioModern-armeabi-v7a.apk}
+APK_URL=${APK_URL:-https://github.com/Eibyx/NuvioArcKai/releases/download/modern-3.1.1/NuvioModern-armeabi-v7a.apk}
 APP=com.eibyx.nuviomodern
 SDK=${ANDROID_HOME:-/usr/local/lib/android/sdk}; export PATH=$SDK/platform-tools:$SDK/emulator:$SDK/cmdline-tools/latest/bin:$PATH
 IMG="system-images;android-30;google_apis;x86"
@@ -61,6 +61,8 @@ adb shell "grep -E 'MemTotal|MemAvailable' /proc/meminfo"
 adb root > /dev/null; timeout 60 adb wait-for-device
 adb shell settings put system accelerometer_rotation 0
 for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 1; done
+# A TV of 1 GB says it is a device of little memory, and the app chooses its lightest ways by that.
+[ "${LIKE_TV:-0}" != 1 ] || adb shell "setprop ro.config.low_ram true; getprop ro.config.low_ram"
 adb shell "setprop persist.sys.locale es-PE; setprop ctl.restart zygote"; sleep 8
 for i in $(seq 60); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done; sleep 6
 adb install -r app.apk; adb logcat -c

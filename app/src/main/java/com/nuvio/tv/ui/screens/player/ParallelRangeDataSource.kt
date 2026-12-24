@@ -313,7 +313,8 @@ internal class ParallelRangeDataSource(
             for (index in indices) {
                 evictFuture(session, index, poolCap)
             }
-            session.futures.clear()
+            // Kai: not cleared here. A chunk scheduled meanwhile takes itself out (see ensureChunkScheduled);
+            // dropping it from the map would lose its native memory for good.
             session.lastTouch.clear()
             session.inFlight.clear()
         }
@@ -470,12 +471,13 @@ internal class ParallelRangeDataSource(
         }
 
         private fun clearGlobalPool() {
+            // Kai: the queues stay, only their memory goes. A download that ends right now may already hold its queue,
+            // and what it left in one taken out of the map could never be found again.
             globalBufferPool.values.forEach { pool ->
                 while (true) {
                     freeBuffer(pool.pollFirst() ?: break)
                 }
             }
-            globalBufferPool.clear()
             Log.d(TAG, "Cleared global buffer pool as all ParallelRangeDataSource instances are closed")
         }
     }
@@ -878,7 +880,7 @@ internal class ParallelRangeDataSource(
         if (currentChunkIndex != chunkIndex || currentChunk == null) {
             val activeSession = session ?: return C.RESULT_END_OF_INPUT
             ensureChunkScheduled(chunkIndex)
-            val future = activeSession.futures[chunkIndex] ?: return C.RESULT_END_OF_INPUT
+            val future = activeSession.futures[chunkIndex] ?: return chunkGone(activeSession)
             activeSession.noteRead(chunkIndex)
 
             if (!future.isDone) {
@@ -987,7 +989,7 @@ internal class ParallelRangeDataSource(
     ) {
         inFlight.buffer = null
         activeSession.inFlight.remove(chunkIndex, inFlight)
-        releaseBuffer(buffer)
+        releaseBuffer(activeSession, buffer)
     }
 
     private fun escalateReaderBlockedChunk(
@@ -1023,7 +1025,7 @@ internal class ParallelRangeDataSource(
                 if (typed.complete(result)) {
                     Log.w(TAG, "RS_ESCALATE won chunk=$chunkIndex ms=${SystemClock.elapsedRealtime() - t0}")
                 } else {
-                    releaseBuffer(result.buffer)
+                    releaseBuffer(activeSession, result.buffer)
                     Log.i(TAG, "RS_ESCALATE lost chunk=$chunkIndex")
                 }
             } catch (e: Exception) {
@@ -1149,7 +1151,7 @@ internal class ParallelRangeDataSource(
                     if (!future.isCancelled && !activeSession.abandoned.get()) {
                         val result = downloadChunk(activeSession, chunkIndex, future)
                         if (!future.complete(result)) {
-                            releaseBuffer(result.buffer)
+                            releaseBuffer(activeSession, result.buffer)
                         }
                     } else if (future.isCancelled) {
 
@@ -1168,6 +1170,14 @@ internal class ParallelRangeDataSource(
             }
             future
         }
+        // Kai: scheduled while the session was being torn down, so the teardown may not have seen it.
+        if (activeSession.abandoned.get()) evictFuture(activeSession, chunkIndex, poolCap = 0)
+    }
+
+    /** A chunk that is gone because its session was torn down is a failed read, not the end of the file. */
+    private fun chunkGone(activeSession: ChunkSession): Int {
+        if (closed.get() || !activeSession.abandoned.get()) return C.RESULT_END_OF_INPUT
+        throw IOException("Session abandoned")
     }
 
     private fun downloadChunk(activeSession: ChunkSession, chunkIndex: Long, future: CompletableFuture<*>): DownloadedChunk {
@@ -1541,8 +1551,9 @@ internal class ParallelRangeDataSource(
         }
     }
 
-    private fun releaseBuffer(buffer: PooledBuffer) {
-        releaseSessionBuffer(buffer, chunkSize, maxPoolSize)
+    private fun releaseBuffer(activeSession: ChunkSession, buffer: PooledBuffer) {
+        // Kai: nobody is going to reuse what lands after its video was closed, so it does not wait in the pool.
+        releaseSessionBuffer(buffer, chunkSize, if (activeSession.abandoned.get()) 0 else maxPoolSize)
     }
 
     private fun resetLocalReadState() {
@@ -1656,7 +1667,7 @@ internal class ParallelRangeDataSource(
         if (currentChunkIndex != chunkIndex || currentChunk == null) {
             val activeSession = session ?: return C.RESULT_END_OF_INPUT
             ensureChunkScheduled(chunkIndex)
-            val future = activeSession.futures[chunkIndex] ?: return C.RESULT_END_OF_INPUT
+            val future = activeSession.futures[chunkIndex] ?: return chunkGone(activeSession)
             activeSession.noteRead(chunkIndex)
             try {
 

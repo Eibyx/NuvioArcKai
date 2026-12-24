@@ -40,6 +40,17 @@ controls() { # name
   key $OK; sleep 1.2; shot "$1-pausa"; key $OK; sleep 3
   key $DOWN; sleep 1.2; shot "$1-controles"
 }
+# What it costs to play: processor of the app and of the whole machine (which draws for it) in 12 s,
+# pictures that reached the screen in the last seconds, and memory.
+cost() { # name
+  local p q a b c d; p=$(adb shell pidof $APP | tr -d '\r'); q=$(pgrep -f 'qemu-system.*-avd tv' | head -1)
+  spent() { sed 's/.*) //' | awk '{print $12 + $13}'; }
+  a=$(adb shell cat /proc/$p/stat | spent); c=$(spent < /proc/$q/stat); sleep 12
+  b=$(adb shell cat /proc/$p/stat | spent); d=$(spent < /proc/$q/stat)
+  say "COST $1: app $(( (b - a) / 12 ))% of a core, machine $(( (d - c) / 12 ))%"; ui frames
+  adb shell dumpsys meminfo $APP | grep -E "^ *(Native Heap|Graphics|TOTAL)" | head -4
+  adb shell "grep MemAvailable /proc/meminfo"; adb logcat -d | grep -a "mpv draws at" | tail -1
+}
 film exo "1080p Prueba" 16 tt1727587
 controls exo
 # The controls go away on their own: then the right arrow skips forward.
@@ -58,12 +69,13 @@ button exo "Subtítulos" "OpenSubtitles"
 button exo "Audio" "Español"
 button exo "Info" "1080"
 dots; shot exo-boton-mas-abierto; ui texts
-for option in "Fuentes=Prueba anime" "Velocidad=1.5" "Sincronía=ms" "Motor=mpv"; do dots; button exo "${option%%=*}" "${option#*=}"; done
+for option in "Fuentes=Prueba anime" "Velocidad=1.5" "Sincronía=Retraso" "Motor=mpv"; do dots; button exo "${option%%=*}" "${option#*=}"; done
 dots; ui go "Pantalla"; key $OK; sleep 1.5; shot exo-boton-Pantalla; ui texts
 ui go "Reproducir" || ui go "Pausar"; ui texts; key $OK; sleep 7; shot exo-despues; here botones
 # Many taps in a row are one jump. It ends in the credits, where the skip button has to come out.
-sleep 3; adb shell input keyevent $(printf '22 %.0s' $(seq 70)); shot exo-salto; sleep 5; shot exo-creditos; ui texts
-key $OK; sleep 1; shot exo-creditos-saltados
+sleep 3; adb shell input keyevent $(printf '22 %.0s' $(seq 70)); shot exo-salto; sleep 5; shot exo-creditos
+# The button hides after 10 seconds, so nothing slow goes between seeing it and pressing it.
+key $OK; sleep 1; shot exo-creditos-saltados; ui texts
 wait $rec; adb pull /sdcard/exo.mp4 "$OUT/exo.mp4" > /dev/null
 key $BACK $BACK; sleep 3
 
@@ -78,15 +90,28 @@ key $BACK $BACK; sleep 3
 film mpv "Prueba anime" 25 tt1254207
 for i in 1 2 3 4; do shot "mpv-$i"; sleep 2; done
 key $OK; sleep 1.2; shot mpv-pausa; key $OK; sleep 6; shot mpv-despues
+cost mpv
 key $RIGHT $RIGHT $RIGHT; sleep 6; shot mpv-adelante; here mpv-adelante
-key $OK; sleep 2; button mpv "Subtítulos" "Español"; button mpv "Audio" "Audio"; button mpv "Info" "mpv"
+key $OK; sleep 2; button mpv "Subtítulos" "OpenSubtitles"; button mpv "Audio" "Pista"; button mpv "Info" "mpv"
 wait $rec; adb pull /sdcard/mpv.mp4 "$OUT/mpv.mp4" > /dev/null
 key $BACK $BACK; sleep 3
 
 # The older anime format, H.264 of 10 bits: no TV decodes it, and mpv does without its chip.
 film hi10 "Prueba Hi10P" 20 tt0807840
 for i in 1 2 3 4; do shot "hi10-$i"; sleep 2; done
+key $LEFT $LEFT $LEFT $LEFT $LEFT $LEFT; sleep 5; cost hi10
 key $RIGHT $RIGHT; sleep 6; shot hi10-adelante; here hi10-adelante
 wait $rec; adb pull /sdcard/hi10.mp4 "$OUT/hi10.mp4" > /dev/null
+key $BACK $BACK; sleep 3
+
+# The same video without the light way, to compare.
+key $BACK $BACK; sleep 2; adb shell am start -n $APP/com.nuvio.tv.MainActivity > /dev/null; sleep 3
+key $UP; sleep 1; ui tap "Ajustes" 8; sleep 3; ui tap "Reproducción" 10; sleep 2; ui tap "Imagen" 8; sleep 2
+if ui go "Verlos más fluidos"; then
+  shot fluidos; key $OK; sleep 1.5; shot fluidos-apagado; key $BACK $BACK $BACK; sleep 1
+  film hi10b "Prueba Hi10P" 14 tt2285752
+  key $LEFT $LEFT $LEFT $LEFT $LEFT $LEFT; sleep 5; cost hi10-sin-ligero; shot hi10b-1; here hi10b
+  wait $rec
+fi
 adb logcat -d -v time | grep -aE "KaiDiagnostics|PlayerStartup|using font provider|Using font provider|fontconfig|SystemFontCache|PlayerWarmUp|FORMAT_FALLBACK" | cut -c1-190
 adb shell "ls -la /data/data/$APP/cache/fontconfig /data/data/$APP/files/fonts.conf"
