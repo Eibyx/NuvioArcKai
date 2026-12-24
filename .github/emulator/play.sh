@@ -1,0 +1,55 @@
+#!/bin/bash
+# Plays a free film (Sintel, Blender Foundation, CC BY 3.0) with the published APK inside a real
+# Android, first with ExoPlayer and then with mpv, and keeps a video, pictures and the times.
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$PWD; OUT=$ROOT/out; mkdir -p "$OUT" work/www; cd work
+APK_URL=${APK_URL:-https://github.com/Eibyx/NuvioArcKai/releases/download/lite2-2.0.3/NuvioLiteKai2-armeabi-v7a.apk}
+APP=com.eibyx.nuviolitekai2
+SDK=${ANDROID_HOME:-/usr/local/lib/android/sdk}; export PATH=$SDK/platform-tools:$SDK/emulator:$SDK/cmdline-tools/latest/bin:$PATH
+IMG="system-images;android-30;google_apis;x86"
+ui() { python3 "$HERE/ui.py" "$@"; }
+say() { echo "[$(date -u +%T)] $*"; }
+
+get_android() { yes | sdkmanager --install emulator platform-tools "$IMG" > sdk.log 2>&1; tail -1 sdk.log; }
+get_app() { curl -sSfL --retry 3 -o app.apk "$APK_URL" && ls -la app.apk; }
+get_film() {
+  sudo apt-get install -y -qq ffmpeg nginx-light > apt.log 2>&1
+  curl -sSfL --retry 3 -o s.zip https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv.zip && unzip -qo s.zip && rm s.zip
+  f=$(ls Sintel*.mkv | head -1)
+  # As it comes: 1080p H.264, surround sound and subtitles in several languages.
+  ffmpeg -y -loglevel error -ss 100 -i "$f" -t 200 -map 0 -c copy www/pelicula.mkv
+  # Like an anime release: HEVC of 10 bits with styled subtitles (ASS).
+  ffmpeg -y -loglevel error -i "$f" -map 0:s:m:language:spa -ss 100 -t 90 es.ass || ffmpeg -y -loglevel error -ss 100 -t 90 -i "$f" -map 0:s:0 es.ass
+  sed -i 's/^Style: Default,.*/Style: Default,DejaVu Serif,24,\&H0000E5FF,\&H000000FF,\&H00401060,\&H80000000,-1,0,0,0,100,100,0,0,1,2,1,2,10,10,18,1/' es.ass
+  ffmpeg -y -loglevel error -ss 100 -t 90 -i "$f" -i es.ass -map 0:v:0 -map 0:a:0 -map 1:0 -c:v libx265 -preset ultrafast -crf 24 -pix_fmt yuv420p10le -x265-params log-level=error -c:a aac -ac 2 -c:s ass -metadata:s:s:0 language=spa www/anime.mkv
+  mkdir -p www/stream/movie && cp "$HERE/addon/manifest.json" www/ && cp "$HERE/addon/tt1727587.json" www/stream/movie/
+  sudo cp -r www/* /var/www/html/ && sudo service nginx start
+  for v in pelicula anime; do ffprobe -v error -show_entries stream=codec_name,profile,width,height,pix_fmt -of csv=p=0 www/$v.mkv | sed "s/^/$v: /"; done
+}
+get_android & get_app & get_film & wait
+curl -sI http://127.0.0.1/pelicula.mkv | grep -i ranges
+
+echo no | avdmanager create avd -f -n tv -k "$IMG" > /dev/null
+cat >> ~/.android/avd/tv.avd/config.ini <<EOF
+hw.lcd.width=1920
+hw.lcd.height=1080
+hw.lcd.density=320
+hw.keyboard=yes
+hw.dPad=yes
+hw.initialOrientation=landscape
+EOF
+nohup emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 4 -skin 1920x1080 > emulator.log 2>&1 &
+adb wait-for-device
+for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+say "Android $(adb shell getprop ro.build.version.release) $(adb shell getprop ro.product.cpu.abilist)"
+adb root > /dev/null; adb wait-for-device
+adb shell settings put system accelerometer_rotation 0
+for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 1; done
+adb shell "setprop persist.sys.locale es-PE; setprop ctl.restart zygote"; sleep 8
+for i in $(seq 60); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done; sleep 6
+adb install -r app.apk; adb logcat -c
+source "$HERE/walk.sh"
+adb logcat -d -v time > "$OUT/logcat.txt" 2>/dev/null
+adb shell dumpsys meminfo $APP > "$OUT/meminfo.txt" 2>/dev/null
+grep -E "FATAL EXCEPTION|AndroidRuntime" -A12 "$OUT/logcat.txt" | head -60
+ls -la "$OUT"

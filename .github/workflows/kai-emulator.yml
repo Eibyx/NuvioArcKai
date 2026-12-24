@@ -1,0 +1,34 @@
+name: Kai emulator check
+# Installs a published APK on a real Android with a fast virtual machine and plays a free film in
+# it, with both engines. No account and no private link takes part: everything here is public.
+on:
+  push:
+    branches: [kai-lite-ui]
+    paths: ['.github/workflows/kai-emulator.yml', '.github/emulator/**']
+permissions:
+  contents: read
+concurrency:
+  group: kai-emulator
+  cancel-in-progress: true
+jobs:
+  play:
+    name: Play a free film with the published APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/emulator
+      - name: Fast virtual machine
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Play
+        run: bash .github/emulator/play.sh
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: kai-emulator
+          path: out/
+          retention-days: 3
