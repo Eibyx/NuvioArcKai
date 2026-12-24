@@ -123,7 +123,7 @@ internal class SubtitleUploadServer private constructor(
 
         private fun page() = """
 <!doctype html><html lang="${tr("es", "en")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nuvio Arc Kai</title><style>body{font-family:sans-serif;background:#111;color:#eee;max-width:560px;margin:24px auto;padding:0 16px}
+<title>Nuvio Modern</title><style>body{font-family:sans-serif;background:#111;color:#eee;max-width:560px;margin:24px auto;padding:0 16px}
 button,input{font-size:18px;margin:12px 0}#log{white-space:pre-wrap;font-size:14px;color:#aaa}</style></head><body>
 <h2>${tr("Subtítulos → TV", "Subtitles → TV")}</h2>
 <p>${tr("Elige tu carpeta <b>Subtítulos</b> (o la de un anime). Se envían los .ass, .ssa, .srt, .vtt y las letras .ttf, .otf, .ttc.", "Choose your <b>Subtítulos</b> folder (or the folder of one anime). The .ass, .ssa, .srt, .vtt files and the .ttf, .otf, .ttc fonts are sent.")}</p>

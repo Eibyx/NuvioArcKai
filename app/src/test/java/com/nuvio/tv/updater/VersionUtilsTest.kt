@@ -56,6 +56,9 @@ class VersionUtilsTest {
     fun `litekai releases compare by version, not by the edition suffix`() {
         assertFalse(VersionUtils.isPrerelease("1.0.6-litekai"))
         assertFalse(VersionUtils.isRemoteNewer("1.0.6", "1.0.6-litekai"))
+        assertFalse(VersionUtils.isPrerelease("3.0.0-modern"))
+        assertFalse(VersionUtils.isRemoteNewer("modern-3.0.0".removePrefix("modern-"), "3.0.0-modern"))
+        assertTrue(VersionUtils.isRemoteNewer("3.0.1", "3.0.0-modern"))
         assertTrue(VersionUtils.isRemoteNewer("1.0.7", "1.0.6-litekai"))
     }
 

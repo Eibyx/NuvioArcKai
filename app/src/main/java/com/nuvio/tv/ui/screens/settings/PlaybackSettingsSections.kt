@@ -77,7 +77,7 @@ internal fun PlaybackPagesState.subtitlePages(): List<SettingsPage> {
         ) { SubtitleLookOptions(playerSettings, onUpdate, onOpenDialog) },
         SettingsPage(
             id = "subtitle_sync",
-            name = tr("Sincronizar solos", "Sync by themselves"),
+            name = tr("Sincronizar solos", "Automatic sync"),
             explanation = tr("Compara los subtítulos con el audio del video y los adelanta o atrasa solo, para que no tengas que hacerlo a mano.", "Compares the subtitles with the sound of the video and moves them by itself, so you do not have to do it by hand."),
             icon = Icons.Default.Sync
         ) { SubtitleSyncOptions(playerSettings) },

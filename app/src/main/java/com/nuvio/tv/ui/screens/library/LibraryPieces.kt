@@ -203,7 +203,7 @@ internal fun LibraryAdvance(watched: Int, total: Int?, modifier: Modifier = Modi
             KaiBar(part = (watched / total.toFloat()).coerceIn(0f, 1f), modifier = Modifier.weight(1f))
         }
         Text(
-            text = if (total != null) "$watched/$total" else "$watched vistos",
+            text = if (total != null) "$watched/$total" else tr("$watched vistos", "$watched watched"),
             style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
             color = kaiInk(),
             maxLines = 1,
@@ -322,7 +322,7 @@ internal fun CloudLibraryItemType.inWords(): String = when (this) {
 internal fun cloudSize(bytes: Long?): String? {
     if (bytes == null || bytes <= 0L) return null
     val gigas = bytes / 1_073_741_824.0
-    return if (gigas >= 1) String.format(Locale("es"), "%.1f GB", gigas) else "${(bytes / 1_048_576.0).toInt().coerceAtLeast(1)} MB"
+    return if (gigas >= 1) String.format(Locale(tr("es", "en")), "%.1f GB", gigas) else "${(bytes / 1_048_576.0).toInt().coerceAtLeast(1)} MB"
 }
 
 /** Title, explanation and what can be done, where there is nothing to show. */

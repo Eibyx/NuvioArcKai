@@ -51,7 +51,7 @@ class ReleaseSelectorTest {
     fun `with a tag prefix only the releases of this app count`() {
         val releases = listOf(
             release("9.9.9"),
-            release("lite2-3.0.0"),
+            release("modern-3.0.0"),
             release("lite-1.0.6"),
             release(tag = "nightly", name = "2.0.0"),
             release("lite-1.0.7"),
@@ -59,10 +59,10 @@ class ReleaseSelectorTest {
         )
 
         val normal = ReleaseSelector.eligibleReleases(releases, UpdateChannel.STABLE, tagPrefix = "lite-")
-        val second = ReleaseSelector.eligibleReleases(releases, UpdateChannel.STABLE, tagPrefix = "lite2-")
+        val second = ReleaseSelector.eligibleReleases(releases, UpdateChannel.STABLE, tagPrefix = "modern-")
 
         assertEquals(listOf("lite-1.0.7", "lite-1.0.6"), normal.map { it.tagName })
-        assertEquals(listOf("lite2-3.0.0"), second.map { it.tagName })
+        assertEquals(listOf("modern-3.0.0"), second.map { it.tagName })
     }
 
     @Test

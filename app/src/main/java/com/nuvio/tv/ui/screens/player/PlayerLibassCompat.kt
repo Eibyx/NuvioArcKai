@@ -16,6 +16,7 @@ import androidx.media3.extractor.mkv.MatroskaExtractor as StockMatroskaExtractor
 import androidx.media3.extractor.text.SubtitleParser
 import com.nuvio.tv.core.player.dvmkv.MatroskaExtractor as DvMatroskaExtractor
 import com.nuvio.tv.libass.media.AssHandler
+import com.nuvio.tv.libass.media.AssHandlerConfig
 import com.nuvio.tv.ui.screens.player.autosync.AutoSyncLibassSubtitles
 import com.nuvio.tv.libass.media.parser.AssSubtitleParserFactory
 import com.nuvio.tv.libass.media.render.AssRenderersFactory
@@ -35,7 +36,12 @@ internal fun ExoPlayer.Builder.buildWithAssSupportCompat(
     renderersFactory: RenderersFactory = DefaultRenderersFactory(context),
     libraryFonts: LibraryFontRegistry = LibraryFontRegistry()
 ): ExoPlayer {
-    val assHandler = AssHandler()
+    com.nuvio.tv.core.player.SystemFontCache.onPlayerUsed()
+    val assHandler = if (com.nuvio.tv.core.device.DeviceMemoryTier.isLowRam) {
+        AssHandler(AssHandlerConfig(MpvLowEndTuning.SUBTITLE_GLYPHS, MpvLowEndTuning.SUBTITLE_CACHE_MB))
+    } else {
+        AssHandler()
+    }
     val assSubtitleParserFactory = CompatAssSubtitleParserFactory(assHandler, libraryFonts)
     val assExtractorsFactory = extractorsFactory.withAssMkvSupportCompat(
         subtitleParserFactory = assSubtitleParserFactory,

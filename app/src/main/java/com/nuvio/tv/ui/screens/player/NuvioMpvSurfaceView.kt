@@ -76,6 +76,7 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
     fun ensureInitialized() {
         if (initialized) return
         Utils.copyAssets(context)
+        com.nuvio.tv.core.player.SystemFontCache.onPlayerUsed()
         initialize(
             configDir = context.filesDir.path,
             cacheDir = context.cacheDir.path
@@ -261,6 +262,20 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         if (!initialized) return
         val seconds = (positionMs.coerceAtLeast(0L) / 1000.0)
         mpv.setPropertyDouble("time-pos", seconds)
+    }
+
+    /**
+     * A skip asked with the remote. [direction] is 1 forward, -1 back and 0 for a chosen moment.
+     * Only where decoding is slow does it settle for a key frame (see [MpvLowEndTuning.jump]).
+     */
+    fun jumpToMs(positionMs: Long, direction: Int) {
+        if (!initialized) return
+        if (!hi10pGnextSoftwareFallbackActive && !com.nuvio.tv.core.device.DeviceMemoryTier.isLowRam) {
+            seekToMs(positionMs)
+            return
+        }
+        val (amount, flags) = MpvLowEndTuning.jump(positionMs, currentPositionMs(), direction)
+        runCatching { mpv.command("seek", amount, flags) }.onFailure { seekToMs(positionMs) }
     }
 
     /** Exact even when the file was loaded with `hr-seek=no`, where [seekToMs] lands on a keyframe. */
@@ -952,6 +967,9 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         // payloads must stay in memory whatever a later default or configuration says.
         mpv.setOptionString("cache-on-disk", "no")
         mpv.setOptionString("demuxer-max-back-bytes", demuxer.back.toString())
+        MpvLowEndTuning.subtitleCacheOptions(com.nuvio.tv.core.device.DeviceMemoryTier.isLowRam).forEach { (key, value) ->
+            mpv.setOptionString(key, value)
+        }
         MpvLowEndTuning.softwareDecodeOptions(hi10pGnextSoftwareFallbackActive).forEach { (key, value) ->
             mpv.setOptionString(key, value)
         }

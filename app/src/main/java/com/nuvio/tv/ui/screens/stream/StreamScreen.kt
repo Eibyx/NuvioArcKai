@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.stream
 
+import com.nuvio.tv.core.util.formatRuntimeMinutes
 import com.nuvio.tv.core.util.tr
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.widthIn
@@ -693,9 +694,7 @@ internal fun LeftContentSection(
 ) {
     val context = LocalContext.current
     val ink = kaiInk()
-    val length = runtime?.takeIf { it > 0 }?.let {
-        if (it >= 60) "${it / 60} h" + (if (it % 60 > 0) " ${it % 60} min" else "") else "$it min"
-    }
+    val length = runtime?.takeIf { it > 0 }?.let(::formatRuntimeMinutes)
     val heading = if (isEpisode && episode != null) {
         listOfNotNull(tr("Episodio $episode", "Episode $episode"), episodeName?.localizeEpisodeTitle(context)?.takeIf { it.isNotBlank() })
             .joinToString(". ")

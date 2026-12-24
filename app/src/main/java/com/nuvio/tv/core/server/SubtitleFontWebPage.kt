@@ -6,11 +6,11 @@ import com.nuvio.tv.core.util.withAppLocale
 
 internal object SubtitleFontWebPage {
 
-    fun html(baseContext: Context): String {
+    fun html(baseContext: Context, purpose: Pair<String, String>? = null): String {
         val context = baseContext.withAppLocale()
         val appName = context.getString(R.string.app_name).html()
-        val title = context.getString(R.string.web_subtitle_font_title).html()
-        val subtitle = context.getString(R.string.web_subtitle_font_subtitle).html()
+        val title = (purpose?.first ?: context.getString(R.string.web_subtitle_font_title)).html()
+        val subtitle = (purpose?.second ?: context.getString(R.string.web_subtitle_font_subtitle)).html()
         val choose = context.getString(R.string.web_subtitle_font_choose).html()
         val uploading = context.getString(R.string.web_subtitle_font_uploading).js()
         val added = context.getString(R.string.web_subtitle_font_added).js()

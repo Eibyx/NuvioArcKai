@@ -26,7 +26,7 @@ object DiagnosticsExport {
     /** The report text (also served to the phone by [AppLogShareServer]). */
     fun report(context: Context, logLines: List<AppLogLine> = AppLogReader.read()): String = buildString {
         val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
-        appendLine(tr("NuvioLiteKai — diagnóstico", "NuvioLiteKai — diagnostics"))
+        appendLine(tr("Nuvio Modern — diagnóstico", "Nuvio Modern — diagnostics"))
         appendLine(tr("Fecha", "Date") + ": $now")
         appendLine()
         appendLine("== App ==")
@@ -57,7 +57,7 @@ object DiagnosticsExport {
      */
     fun save(context: Context): String? {
         val text = report(context)
-        val name = "NuvioLiteKai-diagnostico-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
+        val name = "NuvioModern-diagnostico-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val saved = runCatching {
                 val resolver = context.contentResolver

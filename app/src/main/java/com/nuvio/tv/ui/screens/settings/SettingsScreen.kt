@@ -116,7 +116,7 @@ internal fun settingsSection(category: SettingsCategory): SettingsSectionSpec = 
     SettingsCategory.PHONE -> SettingsSectionSpec(category, tr("Mi celular", "My phone"), Icons.Outlined.PhoneAndroid)
     SettingsCategory.TRACKING -> SettingsSectionSpec(category, tr("AniList y Trakt", "AniList and Trakt"), Icons.Outlined.Sync)
     SettingsCategory.ADDONS -> SettingsSectionSpec(category, tr("Complementos", "Add-ons"), Icons.Outlined.Extension)
-    SettingsCategory.NETWORK -> SettingsSectionSpec(category, tr("Red y memoria", "Network and memory"), Icons.Outlined.NetworkCheck)
+    SettingsCategory.NETWORK -> SettingsSectionSpec(category, tr("Red y memoria", "Network"), Icons.Outlined.NetworkCheck)
     SettingsCategory.ABOUT -> SettingsSectionSpec(category, tr("Acerca de", "About"), Icons.Outlined.Info)
     SettingsCategory.DEBUG -> SettingsSectionSpec(category, tr("Pruebas", "Tests"), Icons.Outlined.BugReport)
 }

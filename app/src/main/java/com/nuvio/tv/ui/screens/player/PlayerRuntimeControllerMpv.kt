@@ -656,7 +656,18 @@ internal fun PlayerRuntimeController.seekPlaybackTo(
 ) {
     if (isUsingMpvEngine()) {
         mpvView?.let { view ->
-            if (exact) view.seekToMsExact(positionMs) else view.seekToMs(positionMs)
+            if (exact || seekParameters == SeekParameters.EXACT) {
+                view.seekToMsExact(positionMs)
+            } else {
+                view.jumpToMs(
+                    positionMs,
+                    direction = when (seekParameters) {
+                        SeekParameters.NEXT_SYNC -> 1
+                        SeekParameters.PREVIOUS_SYNC -> -1
+                        else -> 0
+                    }
+                )
+            }
             // Keep subtitle/audio delay sticky during FF/RW seeks.
             view.setSubtitleDelayMs(mpvSubtitleDelayMs(_uiState.value.subtitleDelayMs))
             view.setAudioDelayMs(_uiState.value.audioDelayMs)

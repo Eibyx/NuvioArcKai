@@ -298,6 +298,7 @@ class StreamScreenViewModel @Inject constructor(
     }
 
     init {
+        com.nuvio.tv.core.player.PlayerWarmUp.prepare()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             // Links kept by earlier versions still hold their indexer's API key: take it out.
             runCatching {

@@ -832,6 +832,10 @@ class PlayerRuntimeController(
         }
 
     internal var currentStreamHasVideoTrack: Boolean = false
+    /** Streams moved to mpv because ExoPlayer cannot show them: each one only once. */
+    internal val mpvFormatFallbackStreamUrls: MutableSet<String> = mutableSetOf()
+    /** Of those, the ones no TV chip decodes: mpv decodes them in software from the start. */
+    internal val mpvSoftwareDecodeStreamUrls: MutableSet<String> = mutableSetOf()
     internal var currentVideoTrackIsLikelyVc1: Boolean = false
     internal var currentVideoTrackMimeType: String? = null
     internal var currentVideoTrackCodecs: String? = null

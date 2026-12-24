@@ -94,7 +94,6 @@ import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.theme.ThemeColors
 import com.nuvio.tv.ui.theme.accentBrush
-import com.nuvio.tv.ui.theme.getFontFamily
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Locale
 import javax.inject.Inject
@@ -266,8 +265,8 @@ fun ThemeSettingsContent(
         SettingsBlockTitle(tr("Letra, idioma e ícono", "Font, language and icon"))
         SettingsActionRow(
             title = tr("Letra de la app", "App font"),
-            subtitle = tr("La letra de los menús y los textos. La de los subtítulos se elige aparte, en Subtítulos y letras.", "The font of the menus and texts. The one for subtitles is chosen apart, in Subtitles and fonts."),
-            value = uiState.selectedFont.displayName,
+            subtitle = tr("La letra de los menús y los textos. También puedes traer la tuya, en .ttf u .otf. La de los subtítulos se elige aparte, en Subtítulos y letras.", "The font of the menus and texts. You can bring your own too, in .ttf or .otf. The one for subtitles is chosen apart, in Subtitles and fonts."),
+            value = KaiAppearance.ownFont ?: uiState.selectedFont.displayName,
             onClick = { showFontDialog = true }
         )
         SettingsActionRow(
@@ -303,19 +302,11 @@ fun ThemeSettingsContent(
     }
 
     if (showFontDialog) {
-        SettingsSingleChoiceDialog(
-            title = stringResource(R.string.appearance_font_dialog_title),
-            options = uiState.availableFonts.map { font ->
-                SettingsPickerOption(font, font.displayName, titleFontFamily = getFontFamily(font))
-            },
-            selectedValue = uiState.selectedFont,
-            onOptionSelected = { font ->
-                viewModel.onEvent(ThemeSettingsEvent.SelectFont(font))
-                showFontDialog = false
-            },
-            onDismiss = { showFontDialog = false },
-            width = 400.dp,
-            maxHeight = 280.dp
+        AppFontDialog(
+            fonts = uiState.availableFonts,
+            selected = uiState.selectedFont,
+            onSelect = { font -> viewModel.onEvent(ThemeSettingsEvent.SelectFont(font)) },
+            onDismiss = { showFontDialog = false }
         )
     }
 

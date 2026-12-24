@@ -1255,7 +1255,7 @@ private fun AddonToggle(enabled: Boolean, label: String, focusRequester: FocusRe
 }
 
 private fun AddonSpeed.words(): String {
-    val time = millis?.let { "%.1f s".format(Locale("es"), it / 1000f) }
+    val time = millis?.let { "%.1f s".format(Locale(tr("es", "en")), it / 1000f) }
     return when (level) {
         AddonSpeed.Level.FAST -> tr("Rápido, $time", "Fast, $time")
         AddonSpeed.Level.NORMAL -> "Normal, $time"

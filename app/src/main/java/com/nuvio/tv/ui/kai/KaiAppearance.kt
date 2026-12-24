@@ -55,6 +55,7 @@ object KaiAppearance {
     private const val KEY_TOP_MENU = "top_menu"
     private const val KEY_BIG_CARDS = "big_cards"
     private const val KEY_INTRO = "intro"
+    private const val KEY_OWN_FONT = "own_font"
 
     private var prefs: SharedPreferences? = null
 
@@ -86,6 +87,10 @@ object KaiAppearance {
     var intro by mutableStateOf(true)
         private set
 
+    /** The family the user brought for every text, or null to use the one chosen among the app's own. */
+    var ownFont by mutableStateOf<String?>(null)
+        private set
+
     var homeSection by mutableStateOf(KaiHomeSection.ALL)
 
     fun init(context: Context) {
@@ -104,6 +109,7 @@ object KaiAppearance {
         topMenu = store.getBoolean(KEY_TOP_MENU, true)
         growingCards = store.getBoolean(KEY_BIG_CARDS, true)
         intro = store.getBoolean(KEY_INTRO, true)
+        ownFont = store.getString(KEY_OWN_FONT, null)
     }
 
     /** Looks at the clock again, for [KaiThemeMode.BY_TIME]. Nothing watches it in the background. */
@@ -139,6 +145,11 @@ object KaiAppearance {
     fun chooseGrowingCards(value: Boolean) {
         growingCards = value
         prefs?.edit()?.putBoolean(KEY_BIG_CARDS, value)?.apply()
+    }
+
+    fun chooseOwnFont(family: String?) {
+        ownFont = family
+        prefs?.edit()?.apply { if (family == null) remove(KEY_OWN_FONT) else putString(KEY_OWN_FONT, family) }?.apply()
     }
 
     fun chooseIntro(value: Boolean) {

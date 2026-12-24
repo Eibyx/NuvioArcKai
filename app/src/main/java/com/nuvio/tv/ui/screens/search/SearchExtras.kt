@@ -312,7 +312,7 @@ internal fun CloudFilesRow(files: List<FoundFile>, message: String?, onOpen: (Fo
 
 private fun Long.inWords(): String {
     val gigas = this / 1_073_741_824.0
-    return if (gigas >= 1) String.format(Locale("es"), "%.1f GB", gigas) else "${(this / 1_048_576.0).toInt().coerceAtLeast(1)} MB"
+    return if (gigas >= 1) String.format(Locale(tr("es", "en")), "%.1f GB", gigas) else "${(this / 1_048_576.0).toInt().coerceAtLeast(1)} MB"
 }
 
 /** Air at the left of every row of results: the ring of the first card needs it. */

@@ -15,6 +15,7 @@ import com.nuvio.tv.core.cloudstorage.CloudAccount
 import com.nuvio.tv.core.cloudstorage.CloudFolderRef
 import com.nuvio.tv.core.cloudstorage.CloudProviderKind
 import com.nuvio.tv.core.cloudstorage.CloudStorageRepository
+import com.nuvio.tv.core.fonts.tvStorageRoots
 import com.nuvio.tv.core.qr.QrCodeGenerator
 import com.nuvio.tv.core.server.DeviceIpAddress
 import com.nuvio.tv.core.subtitlelibrary.LocalAccessCapabilities
@@ -191,16 +192,7 @@ class SubtitleFoldersViewModel @Inject constructor(
     }
 
     private fun storageRoots(): List<Triple<String, String, String>> {
-        val roots = linkedMapOf<String, String>()
-        @Suppress("DEPRECATION")
-        Environment.getExternalStorageDirectory()?.let { roots[it.absolutePath] = it.absolutePath }
-        context.getExternalFilesDirs(null).filterNotNull().forEach { appDir ->
-            val path = appDir.absolutePath.substringBefore("/Android/data/")
-            if (path.isNotBlank()) roots.putIfAbsent(path, path)
-        }
-        File("/storage").listFiles()?.filter { it.isDirectory && it.canRead() && it.name != "emulated" && it.name != "self" }
-            ?.forEach { roots.putIfAbsent(it.absolutePath, it.absolutePath) }
-        return roots.keys.map { Triple(it, it.substringAfterLast('/'), it) }
+        return tvStorageRoots(context).map { (root, name) -> Triple(root.absolutePath, name, root.absolutePath) }
     }
 
     // ---- Cloud ----------------------------------------------------------------------------------

@@ -99,6 +99,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         // and MemoryBudget keys on that tier. The base context is already attached here.
         DeviceMemoryTier.init(this)
         MemoryBudget.init()
+        com.nuvio.tv.core.player.SystemFontCache.install(this)
         super.onCreate()
         com.nuvio.tv.ui.kai.KaiAppearance.init(this)
         com.nuvio.tv.core.artwork.ArtworkChoices.init(this)

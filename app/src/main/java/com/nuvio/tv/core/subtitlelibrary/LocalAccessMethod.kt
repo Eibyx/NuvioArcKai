@@ -1,5 +1,7 @@
 package com.nuvio.tv.core.subtitlelibrary
 
+import com.nuvio.tv.BuildConfig
+
 /** How a folder on the TV's own storage or a USB drive is read. Stored with each local folder. */
 enum class LocalAccessMethod(val id: String) {
     /** Storage Access Framework: a tree URI with a persisted read grant. */
@@ -49,5 +51,5 @@ internal object LocalAccessPlanner {
         add(LocalAccessOption(LocalAccessMethod.PHONE_UPLOAD))
     }
 
-    const val ADB_GRANT_COMMAND = "adb shell appops set com.eibyx.nuvioarckai MANAGE_EXTERNAL_STORAGE allow"
+    val ADB_GRANT_COMMAND = "adb shell appops set ${BuildConfig.APPLICATION_ID} MANAGE_EXTERNAL_STORAGE allow"
 }

@@ -7,6 +7,9 @@ package com.nuvio.tv.ui.screens.player
  * - [demuxerBytes]: a 64 MB forward + 64 MB back cache does not fit next to software decoding on
  *   a 1 GB box; low-RAM devices keep 32 MB forward and 8 MB back (seeking back still works, just
  *   re-downloads sooner). Other devices keep Arc's values.
+ * - [subtitleCacheOptions]: libass may keep up to 128 MB of drawn letters; a 1 GB TV gets [SUBTITLE_CACHE_MB].
+ * - [jump]: skipping lands on a key frame, as ExoPlayer does here, instead of decoding up to ten
+ *   seconds of video to reach the exact frame.
  * - [softwareDecodeOptions]: when MPV decodes in software (10-bit H.264 the TV cannot decode),
  *   skip the H.264 loop filter and allow the fast decoder paths, and drop late frames in the
  *   decoder as well as at output, so sound stays in sync instead of underrunning. These are the
@@ -20,6 +23,27 @@ internal object MpvLowEndTuning {
     val LOW_RAM_DEMUXER = DemuxerBytes(forward = 32 * MB, back = 8 * MB)
 
     fun demuxerBytes(lowRam: Boolean): DemuxerBytes = if (lowRam) LOW_RAM_DEMUXER else ARC_DEMUXER
+
+    /** Drawn letters kept for styled subtitles on a TV with little memory, in both players. */
+    const val SUBTITLE_CACHE_MB = 48
+    const val SUBTITLE_GLYPHS = 4_000
+
+    fun subtitleCacheOptions(lowRam: Boolean): Map<String, String> = if (lowRam) {
+        mapOf("sub-glyph-limit" to SUBTITLE_GLYPHS.toString(), "sub-bitmap-max-size" to SUBTITLE_CACHE_MB.toString())
+    } else {
+        emptyMap()
+    }
+
+    /**
+     * The `seek` command (amount, flags) of a skip. A relative one goes to the next key frame in its
+     * own direction, so a skip forward never lands behind where it started.
+     */
+    fun jump(targetMs: Long, currentMs: Long, direction: Int): Pair<String, String> {
+        val delta = targetMs - currentMs
+        val relative = (direction > 0 && delta > 0) || (direction < 0 && delta < 0)
+        val amount = (if (relative) delta else targetMs.coerceAtLeast(0L)) / 1000.0
+        return String.format(java.util.Locale.US, "%.3f", amount) to if (relative) "relative+keyframes" else "absolute+keyframes"
+    }
 
     /** Option → value while software decoding; the second map puts mpv's defaults back. */
     fun softwareDecodeOptions(active: Boolean): Map<String, String> = if (active) {

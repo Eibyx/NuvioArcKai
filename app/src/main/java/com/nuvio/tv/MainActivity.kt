@@ -399,6 +399,11 @@ open class MainActivity : ComponentActivity() {
 
         PluginRuntimeHooks.onActivityCreate(this)
 
+        // Once per TV, when the app has settled: the first styled subtitle would wait for it.
+        window?.decorView?.postDelayed({
+            com.nuvio.tv.core.player.SystemFontCache.buildIfMissing(applicationContext)
+        }, 20_000L)
+
         window?.decorView?.post {
             val snapshot = com.nuvio.tv.core.player.DisplayCapabilities.detect(this)
             com.nuvio.tv.core.player.DisplayCapabilities.logSummary(snapshot)
@@ -1575,7 +1580,7 @@ private fun KaiTopMenuScaffold(
 ) {
     val items = remember(rootRoutes) {
         buildList {
-            add(KaiMenuItem(Screen.Search.route, "Buscar", com.nuvio.tv.ui.kai.KaiSearchIcon))
+            add(KaiMenuItem(Screen.Search.route, tr("Buscar", "Search"), com.nuvio.tv.ui.kai.KaiSearchIcon))
             add(KaiMenuItem(Screen.Home.route, tr("Inicio", "Home")))
             add(KaiMenuItem(Screen.Library.route, tr("Biblioteca", "Library")))
             add(KaiMenuItem(KAI_MENU_MOVIES, tr("Películas", "Movies")))

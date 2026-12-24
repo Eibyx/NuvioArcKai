@@ -3,14 +3,19 @@ package com.nuvio.tv.ui.theme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Typography
 import androidx.tv.material3.darkColorScheme
 import androidx.tv.material3.lightColorScheme
+import com.nuvio.tv.core.fonts.OwnFontStore
 import com.nuvio.tv.domain.model.AppFont
 import com.nuvio.tv.domain.model.AppTheme
 import com.nuvio.tv.domain.model.CustomThemeColors
@@ -72,7 +77,8 @@ fun NuvioTheme(
     val darkPalette = remember(appTheme, customThemeColors) {
         ThemeColors.getColorPalette(appTheme, customThemeColors)
     }
-    val typography = remember(appFont) { buildNuvioTypography(getFontFamily(appFont)) }
+    val ownFont = rememberOwnFont()
+    val typography = remember(appFont, ownFont) { buildNuvioTypography(ownFont ?: getFontFamily(appFont)) }
     CompositionLocalProvider(
         LocalAppTheme provides appTheme,
         LocalDarkPalette provides darkPalette,
@@ -87,6 +93,15 @@ fun NuvioTheme(
             content = content
         )
     }
+}
+
+/** The font the user brought, or null while the app uses one of its own. */
+@Composable
+private fun rememberOwnFont(): FontFamily? {
+    val family = KaiAppearance.ownFont ?: return null
+    val store = OwnFontStore.get(LocalContext.current)
+    val files by store.files.collectAsState()
+    return remember(family, files) { store.fontFamily(family) }
 }
 
 /**

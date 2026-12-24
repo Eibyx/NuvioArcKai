@@ -41,6 +41,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -260,10 +261,19 @@ private fun HeroSynopsis(synopsis: String, onOpen: () -> Unit, onFocus: (Boolean
     KaiPressable(
         onClick = onOpen,
         enabled = cut,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(12.dp),
         focusedScale = 1f,
         onFocus = onFocus,
-        modifier = Modifier.semantics { if (cut) contentDescription = tr("Leer la descripción completa", "Read the full description") }
+        // The line of the focus goes around the text without touching it, and the text stays in line
+        // with the logo and the buttons.
+        modifier = Modifier
+            .layout { measurable, constraints ->
+                val placed = measurable.measure(constraints)
+                val side = SYNOPSIS_SIDE.roundToPx()
+                val edge = SYNOPSIS_EDGE.roundToPx()
+                layout(placed.width - 2 * side, placed.height - 2 * edge) { placed.place(-side, -edge) }
+            }
+            .semantics { if (cut) contentDescription = tr("Leer la descripción completa", "Read the full description") }
     ) {
         Text(
             text = synopsis,
@@ -276,10 +286,13 @@ private fun HeroSynopsis(synopsis: String, onOpen: () -> Unit, onFocus: (Boolean
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (it.hasVisualOverflow != cut) cut = it.hasVisualOverflow },
-            modifier = Modifier.width(440.dp)
+            modifier = Modifier.padding(horizontal = SYNOPSIS_SIDE, vertical = SYNOPSIS_EDGE).width(440.dp)
         )
     }
 }
+
+private val SYNOPSIS_SIDE = 12.dp
+private val SYNOPSIS_EDGE = 7.dp
 
 /** The main button of a title, always solid. */
 @Composable

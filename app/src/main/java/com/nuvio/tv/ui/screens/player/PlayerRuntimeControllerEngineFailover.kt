@@ -156,6 +156,10 @@ internal fun PlayerRuntimeController.kaiEngineSwitchReason(reason: String): Stri
         format == "h264-high-bit-depth" -> context.getString(R.string.kai_engine_reason_format_hi10p)
         format == "no-decoder" -> context.getString(R.string.kai_engine_reason_format_no_decoder)
         format == "no-video-track" -> context.getString(R.string.kai_engine_reason_format_no_video)
+        format?.startsWith("ERROR_CODE_DECOD") == true -> com.nuvio.tv.core.util.tr(
+            "Tu TV no puede decodificar este video; se abre con mpv",
+            "Your TV cannot decode this video; it opens with mpv"
+        )
         format == "vc1-decoder-failure" -> context.getString(R.string.kai_engine_reason_format_vc1)
         format != null -> context.getString(R.string.kai_engine_reason_format_other, format)
         reason == "user-error-dialog-switch-to-mpv" -> context.getString(R.string.kai_engine_reason_error_dialog)

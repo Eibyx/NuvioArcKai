@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.kai
 
+import com.nuvio.tv.core.util.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -120,5 +121,5 @@ fun KaiHeroText(
 /** "8,3 en IMDb", with the decimal separator of the device. */
 fun kaiRating(value: String?): String? {
     val number = value?.trim()?.replace(',', '.')?.toFloatOrNull()?.takeIf { it > 0f } ?: return null
-    return String.format(java.util.Locale.getDefault(), "%.1f en IMDb", number)
+    return String.format(java.util.Locale.getDefault(), tr("%.1f en IMDb", "%.1f on IMDb"), number)
 }

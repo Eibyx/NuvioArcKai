@@ -154,7 +154,7 @@ internal object AniListPinPage {
     private fun escape(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
     private fun shell(body: String) = """<!doctype html><html lang="${tr("es", "en")}"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>AniList · Nuvio Arc Kai</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>AniList · Nuvio Modern</title>
 <style>body{font-family:system-ui,sans-serif;background:#1f2631;color:#e9eef5;margin:0;padding:24px;max-width:560px}
 a.button,button{display:block;width:100%;box-sizing:border-box;text-align:center;padding:14px;border-radius:10px;border:0;
 background:#02a9ff;color:#0b1622;font-weight:700;font-size:17px;text-decoration:none;margin:12px 0}

@@ -60,6 +60,7 @@ internal object VersionUtils {
             // like a prerelease: the STABLE update channel then finds nothing eligible, ever.
             .removeSuffix("-lite")
             .removeSuffix("-litekai")
+            .removeSuffix("-modern")
     }
 
     fun parse(raw: String?): SemanticVersion? {

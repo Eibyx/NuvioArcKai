@@ -238,13 +238,16 @@ android {
             // instead of replacing it. FileProvider authorities derive from
             // ${applicationId}, so they follow automatically.
             applicationId = "com.eibyx.nuviolitekai"
-            // -PkaiEdition=2 makes NuvioLiteKai 2: the same app with a package, a name, a banner and
-            // releases of its own, to try a new version next to the one already installed.
+            manifestPlaceholders["appLabel"] = "NuvioLiteKai"
+            versionNameSuffix = "-litekai"
+            // -PkaiEdition=2 makes Nuvio Modern: a package, a name, a banner and releases of its own.
+            // Until 2.0.4 it was called NuvioLiteKai 2 (com.eibyx.nuviolitekai2, tags lite2-).
             if (providers.gradleProperty("kaiEdition").orNull == "2") {
-                applicationId = "com.eibyx.nuviolitekai2"
-                manifestPlaceholders["appLabel"] = "NuvioLiteKai 2"
+                applicationId = "com.eibyx.nuviomodern"
+                manifestPlaceholders["appLabel"] = "Nuvio Modern"
+                versionNameSuffix = "-modern"
                 manifestPlaceholders["appBanner"] = "@mipmap/banner_kai2"
-                buildConfigField("String", "RELEASE_TAG_PREFIX", "\"lite2-\"")
+                buildConfigField("String", "RELEASE_TAG_PREFIX", "\"modern-\"")
             }
             // Kept well above every previously side-loaded CI build (max 1046) because
             // Android's installer requires a higher versionCode to update, not just a
@@ -253,7 +256,6 @@ android {
             // Restarted at 2.0.0 after 1.4.10. Must only ever go up: installed builds offer an
             // update only when the release tag is a higher X.Y.Z than their own versionName.
             versionName = providers.gradleProperty("kaiVersionName").orNull ?: "1.0.0"
-            versionNameSuffix = "-litekai"
             buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_TRAILERS_ENABLED", "false")
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "false")

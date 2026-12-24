@@ -14,7 +14,7 @@ on:
         required: true
         type: string
       edition:
-        description: "1 = NuvioLiteKai, 2 = NuvioLiteKai 2 (new design, own package, installs next to it)"
+        description: "1 = NuvioLiteKai, 2 = Nuvio Modern (new design, own package, installs next to it)"
         required: false
         type: choice
         options: ["1", "2"]
@@ -100,7 +100,7 @@ jobs:
             --tests 'com.nuvio.tv.ui.screens.player.MpvLowEndTuningTest' \
             --tests 'com.nuvio.tv.domain.model.ThemeAccessTest' --tests 'com.nuvio.tv.updater.*' \
             --tests 'com.nuvio.tv.ui.screens.settings.*' --tests 'com.nuvio.tv.core.artwork.*' \
-            --tests 'com.nuvio.tv.core.addon.*' --tests 'com.nuvio.tv.ui.util.RowTitlesTest' --tests 'com.nuvio.tv.ui.util.EpisodeNumberInNameTest' --tests 'com.nuvio.tv.ui.util.TrimTransparentEdgesTest' --tests 'com.nuvio.tv.ui.util.HeroMetadataFormatterTest' --tests 'com.nuvio.tv.ui.screens.search.*' --tests 'com.nuvio.tv.ui.screens.player.PlayerPlayPauseTest' --tests 'com.nuvio.tv.ui.kai.*' --tests 'com.nuvio.tv.ui.theme.*' --tests 'com.nuvio.tv.ui.screens.cast.*' --tests 'com.nuvio.tv.core.streams.StreamWordsTest' \
+            --tests 'com.nuvio.tv.core.addon.*' --tests 'com.nuvio.tv.ui.util.RowTitlesTest' --tests 'com.nuvio.tv.ui.util.EpisodeNumberInNameTest' --tests 'com.nuvio.tv.ui.util.TrimTransparentEdgesTest' --tests 'com.nuvio.tv.ui.util.HeroMetadataFormatterTest' --tests 'com.nuvio.tv.ui.screens.search.*' --tests 'com.nuvio.tv.ui.screens.player.PlayerPlayPauseTest' --tests 'com.nuvio.tv.ui.kai.*' --tests 'com.nuvio.tv.ui.theme.*' --tests 'com.nuvio.tv.ui.screens.cast.*' --tests 'com.nuvio.tv.core.streams.StreamWordsTest' --tests 'com.nuvio.tv.core.fonts.*' --tests 'com.nuvio.tv.core.util.*' --tests 'com.nuvio.tv.core.player.SystemFontCacheTest' --tests 'com.nuvio.tv.ui.screens.player.UnsupportedFormatMpvFallbackPolicyTest' \
             --tests 'com.nuvio.tv.core.server.PhoneTypingServerTest' --tests 'com.nuvio.tv.core.server.PasteLinkServerTest' \
             --tests 'com.nuvio.tv.core.tmdb.*' --tests 'com.nuvio.tv.core.sync.ProviderCredentialModelsTest' --stacktrace
           # Separate run: compiling the debug and release variants at once ran the runner out of memory.
@@ -111,7 +111,7 @@ jobs:
           set -euo pipefail
           out=app/build/outputs/apk/lite/release
           package=com.eibyx.nuviolitekai; label=NuvioLiteKai
-          if [[ "${EDITION}" == 2 ]]; then package=com.eibyx.nuviolitekai2; label='NuvioLiteKai 2'; fi
+          if [[ "${EDITION}" == 2 ]]; then package=com.eibyx.nuviomodern; label='Nuvio Modern'; fi
           mapfile -t apks < <(find "${out}" -maxdepth 1 -name '*.apk' | sort)
           [[ "${#apks[@]}" == 1 && "${apks[0]}" == "${out}/app-lite-armeabi-v7a-release.apk" ]] || { echo "Expected only the armeabi-v7a APK, found: ${apks[*]}" >&2; exit 1; }
           apk="${apks[0]}"
@@ -163,16 +163,17 @@ jobs:
           # Inside NuvioArcKai the tag must not parse as a version, so Arc Kai's updater never offers it.
           # Each edition has its own prefix, and its updater reads only that one (RELEASE_TAG_PREFIX).
           if [[ "${EDITION}" == 2 ]]; then
-            title="NuvioLiteKai 2 ${tag}"; tag="lite2-${tag}"; file=NuvioLiteKai2-armeabi-v7a.apk
+            title="Nuvio Modern ${tag}"; tag="modern-${tag}"; file=NuvioModern-armeabi-v7a.apk
             mv NuvioLiteKai-armeabi-v7a.apk "${file}"
             sed -i "s/NuvioLiteKai-armeabi-v7a.apk/${file}/" SHA256SUMS.txt
             sha256sum -c SHA256SUMS.txt
             cat > notes.md <<NOTES
-          NuvioLiteKai 2 — NuvioLiteKai con el diseño nuevo, para probarlo. Solo armeabi-v7a (Android 7+). Se instala aparte: no toca NuvioLiteKai ni Nuvio Arc Kai.
+          Nuvio Modern — NuvioTV Lite con el diseño nuevo y las funciones de Kai. Solo armeabi-v7a (Android 7+). Antes se llamaba NuvioLiteKai 2: para Android es otra app, se instala aparte y hay que volver a entrar con la cuenta de Nuvio.
 
-          - Inicio, ficha, fuentes, reproductor, ajustes, complementos, buscar, biblioteca, estrenos y perfiles con el diseño de vidrio, en tema claro y oscuro.
-          - Se puede elegir el logo, el fondo y el póster de cada título, y los colores cambian con la imagen.
-          - Entra con la misma cuenta de Nuvio.
+          - Toda la app en español e inglés.
+          - Tu propia letra (.ttf u .otf) para toda la app: Ajustes → Apariencia → Letra de la app.
+          - Reproductor: la lista de letras de los subtítulos ASS se guarda y no se rehace en cada video; los formatos que la TV no puede decodificar pasan solos a mpv; menos memoria en TVs de 1 GB.
+          - Diseño de vidrio, normal o gradiente, en tema claro y oscuro; logo, fondo y póster a elegir en cada título.
 
           - SHA-256 del APK: ${{ needs.build.outputs.apk_sha256 }}
           - SHA-256 del certificado de firma: ${{ needs.build.outputs.cert_sha256 }}

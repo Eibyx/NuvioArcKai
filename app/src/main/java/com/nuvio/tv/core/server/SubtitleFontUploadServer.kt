@@ -11,14 +11,16 @@ class SubtitleFontUploadServer(
     private val context: Context,
     private val onFontUploaded: (fileName: String, bytes: ByteArray) -> Boolean,
     private val logoProvider: () -> ByteArray?,
-    port: Int
+    port: Int,
+    /** Title and explanation of the page; null for the ones about subtitles. */
+    private val purpose: Pair<String, String>? = null
 ) : NanoHTTPD(port) {
 
     override fun serve(session: IHTTPSession): Response = when {
         session.method == Method.GET && session.uri == "/" -> newFixedLengthResponse(
             Response.Status.OK,
             "text/html; charset=utf-8",
-            SubtitleFontWebPage.html(context)
+            SubtitleFontWebPage.html(context, purpose)
         )
         session.method == Method.GET && session.uri == "/logo.png" -> serveLogo()
         session.method == Method.POST && session.uri == "/api/font" -> handleUpload(session)
@@ -61,10 +63,11 @@ class SubtitleFontUploadServer(
             onFontUploaded: (fileName: String, bytes: ByteArray) -> Boolean,
             logoProvider: () -> ByteArray?,
             startPort: Int = 8094,
-            maxAttempts: Int = 10
+            maxAttempts: Int = 10,
+            purpose: Pair<String, String>? = null
         ): SubtitleFontUploadServer? {
             for (port in startPort until startPort + maxAttempts) {
-                val server = SubtitleFontUploadServer(context, onFontUploaded, logoProvider, port)
+                val server = SubtitleFontUploadServer(context, onFontUploaded, logoProvider, port, purpose)
                 if (runCatching { server.start(SOCKET_READ_TIMEOUT, false) }.isSuccess) return server
             }
             return null

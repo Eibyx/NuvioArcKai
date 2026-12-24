@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -101,8 +102,8 @@ internal fun SubtitleFontPickerDialog(
             contentPadding = PaddingValues(vertical = NuvioTheme.spacing.xs)
         ) {
             items(SubtitleFonts.builtIn, key = { it }) { fontId ->
-                SubtitleFontOption(
-                    fontId = fontId,
+                FontOption(
+                    fontFamily = rememberSubtitleFontFamily(fontId),
                     label = subtitleFontLabel(fontId, fonts),
                     selected = fontId == selectedFontId,
                     onClick = { select(fontId) },
@@ -114,8 +115,8 @@ internal fun SubtitleFontPickerDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
                 ) {
-                    SubtitleFontOption(
-                        fontId = font.id,
+                    FontOption(
+                        fontFamily = rememberSubtitleFontFamily(font.id),
                         label = font.name,
                         selected = font.id == selectedFontId,
                         onClick = { select(font.id) },
@@ -123,7 +124,7 @@ internal fun SubtitleFontPickerDialog(
                             .weight(1f)
                             .then(if (fontIds.indexOf(font.id) == focusedIndex) Modifier.focusRequester(focusRequester) else Modifier)
                     )
-                    SubtitleFontActionCard(
+                    FontActionCard(
                         icon = Icons.Outlined.Delete,
                         label = stringResource(R.string.sub_font_remove, font.name),
                         onClick = { viewModel.remove(font, selectedFontId) }
@@ -131,7 +132,7 @@ internal fun SubtitleFontPickerDialog(
                 }
             }
             item(key = "import") {
-                SubtitleFontActionCard(
+                FontActionCard(
                     icon = Icons.Default.QrCode2,
                     label = stringResource(R.string.sub_font_import),
                     showLabel = true,
@@ -158,8 +159,8 @@ internal fun SubtitleFontPickerDialog(
 }
 
 @Composable
-private fun SubtitleFontOption(
-    fontId: String,
+internal fun FontOption(
+    fontFamily: FontFamily?,
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -189,14 +190,14 @@ private fun SubtitleFontOption(
             Text(
                 text = "Aa",
                 style = MaterialTheme.typography.titleLarge,
-                fontFamily = rememberSubtitleFontFamily(fontId),
+                fontFamily = fontFamily,
                 color = NuvioTheme.colors.TextPrimary,
                 modifier = Modifier.width(52.dp)
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (selected) NuvioTheme.colors.Primary else NuvioTheme.colors.TextPrimary,
+                color = NuvioTheme.colors.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -206,7 +207,7 @@ private fun SubtitleFontOption(
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = null,
-                    tint = NuvioTheme.colors.Primary,
+                    tint = NuvioTheme.colors.TextPrimary,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -215,7 +216,7 @@ private fun SubtitleFontOption(
 }
 
 @Composable
-private fun SubtitleFontActionCard(
+internal fun FontActionCard(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,

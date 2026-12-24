@@ -641,7 +641,8 @@ internal fun PlayerRuntimeController.initializePlayer(
                 )
                 DefaultLoadControl.Builder()
                     .setTargetBufferBytes(MemoryBudget.budgetMb * 1024 * 1024)
-                    .setBufferDurationsMs(15_000, 40_000, 2_500, 5_000)
+                    // 1.5 s of video are enough to start; the 5 s after a stop are what keeps it from stopping again.
+                    .setBufferDurationsMs(15_000, 40_000, 1_500, 5_000)
                     .setPrioritizeTimeOverSizeThresholds(false)
                     .setBackBuffer(5_000, /* retainBackBufferFromKeyframe = */ true)
                     .build()
@@ -1788,6 +1789,24 @@ internal fun PlayerRuntimeController.initializePlayer(
 
                         // ── Main Engine Failover ──
                         if (!permanentUsenetFailure && maybeAutoSwitchInternalPlayerOnStartupError(detailedError = detailedError, allowEngineFailover = allowEngineFailover)) {
+                            return
+                        }
+                        // Kai: a picture this TV says it cannot decode fails again every time it is retried.
+                        if (!clearKeysNeedExoPlayer &&
+                            UnsupportedFormatMpvFallbackPolicy.shouldSwitchForFatalError(
+                                exoPlayerActive = isExoPlayerActiveForFormatFallback,
+                                alreadySwitched = currentStreamUrl in mpvFormatFallbackStreamUrls,
+                                hasRenderedFirstFrame = hasRenderedFirstFrame,
+                                errorCode = error.errorCode,
+                                videoMimeType = (error as? androidx.media3.exoplayer.ExoPlaybackException)
+                                    ?.rendererFormat?.sampleMimeType ?: currentVideoTrackMimeType,
+                                fileName = currentFilename ?: currentStreamUrl,
+                                streamMimeType = currentStreamMimeType,
+                                videoCodecs = currentVideoTrackCodecs,
+                                videoFormatSupport = (error as? androidx.media3.exoplayer.ExoPlaybackException)
+                                    ?.takeIf { it.rendererFormat != null }?.rendererFormatSupport ?: currentVideoTrackBestSupport
+                            ) && switchToMpvForUnsupportedFormat(error.errorCodeName)
+                        ) {
                             return
                         }
                         if (attemptAutoRetry(error, detailedError)) {

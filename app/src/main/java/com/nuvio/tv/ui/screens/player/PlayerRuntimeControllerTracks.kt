@@ -234,6 +234,26 @@ internal fun PlayerRuntimeController.updateAvailableTracks(tracks: Tracks) {
             retryCurrentStreamWithVc1TrackSelectionBypass(currentPosition)
             return
         }
+        if (UnsupportedFormatMpvFallbackPolicy.shouldSwitchForUnplayableVideoTrack(
+                exoPlayerActive = isExoPlayerActiveForFormatFallback,
+                alreadySwitched = currentStreamUrl in mpvFormatFallbackStreamUrls,
+                videoTrackPresent = true,
+                videoTrackSelected = currentVideoTrackSelected,
+                videoFormatSupport = currentVideoTrackBestSupport
+            ) && switchToMpvForUnsupportedFormat("no-decoder")
+        ) {
+            return
+        }
+        if (UnsupportedFormatMpvFallbackPolicy.shouldSwitchForHighBitDepthH264(
+                exoPlayerActive = isExoPlayerActiveForFormatFallback,
+                alreadySwitched = currentStreamUrl in mpvFormatFallbackStreamUrls,
+                videoMimeType = currentVideoTrackMimeType,
+                videoCodecs = currentVideoTrackCodecs,
+                videoFormatSupport = currentVideoTrackBestSupport
+            ) && switchToMpvForUnsupportedFormat("h264-high-bit-depth")
+        ) {
+            return
+        }
     } else {
         currentVideoTrackMimeType = null
         currentVideoTrackCodecs = null
@@ -244,6 +264,16 @@ internal fun PlayerRuntimeController.updateAvailableTracks(tracks: Tracks) {
         currentVideoTrackBestSupport = C.FORMAT_UNSUPPORTED_TYPE
         currentVideoTrackIsLikelyVc1 = false
         lastLoggedVideoTrackSignature = null
+        if (UnsupportedFormatMpvFallbackPolicy.shouldSwitchForMissingVideoTrack(
+                exoPlayerActive = isExoPlayerActiveForFormatFallback,
+                alreadySwitched = currentStreamUrl in mpvFormatFallbackStreamUrls,
+                hasAudioTrack = audioTracks.isNotEmpty(),
+                fileName = currentFilename ?: currentStreamUrl,
+                streamMimeType = currentStreamMimeType
+            ) && switchToMpvForUnsupportedFormat("no-video-track")
+        ) {
+            return
+        }
     }
 
     hasScannedTextTracksOnce = true
