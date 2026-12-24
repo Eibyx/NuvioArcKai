@@ -284,6 +284,26 @@ class AddonManifestPlaceholderTest {
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test
+    fun `an addon that was left alone is asked at once when somebody wants to play`() = runTest {
+        val harness = newRepository(dispatcher = UnconfinedTestDispatcher(testScheduler), clock = { 0L })
+        val addons = harness.repository.getInstalledAddons()
+        addons.first { it.isNotEmpty() }
+        advanceUntilIdle()
+        val before = harness.manifestCalls.get()
+
+        harness.reachable.set(true)
+        harness.repository.askSilentAddonsAgain()
+        runCurrent()
+
+        assertEquals(REAL_VERSION, addons.first().single().version)
+        assertEquals(before + 1, harness.manifestCalls.get())
+        harness.repository.askSilentAddonsAgain()
+        advanceUntilIdle()
+        assertEquals("one that has answered is not asked", before + 1, harness.manifestCalls.get())
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
     fun `an address that does not exist is not asked for again`() = runTest {
         val harness = newRepository(dispatcher = UnconfinedTestDispatcher(testScheduler), missing = true)
         harness.repository.getInstalledAddons().first { it.isNotEmpty() }

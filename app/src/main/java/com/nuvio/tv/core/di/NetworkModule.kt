@@ -45,6 +45,7 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import com.nuvio.tv.core.network.IPv4FirstDns
+import com.nuvio.tv.core.network.worksOnAndroid70
 import com.nuvio.tv.core.build.AppFeaturePolicy
 import com.nuvio.tv.core.diagnostics.SentryNetworkBreadcrumbInterceptor
 import java.io.File
@@ -144,6 +145,7 @@ object NetworkModule {
                     HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC }
                 )
             }
+            .worksOnAndroid70()
             .build()
     }
 
@@ -172,6 +174,7 @@ object NetworkModule {
             .cache(Cache(File(context.cacheDir, "addon_http_cache"), 50L * 1024 * 1024))
             .sslSocketFactory(sslContext.socketFactory, trustAllManager)
             .hostnameVerifier { _, _ -> true }
+            .worksOnAndroid70()
             .build()
     }
 
@@ -216,6 +219,7 @@ object NetworkModule {
                 chain.proceed(request)
             }
             .apply { if (!AppFeaturePolicy.liteMode) addInterceptor(SentryNetworkBreadcrumbInterceptor()) }
+            .worksOnAndroid70()
             .build()
 
     @Provides

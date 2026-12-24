@@ -11,6 +11,9 @@ interface AddonRepository {
     // Settled snapshot for one-shot reads; avoids the partial emission of getInstalledAddons.
     suspend fun getResolvedInstalledAddons(): List<Addon> = getInstalledAddons().first()
 
+    /** Asks now the add-ons that are on and have not answered, without waiting for their next turn. */
+    fun askSilentAddonsAgain() = Unit
+
     suspend fun fetchAddon(baseUrl: String): NetworkResult<Addon>
     suspend fun addAddon(url: String)
     suspend fun removeAddon(url: String)

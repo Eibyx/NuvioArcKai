@@ -336,6 +336,12 @@ class AddonRepositoryImpl(
         }
     }
 
+    override fun askSilentAddonsAgain() {
+        installedAddonsFlow.value.filter { it.enabled && it.version.isBlank() }.forEach { addon ->
+            syncScope.launch { fetchMissingManifest(addon.baseUrl, canonicalizeUrl(addon.baseUrl)) }
+        }
+    }
+
     private suspend fun isStillMissing(canonical: String): Boolean {
         if (getCachedManifest(canonical) != null) return false
         if (preferences.installedAddonUrls.first().none { canonicalizeUrl(it) == canonical }) return false

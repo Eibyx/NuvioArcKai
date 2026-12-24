@@ -6,6 +6,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.nuvio.tv.core.network.IPv4FirstDns
 import com.nuvio.tv.core.network.PlaybackSocketFactory
+import com.nuvio.tv.core.network.worksOnAndroid70
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -121,6 +122,7 @@ internal object PlayerPlaybackNetworking {
                     trustAllPlaybackHttpClient.newCall(request).execute()
                 }
             }
+            .worksOnAndroid70()
             .build()
     }
 
