@@ -15,6 +15,11 @@ jobs:
     name: Play a free film with the published APK
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # 1: pictures in normal memory, as on Android 12 and later. 0: as this Android does on its own.
+        like_tv: [1, 0]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -26,11 +31,11 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Play
         env:
-          LIKE_TV: 1
+          LIKE_TV: ${{ matrix.like_tv }}
         run: bash .github/emulator/play.sh
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: kai-emulator
+          name: kai-emulator-${{ matrix.like_tv }}
           path: out/
           retention-days: 3
