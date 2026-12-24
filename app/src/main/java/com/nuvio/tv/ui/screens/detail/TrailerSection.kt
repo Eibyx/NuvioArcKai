@@ -142,7 +142,7 @@ fun TrailerSection(
                             width = TRAILER_WIDTH,
                             height = TRAILER_HEIGHT,
                             cornerRadius = cornerRadius,
-                            growth = 1.08f,
+                            growth = 1.05f,
                             onClick = { onTrailerClick(entry.trailer) },
                             focusModifier = Modifier.focusRequester(requester),
                             onFocus = { focused ->

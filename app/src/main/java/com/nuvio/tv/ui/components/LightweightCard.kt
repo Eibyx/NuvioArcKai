@@ -1,14 +1,12 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.kai.CARD_GROW_SPEC
 import com.nuvio.tv.ui.kai.rememberPressLight
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import android.os.Build
 import android.view.KeyEvent as AndroidKeyEvent
-import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -82,7 +80,6 @@ fun LightweightCard(
     focusedGlow: Glow = Glow.None,
     focusedScale: Float = 1f,
     transformOrigin: TransformOrigin = TransformOrigin.Center,
-    focusSpec: AnimationSpec<Float>? = null,
     shiftPx: () -> Float = { 0f },
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -99,10 +96,7 @@ fun LightweightCard(
     // look as if it shrank under the finger, above all while OK is held for its options. It lights up.
     val scale = animateFloatAsState(
         targetValue = if (focused) focusedScale else 1f,
-        animationSpec = focusSpec ?: tween(
-            durationMillis = if (focused) FOCUS_SCALE_DURATION_MS else UNFOCUS_SCALE_DURATION_MS,
-            easing = SCALE_EASING
-        ),
+        animationSpec = CARD_GROW_SPEC,
         label = "scale"
     )
     var presses by remember { mutableIntStateOf(0) }
@@ -200,9 +194,6 @@ fun LightweightCard(
 }
 
 private const val FOCUSED_Z_INDEX = 0.5f
-private const val FOCUS_SCALE_DURATION_MS = 300
-private const val UNFOCUS_SCALE_DURATION_MS = 150
-private val SCALE_EASING = CubicBezierEasing(0f, 0f, 0.2f, 1f)
 private const val NON_FOCUSED_Z_INDEX = 0f
 
 private val SELECT_KEY_CODES = intArrayOf(

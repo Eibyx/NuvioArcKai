@@ -345,7 +345,7 @@ fun CommentsSection(
                         style = MaterialTheme.typography.bodyMedium.copy(
                             textDirection = error.contentTextDirection()
                         ),
-                        color = NuvioTheme.colors.TextSecondary
+                        color = kaiInk().copy(alpha = 0.72f)
                     )
                     KaiPill(
                         text = tr("Volver a intentar", "Try again"),
@@ -369,7 +369,7 @@ fun CommentsSection(
                 Text(
                     text = tr("Todavía nadie comentó esto en Trakt.", "Nobody has commented on this on Trakt yet."),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = NuvioTheme.colors.TextSecondary,
+                    color = kaiInk().copy(alpha = 0.72f),
                     modifier = Modifier.padding(horizontal = KaiMargin)
                 )
             }
@@ -513,7 +513,7 @@ private fun CommentCard(
     KaiPressable(
         onClick = onClick,
         shape = shape,
-        focusedScale = 1.04f,
+        focusedScale = 1.025f,
         contentAlignment = Alignment.TopStart,
         modifier = modifier
     ) {

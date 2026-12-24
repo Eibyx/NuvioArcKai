@@ -1,10 +1,11 @@
 package com.nuvio.tv.ui.kai
 
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -168,7 +169,7 @@ fun KaiCoverCard(
     modifier: Modifier = Modifier,
     focusModifier: Modifier = Modifier,
     cornerRadius: Dp = 14.dp,
-    growth: Float = 1.1f,
+    growth: Float = 1.06f,
     fallback: String? = null,
     watched: Boolean = false,
     note: String? = null,
@@ -238,7 +239,7 @@ fun KaiCoverCard(
 fun Modifier.kaiUnderPicture(focused: Boolean, height: Dp, growth: Float, space: Dp = 9.dp): Modifier {
     val move = animateFloatAsState(
         targetValue = if (focused) 1f else 0f,
-        animationSpec = tween(if (focused) 240 else 160, easing = KaiEaseOut),
+        animationSpec = CARD_GROW_SPEC,
         label = "name"
     )
     val room = (height * ((growth - 1f) / 2f) + RING_REACH * growth + 4.5.dp - space).coerceAtLeast(0.dp)
@@ -248,6 +249,12 @@ fun Modifier.kaiUnderPicture(focused: Boolean, height: Dp, growth: Float, space:
 /** How far the ring goes outside of what has the focus. */
 private val RING_REACH = 5.4.dp
 
+/** How the app scrolls: softly, or as the system does when smooth scrolling is off in the settings. */
+@OptIn(ExperimentalFoundationApi::class)
+@Suppress("DEPRECATION")
+@Composable
+private fun inheritedScroll(): AnimationSpec<Float> = LocalBringIntoViewSpec.current.scrollAnimationSpec
+
 /**
  * How a row of cards follows the focus: it moves only when the card in focus, or the one that
  * comes after it, would be cut.
@@ -256,8 +263,12 @@ private val RING_REACH = 5.4.dp
 @Composable
 fun rememberKaiRowSpec(peek: Dp = 110.dp): BringIntoViewSpec {
     val room = with(LocalDensity.current) { peek.toPx() }
-    return remember(room) {
+    val scroll = inheritedScroll()
+    return remember(room, scroll) {
+        @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
         object : BringIntoViewSpec {
+            override val scrollAnimationSpec: AnimationSpec<Float> = scroll
+
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
                 val before = offset - room
                 val after = offset + size + room - containerSize
@@ -280,10 +291,14 @@ fun rememberKaiRowSpec(peek: Dp = 110.dp): BringIntoViewSpec {
 @Composable
 fun rememberKaiGridSpec(above: Dp, below: Dp): BringIntoViewSpec {
     val density = LocalDensity.current
-    return remember(density, above, below) {
+    val scroll = inheritedScroll()
+    return remember(density, above, below, scroll) {
         val before = with(density) { above.toPx() }
         val after = with(density) { below.toPx() }
+        @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
         object : BringIntoViewSpec {
+            override val scrollAnimationSpec: AnimationSpec<Float> = scroll
+
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
                 val start = offset - before
                 val end = offset + size + after - containerSize
@@ -302,8 +317,12 @@ fun rememberKaiGridSpec(above: Dp, below: Dp): BringIntoViewSpec {
 @Composable
 fun rememberKaiPageSpec(top: Dp = 20.dp, frozen: () -> Boolean = { false }): BringIntoViewSpec {
     val room = with(LocalDensity.current) { top.toPx() }
-    return remember(room) {
+    val scroll = inheritedScroll()
+    return remember(room, scroll) {
+        @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
         object : BringIntoViewSpec {
+            override val scrollAnimationSpec: AnimationSpec<Float> = scroll
+
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
                 if (frozen()) 0f else offset - room
         }

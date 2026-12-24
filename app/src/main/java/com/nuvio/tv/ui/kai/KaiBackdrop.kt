@@ -48,10 +48,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Starts fast and lands softly: every movement of the new look uses it. */
+/** Starts fast and lands softly, for what comes on screen. */
 val KaiEaseOut = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 
-const val KAI_BACKDROP_MS = 520
+/** Starts and ends softly, for what fades: with the other one half of the change came in a blink. */
+val KaiEaseBoth = CubicBezierEasing(0.35f, 0f, 0.25f, 1f)
+
+const val KAI_BACKDROP_MS = 640
 private const val ARRIVAL_ZOOM = 0.045f
 
 /** Whether the page lies straight on its artwork now, and not on the colours that cover it. */
@@ -140,14 +143,14 @@ class KaiBackdropState {
     private suspend fun seek(url: String?, load: suspend (String) -> KaiArt?) {
         waiting.value = null
         if (url == null || url == shown?.url) {
-            if (melted.value > 0f) melted.animateTo(0f, tween(MELT_MS, easing = KaiEaseOut))
+            if (melted.value > 0f) melted.animateTo(0f, tween(MELT_MS, easing = KaiEaseBoth))
             return
         }
         coroutineScope {
             // Late or never, the title in focus is not left under the picture of another one.
             val melting = launch {
                 delay(LATE_PICTURE_MS)
-                melted.animateTo(1f, tween(MELT_MS, easing = KaiEaseOut))
+                melted.animateTo(1f, tween(MELT_MS, easing = KaiEaseBoth))
             }
             val art = if (url.isEmpty()) null else insist { load(url) }
             if (art != null) {
@@ -174,13 +177,13 @@ class KaiBackdropState {
         melted.snapTo(0f)
         shown = art
         KaiArtwork.show(art)
-        arrival.animateTo(1f, tween(KAI_BACKDROP_MS, easing = KaiEaseOut))
+        arrival.animateTo(1f, tween(KAI_BACKDROP_MS, easing = KaiEaseBoth))
         leaving = null
     }
 }
 
 private const val LATE_PICTURE_MS = 700L
-private const val MELT_MS = 420
+private const val MELT_MS = 520
 private val RETRIES_MS = longArrayOf(1_500L, 5_000L, 15_000L)
 
 /**

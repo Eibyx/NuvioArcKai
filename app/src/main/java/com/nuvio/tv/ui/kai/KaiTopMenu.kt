@@ -103,7 +103,7 @@ fun KaiTopMenu(
                 KaiPressable(
                     onClick = onProfile,
                     shape = PillShape,
-                    focusedScale = 1.08f,
+                    focusedScale = 1.05f,
                     contentAlignment = Alignment.Center
                 ) {
                     ProfileAvatarCircle(
@@ -133,7 +133,7 @@ private fun KaiMenuEntry(
         onClick = onClick,
         modifier = modifier,
         shape = PillShape,
-        focusedScale = 1.04f,
+        focusedScale = 1.03f,
         contentAlignment = Alignment.Center
     ) { focused ->
         val ink = NuvioTheme.colors.TextPrimary

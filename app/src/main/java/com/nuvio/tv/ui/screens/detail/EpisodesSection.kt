@@ -125,7 +125,7 @@ private const val EPISODE_RESTORE_FALLBACK_MS = 250L
 private const val EPISODE_RESTORE_FOCUS_ATTEMPTS = 24
 private const val EPISODE_OVERLAY_PREFETCH_DELAY_MS = 120L
 private const val SEASON_POSTER_ASPECT = 2f / 3f
-private const val EPISODE_CARD_GROWTH = 1.13f
+private const val EPISODE_CARD_GROWTH = 1.05f
 private val SEASON_TAB_POSTER_HEIGHT = 126.dp
 private val SEASON_TAB_POSTER_CORNER_RADIUS = 12.dp
 
@@ -368,7 +368,7 @@ private fun SeasonTab(
             onLongClick = { onLongPress(season) },
             onFocus = onFocus,
             shape = shape,
-            focusedScale = 1.06f,
+            focusedScale = 1.04f,
             modifier = focusModifier
         ) {
             SeasonPosterImage(posterUrl = posterUrl, shape = shape)

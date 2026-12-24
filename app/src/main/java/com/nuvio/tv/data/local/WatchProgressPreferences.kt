@@ -502,16 +502,13 @@ class WatchProgressPreferences @Inject constructor(
                         return@forEach
                     }
                     if (localEntry != null && isNonTraktId != null && isNonTraktId(localEntry.contentId)) {
-                        Log.d("WatchProgressPrefs", "  preserved key=$key (non-Trakt ID: ${localEntry.contentId})")
                         preservedLocalItems = true
                     } else if (key in pendingUpsertKeys) {
-                        Log.d("WatchProgressPrefs", "  preserved pending key=$key")
                         preservedLocalItems = true
                     } else if (localEntry != null && lastSuccessfulPushMs != null && localEntry.lastWatched > lastSuccessfulPushMs) {
                         preservedLocalItems = true
                     } else {
                         local.remove(key)
-                        Log.d("WatchProgressPrefs", "  removed key=$key (not in remote)")
                     }
                 }
             }
@@ -530,7 +527,6 @@ class WatchProgressPreferences @Inject constructor(
                     }
                     else -> {
                         local[key] = mergeDisplayMetadata(remote, existing)
-                        Log.d("WatchProgressPrefs", "  merged key=$key (existing=${existing != null})")
                     }
                 }
             }

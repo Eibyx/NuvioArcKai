@@ -1732,7 +1732,7 @@ private fun KaiTopMenuScaffold(
         if (hasMenu) {
             val menu = animateFloatAsState(
                 targetValue = if (open) 1f else 0f,
-                animationSpec = tween(if (open) 320 else 200, easing = com.nuvio.tv.ui.kai.KaiEaseOut),
+                animationSpec = com.nuvio.tv.ui.kai.CARD_GROW_SPEC,
                 label = "kaiMenu"
             )
             val menuOnScreen by remember { derivedStateOf { menu.value > 0f } }

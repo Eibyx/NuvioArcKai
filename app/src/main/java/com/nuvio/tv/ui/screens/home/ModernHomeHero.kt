@@ -33,6 +33,7 @@ import com.nuvio.tv.ui.components.TrailerPlayer
 import com.nuvio.tv.ui.components.heroAgeRatingBadgeText
 import com.nuvio.tv.ui.components.rememberHeroStatusBadgeText
 import com.nuvio.tv.ui.kai.KaiBackdrop
+import com.nuvio.tv.ui.kai.KaiEaseBoth
 import com.nuvio.tv.ui.kai.KaiEaseOut
 import com.nuvio.tv.ui.kai.KaiHeroText
 import com.nuvio.tv.ui.kai.kaiInk
@@ -161,9 +162,9 @@ internal fun HeroTitleBlock(
         targetState = displayPreview,
         contentKey = { preview -> preview?.let { it.title to it.logo } },
         transitionSpec = {
-            (fadeIn(tween(420, delayMillis = 60, easing = KaiEaseOut)) +
-                slideInHorizontally(tween(520, easing = KaiEaseOut)) { it / 16 })
-                .togetherWith(fadeOut(tween(180)))
+            (fadeIn(tween(480, delayMillis = 80, easing = KaiEaseBoth)) +
+                slideInHorizontally(tween(620, easing = KaiEaseOut)) { it / 28 })
+                .togetherWith(fadeOut(tween(260)))
                 .using(SizeTransform(clip = false) { _, _ -> snap() })
         },
         contentAlignment = Alignment.BottomStart,

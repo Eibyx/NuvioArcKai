@@ -210,7 +210,7 @@ private fun CompanyLogoCard(
     KaiPressable(
         onClick = onClick,
         shape = shape,
-        focusedScale = 1.08f,
+        focusedScale = 1.05f,
         onFocus = onFocus,
         modifier = modifier
     ) {

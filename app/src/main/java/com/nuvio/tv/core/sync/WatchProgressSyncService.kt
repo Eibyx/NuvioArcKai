@@ -167,9 +167,6 @@ class WatchProgressSyncService @Inject constructor(
                     !ServerItemRef.isServerId(progress.contentId)
             }
             Log.d(TAG, "pushToRemote: ${rawEntries.size} pending entries, ${entries.size} canonical entries to push for profile $profileId")
-            entries.forEach { (key, progress) ->
-                Log.d(TAG, "  push entry: key=$key contentId=${progress.contentId} type=${progress.contentType} pos=${progress.position} dur=${progress.duration} lastWatched=${progress.lastWatched}")
-            }
 
             if (entries.isNotEmpty()) {
                 val params = buildJsonObject {
@@ -301,9 +298,6 @@ class WatchProgressSyncService @Inject constructor(
             val remote = response.decodeList<SupabaseWatchProgress>()
 
             Log.d(TAG, "pullFromRemote: fetched ${remote.size} entries from Supabase via RPC for profile $profileId sinceLastWatched=$sinceLastWatched")
-            remote.forEach { entry ->
-                Log.d(TAG, "  pull entry: key=${entry.progressKey} contentId=${entry.contentId} type=${entry.contentType} pos=${entry.position} dur=${entry.duration} lastWatched=${entry.lastWatched}")
-            }
 
             val pulled = remote.map { entry ->
                 entry.progressKey to WatchProgress(

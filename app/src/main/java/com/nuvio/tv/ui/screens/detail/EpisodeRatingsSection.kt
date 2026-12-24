@@ -2,7 +2,6 @@ package com.nuvio.tv.ui.screens.detail
 
 import com.nuvio.tv.core.util.tr
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -52,7 +51,7 @@ import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nuvio.tv.domain.model.Video
-import com.nuvio.tv.ui.kai.KaiEaseOut
+import com.nuvio.tv.ui.kai.KAI_SCROLL_SPEC
 import com.nuvio.tv.ui.kai.KaiMargin
 import com.nuvio.tv.ui.kai.KaiSection
 import com.nuvio.tv.ui.kai.kaiGlass
@@ -70,7 +69,6 @@ private val CELL_HEIGHT = 41.dp
 private val CELL_GAP = 6.dp
 private val GRID_PADDING = 17.dp
 private val SEASON_LABEL = 36.dp
-private val GRID_MOVE = tween<Float>(260, easing = KaiEaseOut)
 
 @Immutable
 private class RatingSeason(val number: Int, val episodes: List<Video>)
@@ -177,11 +175,11 @@ private fun RatingsGrid(
     // The cell in use stays in sight, with the next one showing.
     LaunchedEffect(column, space, stepX, longest) {
         if (space == Size.Zero) return@LaunchedEffect
-        scrollX.animateTo(follow(scrollX.value, column, stepX, space.width, longest), GRID_MOVE)
+        scrollX.animateTo(follow(scrollX.value, column, stepX, space.width, longest), KAI_SCROLL_SPEC)
     }
     LaunchedEffect(row, space, stepY) {
         if (space == Size.Zero) return@LaunchedEffect
-        scrollY.animateTo(follow(scrollY.value, row, stepY, space.height, seasons.size), GRID_MOVE)
+        scrollY.animateTo(follow(scrollY.value, row, stepY, space.height, seasons.size), KAI_SCROLL_SPEC)
     }
 
     Row(

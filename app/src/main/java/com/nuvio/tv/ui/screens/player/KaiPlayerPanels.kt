@@ -272,7 +272,7 @@ internal fun KaiPlayerRound(icon: ImageVector, name: String?, onClick: () -> Uni
         onClick = onClick,
         modifier = modifier.semantics { if (name != null) contentDescription = name },
         shape = CircleShape,
-        focusedScale = 1.08f,
+        focusedScale = 1.05f,
         contentAlignment = Alignment.Center
     ) { focused ->
         Box(

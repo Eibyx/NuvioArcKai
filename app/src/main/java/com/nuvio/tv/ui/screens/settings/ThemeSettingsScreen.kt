@@ -558,7 +558,7 @@ private fun ColorCircle(
         KaiPressable(
             onClick = onClick,
             shape = CircleShape,
-            focusedScale = 1.1f,
+            focusedScale = 1.06f,
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)

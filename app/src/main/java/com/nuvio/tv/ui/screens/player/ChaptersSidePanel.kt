@@ -126,7 +126,7 @@ private fun ChapterCard(
 ) {
     val colors = rememberKaiPlayerColors()
     val shape = RoundedCornerShape(18.dp)
-    KaiPressable(onClick = onClick, modifier = modifier, shape = shape, focusedScale = 1.08f) { focused ->
+    KaiPressable(onClick = onClick, modifier = modifier, shape = shape, focusedScale = 1.05f) { focused ->
         val ink = if (current) colors.onGradient else Color.White
         Column(
             modifier = Modifier

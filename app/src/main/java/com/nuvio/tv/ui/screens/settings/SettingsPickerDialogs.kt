@@ -256,7 +256,7 @@ internal fun ColorOption(
     KaiPressable(
         onClick = onClick,
         shape = CircleShape,
-        focusedScale = 1.08f,
+        focusedScale = 1.05f,
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(44.dp)

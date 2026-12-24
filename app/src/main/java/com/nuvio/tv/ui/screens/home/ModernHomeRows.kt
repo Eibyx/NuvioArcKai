@@ -112,7 +112,6 @@ import coil3.request.transformations
 import com.nuvio.tv.ui.util.TrimTransparentEdges
 import com.nuvio.tv.core.artwork.ArtworkChoices
 import com.nuvio.tv.ui.kai.CARD_GROWS_FROM
-import com.nuvio.tv.ui.kai.CARD_GROW_SPEC
 import com.nuvio.tv.ui.kai.KAI_CARD_GROWTH
 import com.nuvio.tv.ui.kai.KaiAppearance
 import com.nuvio.tv.ui.kai.KaiRowFocus
@@ -1431,7 +1430,6 @@ private fun ModernCarouselCard(
             focusedGlow = effectiveFocusGlow,
             focusedScale = if (grows && !isFastScrolling) KAI_CARD_GROWTH else 1f,
             transformOrigin = CARD_GROWS_FROM,
-            focusSpec = CARD_GROW_SPEC,
             shiftPx = { shift.value * shiftPx }
         ) {
             Box(

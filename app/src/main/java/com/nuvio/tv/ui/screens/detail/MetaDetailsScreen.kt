@@ -25,11 +25,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
@@ -66,6 +69,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
@@ -79,6 +83,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -126,7 +131,8 @@ import com.nuvio.tv.ui.components.posteroptions.PosterListPickerDialog
 import com.nuvio.tv.ui.components.posteroptions.TrackingRemovalConfirmationDialog
 import com.nuvio.tv.ui.kai.ArtworkPicker
 import com.nuvio.tv.ui.kai.KaiBackdrop
-import com.nuvio.tv.ui.kai.KaiEaseOut
+import com.nuvio.tv.ui.kai.KaiOnPicture
+import com.nuvio.tv.ui.kai.KaiEaseBoth
 import com.nuvio.tv.ui.kai.KaiLogo
 import com.nuvio.tv.ui.kai.KaiMargin
 import com.nuvio.tv.ui.kai.PillShape
@@ -160,7 +166,13 @@ private enum class RestoreTarget {
 }
 
 /** Room over the block that has the focus. */
-private val PAGE_ROOM = 20.dp
+private val PAGE_ROOM = 14.dp
+
+/** Free under the last block. */
+private val PAGE_END = 28.dp
+
+/** Added to the veil once the page has moved on from the synopsis. */
+private const val VEIL_FURTHER_DOWN = 0.14f
 
 internal data class DetailReturnEpisodeFocusRequest(
     val season: Int?,
@@ -2063,17 +2075,16 @@ internal fun MetaDetailsContent(
             isScrolledPastHero = isScrolledPastHero
         )
 
-        // Single scrollable column with hero + content
-        val onPicture = remember { { !isScrolledPastHero } }
-        CompositionLocalProvider(
-            LocalBringIntoViewSpec provides pageSpec,
-            com.nuvio.tv.ui.kai.LocalOnPicture provides onPicture
-        ) {
+        // The logo and the artwork stay, and everything else moves under the logo.
+        KaiOnPicture {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides pageSpec) {
+        Column(Modifier.fillMaxSize().graphicsLayer { alpha = contentAlpha.value }) {
+        DetailTitle(logo = meta.logo, name = meta.name)
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .weight(1f)
                 .recompositionHighlighter()
-                .graphicsLayer { alpha = contentAlpha.value }
                 .onPreviewKeyEvent { event ->
                     val native = event.nativeKeyEvent
                     if (native.action == KeyEvent.ACTION_DOWN) {
@@ -2177,10 +2188,15 @@ internal fun MetaDetailsContent(
                     }
                 ),
             state = listState,
-            contentPadding = PaddingValues(bottom = 28.dp)
+            contentPadding = PaddingValues(bottom = PAGE_END)
         ) {
-            // Hero as first item in the lazy column
-            item(key = "hero", contentType = "hero") {
+            // What leaves by the top fades before it reaches the logo.
+            fun block(key: String, contentType: String, content: @Composable () -> Unit) =
+                item(key = key, contentType = contentType) {
+                    Box(Modifier.fadeUnderTheLogo(listState, key)) { content() }
+                }
+
+            block("hero", "hero") {
                 Box(modifier = Modifier.bringIntoViewResponder(heroNoScrollResponder)) {
                     HeroContentSection(
                         meta = meta,
@@ -2225,6 +2241,7 @@ internal fun MetaDetailsContent(
                         shuffleActionPending = stoppingShuffle,
                         randomEpisodeFocusRequester = randomEpisodeFocusRequester,
                         playButtonFocusRequester = heroPlayButtonFocusRequester,
+                        downFocusRequester = selectedSeasonFocusRequester.takeIf { showSeasonTabs },
                         onHeroActionFocused = {
                             initialHeroFocusRequested = true
                             if (pendingRestoreType != RestoreTarget.HERO) {
@@ -2245,7 +2262,7 @@ internal fun MetaDetailsContent(
 
             // Season tabs and episodes for series
             if (showSeasonTabs) {
-                item(key = "season_tabs", contentType = "season_tabs") {
+                block("season_tabs", "season_tabs") {
                     Box(
                         modifier = Modifier
                             .onSizeChanged { seasonTabsHeightPx = it.height }
@@ -2273,7 +2290,7 @@ internal fun MetaDetailsContent(
                 }
             }
             if (showEpisodesRow) {
-                item(key = "episodes", contentType = "episodes") {
+                block("episodes", "episodes") {
                     val seasonOrder = remember(seasons) { seasonTabOrder(seasons) }
                     AnimatedContent(
                         targetState = SeasonEpisodes(selectedSeason, episodesForSeason),
@@ -2409,7 +2426,7 @@ internal fun MetaDetailsContent(
 
             fun relatedItem() {
                 if (!hasMoreLikeThisSection) return
-                item(key = "more_like_this", contentType = "horizontal_row") {
+                block("more_like_this", "horizontal_row") {
                     DetailPosterRow(
                         title = tr("Parecidos", "More like this"),
                         note = moreLikeThisNote,
@@ -2435,7 +2452,7 @@ internal fun MetaDetailsContent(
 
             fun collectionItem() {
                 if (collection.isEmpty()) return
-                item(key = "collection_section", contentType = "horizontal_row") {
+                block("collection_section", "horizontal_row") {
                     DetailPosterRow(
                         title = collectionName ?: tr("De la misma saga", "From the same saga"),
                         items = collection,
@@ -2459,7 +2476,7 @@ internal fun MetaDetailsContent(
             }
 
             if (hasCastSection) {
-                item(key = "cast", contentType = "horizontal_row") {
+                block("cast", "horizontal_row") {
                     val restoring = pendingRestoreType == RestoreTarget.CAST_MEMBER
                     CastSection(
                         cast = normalCastMembers,
@@ -2483,7 +2500,7 @@ internal fun MetaDetailsContent(
             }
 
             if (hasRatingsSection) {
-                item(key = "ratings", contentType = "ratings") {
+                block("ratings", "ratings") {
                     EpisodeRatingsSection(
                         episodes = ratedVideos,
                         ratings = visibleEpisodeImdbRatings,
@@ -2495,7 +2512,7 @@ internal fun MetaDetailsContent(
             }
 
             if (hasTrailerSection) {
-                item(key = "trailers", contentType = "horizontal_row") {
+                block("trailers", "horizontal_row") {
                     TrailerSection(
                         trailers = meta.trailers,
                         listState = trailerListState,
@@ -2522,7 +2539,7 @@ internal fun MetaDetailsContent(
             }
 
             if (shouldShowCommentsSection) {
-                item(key = "trakt_comments", contentType = "horizontal_row") {
+                block("trakt_comments", "horizontal_row") {
                     CommentsSection(
                         comments = comments,
                         commentsMode = commentsMode,
@@ -2554,9 +2571,13 @@ internal fun MetaDetailsContent(
                 }
             }
 
-            item(key = "details", contentType = "details") {
+            block("details", "details") {
                 val companies = remember(meta, isTvShow) { titleCompanies(meta, isTvShow) }
+                // Tall enough to go up to its place under the logo, like every other block: at the end
+                // of the page it stopped short, with a slice of the block before it still in sight.
+                val room = LocalConfiguration.current.screenHeightDp.dp - DETAIL_TITLE_HEIGHT - PAGE_ROOM - PAGE_END
                 DetailFactsSection(
+                    modifier = Modifier.heightIn(min = room.coerceAtLeast(0.dp)),
                     meta = meta,
                     seasonCount = seasonCount,
                     showFullReleaseDate = showFullReleaseDate,
@@ -2591,6 +2612,8 @@ internal fun MetaDetailsContent(
                     }
                 )
             }
+        }
+        }
         }
         }
 
@@ -2771,6 +2794,17 @@ private fun PlaybackHandoffBackdrop(backdropUrl: String?) {
     }
 }
 
+/** The block [key] of the page fades away while its last part goes up to the logo, which stays. */
+private fun Modifier.fadeUnderTheLogo(page: LazyListState, key: String): Modifier = graphicsLayer {
+    val block = page.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+    val left = if (block == null || block.offset >= 0) 1f else {
+        ((block.offset + block.size) / (0.8f * minOf(block.size.toFloat(), 160.dp.toPx()))).coerceIn(0f, 1f)
+    }
+    alpha = left * left
+    // Without a picture of its own for each block, which the TV would have to keep in memory.
+    compositingStrategy = CompositingStrategy.ModulateAlpha
+}
+
 /**
  * Artwork of the title over the whole screen. [seedUrl] is the one the previous screen was showing,
  * so entering here does not blink.
@@ -2781,7 +2815,7 @@ private fun DetailBackdrop(
     seedUrl: String?,
     pictureAlpha: () -> Float,
     veilAlpha: () -> Float = { 1f },
-    cover: () -> Float = { 0f }
+    moreVeil: () -> Float = { 0f }
 ) {
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
@@ -2795,7 +2829,7 @@ private fun DetailBackdrop(
         state = rememberKaiBackdropState(seedUrl ?: url),
         pictureAlpha = pictureAlpha,
         veilAlpha = veilAlpha,
-        cover = cover,
+        moreVeil = moreVeil,
         modifier = Modifier.fillMaxSize()
     )
 }
@@ -2882,7 +2916,6 @@ private fun BackdropLayer(
         targetValue = when {
             isTrailerPlaying -> 1f
             !isBackgroundTrailerVisible -> 0f
-            isScrolledPastHero -> 0.15f
             else -> 1f
         },
         animationSpec = tween(durationMillis = if (isScrolledPastHero) 300 else 800),
@@ -2893,12 +2926,11 @@ private fun BackdropLayer(
         animationSpec = tween(durationMillis = 800),
         label = "gradientFade"
     )
-    // Under the hero the text is everywhere: the page comes over the artwork and lets it be guessed.
-    val pageCover = if (NuvioTheme.colors.isLight) 0.80f else 0.76f
-    val coverState = animateFloatAsState(
-        targetValue = if (isScrolledPastHero && !isTrailerPlaying) pageCover else 0f,
-        animationSpec = tween(durationMillis = 360, easing = KaiEaseOut),
-        label = "pageCover"
+    // Further down there is more to read, all over the artwork.
+    val moreVeil = animateFloatAsState(
+        targetValue = if (isScrolledPastHero && !isTrailerPlaying) VEIL_FURTHER_DOWN else 0f,
+        animationSpec = tween(durationMillis = 420, easing = KaiEaseBoth),
+        label = "moreVeil"
     )
     Box(modifier = Modifier.fillMaxSize()) {
         DetailBackdrop(
@@ -2906,7 +2938,7 @@ private fun BackdropLayer(
             seedUrl = seedUrl,
             pictureAlpha = { backdropAlphaState.value },
             veilAlpha = { gradientAlphaState.value },
-            cover = { coverState.value }
+            moreVeil = { moreVeil.value }
         )
         if (backgroundTrailerController != null) {
             val trailerOwner = remember { "details_backdrop_${System.identityHashCode(Any())}" }

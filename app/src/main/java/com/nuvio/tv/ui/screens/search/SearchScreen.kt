@@ -288,7 +288,7 @@ fun SearchScreen(
             height = 162.dp,
             cornerRadius = uiState.posterCardCornerRadiusDp.dp,
             focusedBorderWidth = PosterCardDefaults.Style.focusedBorderWidth,
-            focusedScale = 1.08f
+            focusedScale = 1.06f
         )
     }
 

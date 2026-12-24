@@ -98,7 +98,7 @@ internal fun ServerOptionsMenuHost(
                 contentColor = NuvioTheme.colors.TextSecondary,
                 focusedContentColor = NuvioTheme.colors.FocusRing
             ),
-            scale = IconButtonDefaults.scale(focusedScale = 1.12f, pressedScale = 1.12f),
+            scale = IconButtonDefaults.scale(focusedScale = 1.06f, pressedScale = 1.06f),
             shape = IconButtonDefaults.shape(shape = CircleShape)
         ) {
             Icon(

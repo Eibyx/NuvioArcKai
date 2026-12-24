@@ -39,7 +39,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalContext
@@ -70,13 +72,28 @@ import com.nuvio.tv.ui.kai.kaiInk
 import com.nuvio.tv.ui.util.contentTextDirection
 import com.nuvio.tv.ui.util.localizedGenreLabel
 
-/** Room the hero takes: what follows shows its first row under it. */
-internal val DetailHeroHeight = 346.dp
+private val LOGO_WIDTH = 380.dp
+private val LOGO_HEIGHT = 138.dp
+private val ROOM_OVER_LOGO = 20.dp
 
-/**
- * First thing on the page of a title: logo, facts, synopsis and what can be done with it, over its
- * artwork.
- */
+/** What [DetailTitle] takes from the page. */
+internal val DETAIL_TITLE_HEIGHT = ROOM_OVER_LOGO + LOGO_HEIGHT
+
+/** Whose page it is. It stays in its place while the rest of the page moves under it. */
+@Composable
+internal fun DetailTitle(logo: String?, name: String) {
+    KaiLogo(
+        url = logo,
+        title = name,
+        ink = kaiInk(),
+        maxWidth = LOGO_WIDTH,
+        maxHeight = LOGO_HEIGHT,
+        titleStyle = MaterialTheme.typography.displaySmall.copy(fontSize = if (name.length > 24) 38.sp else 54.sp),
+        modifier = Modifier.padding(start = KaiMargin, top = ROOM_OVER_LOGO).size(LOGO_WIDTH, LOGO_HEIGHT)
+    )
+}
+
+/** First thing under the logo of a title: ratings, facts, synopsis and what can be done with it. */
 @Composable
 internal fun HeroContentSection(
     meta: Meta,
@@ -104,6 +121,7 @@ internal fun HeroContentSection(
     sites: List<SiteRating> = emptyList(),
     sitesPending: Boolean = false,
     playButtonFocusRequester: FocusRequester? = null,
+    downFocusRequester: FocusRequester? = null,
     restorePlayFocusToken: Int = 0,
     onHeroActionFocused: () -> Unit = {},
     onPlayFocusRestored: () -> Unit = {},
@@ -122,20 +140,9 @@ internal fun HeroContentSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(DetailHeroHeight)
-            .padding(start = KaiMargin, end = KaiMargin, bottom = 18.dp),
-        verticalArrangement = Arrangement.Bottom
+            .padding(start = KaiMargin, end = KaiMargin, bottom = 18.dp)
     ) {
-        KaiLogo(
-            url = meta.logo,
-            title = meta.name,
-            ink = ink,
-            maxWidth = 380.dp,
-            maxHeight = 138.dp,
-            titleStyle = MaterialTheme.typography.displaySmall.copy(fontSize = if (meta.name.length > 24) 38.sp else 54.sp),
-            modifier = Modifier.width(380.dp).height(138.dp)
-        )
-        // While the sites answer their line is already there, so the logo does not jump.
+        // While the sites answer their line is already there, so nothing jumps.
         if (sites.isNotEmpty() || sitesPending || ratingState.rating != null) {
             Spacer(Modifier.height(15.dp))
             TitleRatingsRow(sites = sites, mine = ratingState.rating, ink = ink)
@@ -152,6 +159,16 @@ internal fun HeroContentSection(
         Spacer(Modifier.height(17.dp))
         Row(
             modifier = Modifier
+                // By distance alone the arrow went past the seasons to whichever episode was nearest. In a
+                // group of its own: the one that remembers the last button has something to do on exit too.
+                .focusProperties {
+                    onExit = {
+                        if (requestedFocusDirection == FocusDirection.Down) {
+                            downFocusRequester?.let { runCatching { it.requestFocus() } }
+                        }
+                    }
+                }
+                .focusGroup()
                 .then(
                     if (playButtonFocusRequester != null) {
                         Modifier.focusRestorer(playButtonFocusRequester)

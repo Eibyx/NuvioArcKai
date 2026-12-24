@@ -78,7 +78,6 @@ import androidx.tv.material3.Text
 import com.nuvio.tv.ui.screens.home.ContinueWatchingItem
 import com.nuvio.tv.ui.screens.home.canMarkWatched
 import com.nuvio.tv.ui.kai.CARD_GROWS_FROM
-import com.nuvio.tv.ui.kai.CARD_GROW_SPEC
 import com.nuvio.tv.ui.kai.KAI_CARD_GROWTH
 import com.nuvio.tv.ui.kai.KaiAppearance
 import com.nuvio.tv.ui.kai.KaiRowFocus
@@ -720,7 +719,6 @@ fun ContinueWatchingCard(
         focusedBorder = if (textBelowArtwork) Border.None else kaiRing(cornerRadius),
         focusedScale = if (grows) KAI_CARD_GROWTH else 1f,
         transformOrigin = if (grows) CARD_GROWS_FROM else TransformOrigin.Center,
-        focusSpec = if (grows) CARD_GROW_SPEC else null,
         shiftPx = { shift.value * shiftPx }
     ) {
         if (isWideStyle) {

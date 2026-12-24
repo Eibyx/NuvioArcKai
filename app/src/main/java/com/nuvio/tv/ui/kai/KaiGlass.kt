@@ -305,7 +305,7 @@ fun KaiPressable(
     shape: Shape = RoundedCornerShape(14.dp),
     onLongClick: (() -> Unit)? = null,
     enabled: Boolean = true,
-    focusedScale: Float = 1.035f,
+    focusedScale: Float = 1.025f,
     ring: Boolean = true,
     onFocus: (Boolean) -> Unit = {},
     contentAlignment: Alignment = Alignment.CenterStart,
@@ -318,7 +318,7 @@ fun KaiPressable(
     val latestOnLongClick by rememberUpdatedState(onLongClick)
     val lift = animateFloatAsState(
         targetValue = if (focused) 1f else 0f,
-        animationSpec = tween(if (focused) 240 else 160, easing = KaiEaseOut),
+        animationSpec = CARD_GROW_SPEC,
         label = "lift"
     )
     // It lights up when it is pressed and keeps its size: shrinking looked like a fault.
@@ -327,7 +327,7 @@ fun KaiPressable(
     val light = rememberPressLight(presses.intValue)
     val ringAlpha = animateFloatAsState(
         targetValue = if (focused) 1f else 0f,
-        animationSpec = tween(140),
+        animationSpec = tween(200),
         label = "ring"
     )
     val brush = NuvioTheme.focusRing.brush()
@@ -398,7 +398,7 @@ fun KaiPill(
         shape = PillShape,
         enabled = enabled,
         onLongClick = onLongClick,
-        focusedScale = 1.05f,
+        focusedScale = 1.03f,
         onFocus = onFocus,
         contentAlignment = Alignment.Center
     ) { focused ->
@@ -471,7 +471,7 @@ fun KaiRound(
         shape = PillShape,
         enabled = enabled,
         onLongClick = onLongClick,
-        focusedScale = 1.08f,
+        focusedScale = 1.05f,
         onFocus = onFocus,
         contentAlignment = Alignment.Center
     ) { focused ->
@@ -506,7 +506,7 @@ fun KaiRound(
 private fun BoxScope.KaiBubble(name: String, buttonSize: Dp, focused: Boolean) {
     val shown = animateFloatAsState(
         targetValue = if (focused) 1f else 0f,
-        animationSpec = if (focused) spring(dampingRatio = 0.52f, stiffness = 420f) else tween(110),
+        animationSpec = if (focused) spring(dampingRatio = 0.7f, stiffness = 300f) else tween(160),
         label = "bubble"
     )
     val visible by remember(focused) { derivedStateOf { focused || shown.value > 0.01f } }

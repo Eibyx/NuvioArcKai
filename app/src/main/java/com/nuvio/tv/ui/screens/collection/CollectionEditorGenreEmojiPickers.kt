@@ -406,7 +406,7 @@ fun EmojiPickerContent(
                                         )
                                     ),
                                     shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-                                    scale = CardDefaults.scale(focusedScale = 1.1f, pressedScale = 1.1f)
+                                    scale = CardDefaults.scale(focusedScale = 1.06f, pressedScale = 1.06f)
                                 ) {
                                     Box(
                                         modifier = Modifier.fillMaxSize(),

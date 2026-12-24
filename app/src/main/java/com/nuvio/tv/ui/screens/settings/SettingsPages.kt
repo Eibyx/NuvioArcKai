@@ -3,7 +3,6 @@ package com.nuvio.tv.ui.screens.settings
 import androidx.activity.compose.BackHandler
 import androidx.annotation.RawRes
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -35,7 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.nuvio.tv.ui.kai.KaiEaseOut
+import com.nuvio.tv.ui.kai.KAI_SCROLL_SPEC
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 
 /** A page of options that opens inside a section of the settings. */
@@ -166,7 +165,7 @@ internal fun rememberSettingsScrollSpec(margin: Dp = 78.dp): BringIntoViewSpec {
     return remember(room, base) {
         object : BringIntoViewSpec {
             @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-            override val scrollAnimationSpec: AnimationSpec<Float> = tween(260, easing = KaiEaseOut)
+            override val scrollAnimationSpec: AnimationSpec<Float> = KAI_SCROLL_SPEC
 
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
                 val space = room.coerceAtMost(((containerSize - size) / 2f).coerceAtLeast(0f))

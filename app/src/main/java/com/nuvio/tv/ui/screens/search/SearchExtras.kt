@@ -233,7 +233,7 @@ internal fun PeopleRow(people: List<FoundPerson>, onOpen: (FoundPerson) -> Unit,
             items(people, key = { it.id }) { person ->
                 var focused by remember { mutableStateOf(false) }
                 Column(Modifier.width(92.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    KaiPressable(onClick = { onOpen(person) }, shape = CircleShape, focusedScale = 1.08f, onFocus = { focused = it }) {
+                    KaiPressable(onClick = { onOpen(person) }, shape = CircleShape, focusedScale = 1.05f, onFocus = { focused = it }) {
                         val context = LocalContext.current
                         val density = LocalDensity.current
                         val pixels = with(density) { 74.dp.roundToPx() }

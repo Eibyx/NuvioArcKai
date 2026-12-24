@@ -145,7 +145,7 @@ fun DetailPosterRow(
                             width = POSTER_WIDTH,
                             height = POSTER_HEIGHT,
                             cornerRadius = cornerRadius,
-                            growth = 1.12f,
+                            growth = 1.06f,
                             showName = false,
                             watched = isItemWatched(item),
                             onClick = { onItemClick(item) },

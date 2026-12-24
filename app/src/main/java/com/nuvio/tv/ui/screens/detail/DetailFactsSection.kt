@@ -43,7 +43,8 @@ internal fun DetailFactsSection(
     showFullReleaseDate: Boolean,
     onOpenSynopsis: () -> Unit,
     focusRequester: FocusRequester,
-    companies: (@Composable () -> Unit)?
+    companies: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val facts = remember(meta, seasonCount, showFullReleaseDate) {
@@ -52,7 +53,7 @@ internal fun DetailFactsSection(
     if (facts.isEmpty() && companies == null) return
 
     val shape = RoundedCornerShape(18.dp)
-    KaiSection(title = tr("Detalles", "Details")) {
+    KaiSection(title = tr("Detalles", "Details"), modifier = modifier) {
         if (facts.isNotEmpty()) {
             val place = Modifier.fillMaxWidth().padding(start = KaiMargin, end = KaiMargin, top = 10.dp, bottom = 6.dp)
             if (companies == null) {

@@ -182,6 +182,9 @@ jobs:
             cat > notes.md <<NOTES
           Nuvio Modern — NuvioTV Lite con el diseño nuevo y las funciones de Kai. Solo armeabi-v7a (Android 7+). Antes se llamaba NuvioLiteKai 2: para Android es otra app, se instala aparte y hay que volver a entrar con la cuenta de Nuvio.
 
+          - En la ficha, el logo y el fondo se quedan fijos mientras bajas por los episodios, el reparto y lo demás.
+          - Movimientos más suaves en toda la app: al pasar de una tarjeta a otra, al bajar por una página, al cambiar el fondo y al abrir otra pantalla. La tarjeta elegida crece mucho menos.
+          - En una serie, bajar desde el botón de ver pasa por las temporadas y de ahí al episodio que te toca. Antes caía en el que estuviera más cerca.
           - Inicio más rápido: de cada título se pide solo lo que se ve. Antes se bajaba el reparto entero y las temporadas completas de todo lo que tienes en "Seguir viendo".
           - La ficha se abre enseguida con su título, resumen e imagen; el reparto y los episodios llegan después, sin esperar.
           - Animación de carga nueva, que no se detiene aunque la TV esté ocupada.

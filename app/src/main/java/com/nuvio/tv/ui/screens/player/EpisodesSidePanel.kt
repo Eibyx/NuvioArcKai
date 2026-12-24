@@ -777,7 +777,7 @@ private fun EpisodeCard(
             onClick = onClick,
             onLongClick = onLongClick,
             shape = shape,
-            focusedScale = 1.09f,
+            focusedScale = 1.05f,
             onFocus = {
                 focused = it
                 onFocus(it)

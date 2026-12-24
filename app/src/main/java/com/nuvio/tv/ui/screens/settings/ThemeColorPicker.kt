@@ -106,7 +106,7 @@ internal fun ThemeColorPicker(
                     border = CardDefaults.border(
                         focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = CircleShape)
                     ),
-                    scale = CardDefaults.scale(focusedScale = 1.15f, pressedScale = 1f)
+                    scale = CardDefaults.scale(focusedScale = 1.08f, pressedScale = 1f)
                 ) { Box(Modifier.fillMaxSize()) }
             }
         }

@@ -208,7 +208,7 @@ private fun Key(
         onClick = onClick,
         onLongClick = onLongClick,
         shape = KEY_SHAPE,
-        focusedScale = 1.06f,
+        focusedScale = 1.04f,
         modifier = modifier.semantics { contentDescription = text },
         contentAlignment = Alignment.Center
     ) { focused ->
