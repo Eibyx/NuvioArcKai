@@ -1682,8 +1682,9 @@ class MetaDetailsViewModel @Inject constructor(
             }.toMap()
 
             try {
-                val tmdbContentType = resolveTmdbContentType(meta)
-                if (tmdbContentType !in listOf(ContentType.SERIES, ContentType.TV)) {
+                if (!imdbEpisodeRatingsRepository.hasServer ||
+                    resolveTmdbContentType(meta) !in listOf(ContentType.SERIES, ContentType.TV)
+                ) {
                     _uiState.update {
                         it.copy(
                             episodeImdbRatings = addonRatings,
@@ -1694,7 +1695,7 @@ class MetaDetailsViewModel @Inject constructor(
                     return@launch
                 }
 
-                val tmdbLookupType = tmdbContentType.toApiString()
+                val tmdbLookupType = resolveTmdbContentType(meta).toApiString()
                 val tmdbIdString = tmdbService.ensureTmdbId(meta.id, tmdbLookupType, fallbackImdbId = meta.imdbId)
                     ?: tmdbService.ensureTmdbId(itemId, itemType, fallbackImdbId = meta.imdbId)
                 val tmdbId = tmdbIdString?.toIntOrNull()

@@ -38,4 +38,10 @@ class ErrorForPeopleTest {
         val own = "Ningún complemento tiene este título."
         assertEquals(own, errorForPeople(own, NetworkResult.META_NOT_FOUND_CODE))
     }
+
+    @Test
+    fun `the player says it without the names of the exceptions`() {
+        val raw = "java.io.IOException: java.util.concurrent.ExecutionException: javax.net.ssl.SSLHandshakeException: Handshake failed"
+        assertTrue(errorForPeople(raw, null).startsWith("La conexión segura falló."))
+    }
 }

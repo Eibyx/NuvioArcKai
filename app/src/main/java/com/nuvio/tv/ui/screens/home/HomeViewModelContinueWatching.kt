@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.tracking.RewatchRunPosition
+import com.nuvio.tv.core.player.PlayerOnScreen
 import com.nuvio.tv.core.player.PlayerSessionTracker
 import com.nuvio.tv.core.util.isEpisodeReleaseAired
 import com.nuvio.tv.core.util.parseEpisodeReleaseInstant
@@ -1741,6 +1742,8 @@ private suspend fun HomeViewModel.enrichVisibleContinueWatchingItems(
         .mapIndexed { index, item ->
             async(Dispatchers.IO) {
                 enrichmentSemaphore.withPermit {
+                    // Opening a video comes first: this can be done when they are back.
+                    PlayerOnScreen.awaitClosed()
                     index to when (item) {
                         is ContinueWatchingItem.InProgress -> {
                             val overlay = cwEnrichedInProgressOverlay[item.progress.contentId]
@@ -2147,7 +2150,7 @@ private suspend fun HomeViewModel.enrichInProgressItem(
         item.progress.season != null && item.progress.episode != null
     ) {
         val addonRating = resolveVideoForProgress(item.progress, meta)?.rating?.toFloat()
-        val externalRating = run {
+        val externalRating = if (!imdbEpisodeRatingsRepository.hasServer) null else run {
             val imdbId = extractImdbIdFromContentId(item.progress.contentId)
             val tmdbIdStr = runCatching { tmdbService.ensureTmdbId(item.progress.contentId, item.progress.contentType) }.getOrNull()
             val tmdbIdInt = tmdbIdStr?.toIntOrNull()
@@ -2251,7 +2254,7 @@ private suspend fun HomeViewModel.enrichNextUpItem(
         val s = video?.season ?: item.info.season
         val e = video?.episode ?: item.info.episode
         val addonRating = video?.rating?.toFloat()
-        val externalRating = run {
+        val externalRating = if (!imdbEpisodeRatingsRepository.hasServer) null else run {
             val imdbId = extractImdbIdFromContentId(item.info.contentId)
             val tmdbIdStr = runCatching { tmdbService.ensureTmdbId(item.info.contentId, item.info.contentType) }.getOrNull()
             val tmdbIdInt = tmdbIdStr?.toIntOrNull()

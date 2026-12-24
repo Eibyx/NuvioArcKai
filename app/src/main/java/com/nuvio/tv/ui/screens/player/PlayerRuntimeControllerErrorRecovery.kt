@@ -7,6 +7,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer
 import com.nuvio.tv.R
+import com.nuvio.tv.core.network.errorForPeople
 import com.nuvio.tv.core.player.usenetFailureExplanation
 import com.nuvio.tv.core.player.usenetFailureKind
 import com.nuvio.tv.core.util.findCause
@@ -203,11 +204,11 @@ internal fun PlaybackException.toDisplayMessage(context: android.content.Context
     }
 
     val meaningfulMessage = findMostRelevantCauseMessage() ?: cause?.message ?: message
-    return if (meaningfulMessage != null) {
-        "$meaningfulMessage [$errorCodeName]"
-    } else {
-        errorCodeName
-    }
+    if (meaningfulMessage == null) return errorCodeName
+    // The names of the exceptions say nothing to whoever is watching.
+    val isConnection = errorCode in PlaybackException.ERROR_CODE_IO_UNSPECIFIED..PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE
+    val explained = if (isConnection) errorForPeople(meaningfulMessage, code = null) else meaningfulMessage
+    return "$explained [$errorCodeName]"
 }
 
 internal fun Throwable.toDisplayMessage(context: android.content.Context, fallback: String? = null): String {

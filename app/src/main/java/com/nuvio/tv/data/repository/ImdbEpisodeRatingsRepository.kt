@@ -1,6 +1,7 @@
 package com.nuvio.tv.data.repository
 
 import android.util.Log
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.data.remote.api.SeriesGraphApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +17,10 @@ import javax.inject.Singleton
 class ImdbEpisodeRatingsRepository @Inject constructor(
     private val seriesGraphApi: SeriesGraphApi
 ) {
+    /** Whether the app was built with a server to ask. Without one each series would ask nobody, for nothing. */
+    var hasServer = BuildConfig.IMDB_RATINGS_API_BASE_URL.isNotBlank()
+        internal set
+
     private data class CacheEntry(
         val episodes: List<ExternalEpisodeRating>,
         val expiresAtMs: Long
@@ -33,6 +38,7 @@ class ImdbEpisodeRatingsRepository @Inject constructor(
         tmdbId: Int?,
         addonEpisodes: List<AddonEpisodeAirDate>
     ): Map<Pair<Int, Int>, Double> {
+        if (!hasServer) return emptyMap()
         return alignEpisodeRatings(addonEpisodes, getExternalEpisodes(imdbId, tmdbId))
     }
 
