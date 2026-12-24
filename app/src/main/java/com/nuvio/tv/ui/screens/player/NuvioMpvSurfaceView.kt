@@ -37,13 +37,17 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
             if (eventId == MPV.mpvEvent.MPV_EVENT_END_FILE) {
                 mpvPlaybackFailure(data)?.let(playbackFailure::set)
             } else if (eventId == MPV.mpvEvent.MPV_EVENT_VIDEO_RECONFIG) {
-                // The first picture has been decoded: now mpv knows whether the TV chip does it.
+                // The first picture has been decoded: now mpv knows whether the TV chip does it,
+                // and the shape of the video.
                 val heavy = MpvLowEndTuning.isHeavySoftwareVideo(
                     hwdecCurrent = runCatching { mpv.getPropertyString("hwdec-current") }.getOrNull(),
                     videoWidth = runCatching { mpv.getPropertyInt("width") }.getOrNull() ?: 0,
                     videoHeight = runCatching { mpv.getPropertyInt("height") }.getOrNull() ?: 0
-                ) ?: return
-                post { onHeavySoftwareVideo(heavy) }
+                )
+                post {
+                    heavy?.let(::onHeavySoftwareVideo)
+                    applyPictureShape()
+                }
             }
         }
         override fun eventProperty(property: String) = Unit
@@ -70,7 +74,6 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
     private var drawingSize: Pair<Int, Int>? = null
     private var cachedTrackList: MpvTrackListCache? = null
     private var currentAspectMode: AspectMode = AspectMode.ORIGINAL
-    private var pendingAspectRetryCount = 0
     private var styledSubtitlesEnabled = false
     private var lastAppliedSubtitleStyle: SubtitleStyleSettings = SubtitleStyleSettings()
     private var lastAppliedAssSubtitleStyle: SubtitleStyleSettings =
@@ -80,9 +83,6 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
     private var appliedAssBold: Boolean? = null
     private var appliedSubPos: Double? = null
     private var appliedSubMarginY: Int? = null
-    private val aspectReapplyRunnable = Runnable {
-        applyAspectModeInternal(currentAspectMode, allowRetry = true)
-    }
 
     fun ensureInitialized() {
         if (initialized) return
@@ -148,7 +148,6 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         }
         lastMediaRequestKey = requestKey
         applyDefaultTrackSelectionForNewLoad()
-        scheduleAspectModeRefresh(resetRetryCount = true)
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
@@ -192,7 +191,6 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         hasQueuedInitialMedia = true
         lastMediaRequestKey = requestKey
         applyDefaultTrackSelectionForNewLoad()
-        scheduleAspectModeRefresh(resetRetryCount = true)
     }
 
     private fun ensureSurfaceAttachedIfAlreadyAvailable() {
@@ -509,52 +507,29 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
 
     fun applyAspectMode(mode: AspectMode) {
         currentAspectMode = mode
-        pendingAspectRetryCount = 0
-        removeCallbacks(aspectReapplyRunnable)
-        applyAspectModeInternal(mode, allowRetry = true)
+        applyPictureShape()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w == oldw && h == oldh) return
-        pendingAspectRetryCount = 0
-        removeCallbacks(aspectReapplyRunnable)
         post {
             applyDrawingSize()
-            applyAspectModeInternal(currentAspectMode, allowRetry = true)
+            applyPictureShape()
         }
     }
 
-    private fun applyAspectModeInternal(mode: AspectMode, allowRetry: Boolean) {
-        val viewAspect = readViewAspectRatio(width, height)
-        val videoAspect = readVideoAspectRatio()
-        val scale = resolveAspectScale(
-            mode = mode,
-            viewAspect = viewAspect,
-            videoAspect = videoAspect
-        )
-        scaleX = scale.scaleX
-        scaleY = scale.scaleY
-        if (
-            allowRetry &&
-            aspectModeNeedsVideoAspect(mode) &&
-            (viewAspect <= 0f || videoAspect == null || videoAspect <= 0f)
-        ) {
-            scheduleAspectModeRefresh(resetRetryCount = false)
-        }
-    }
-
-    private fun scheduleAspectModeRefresh(resetRetryCount: Boolean) {
-        if (resetRetryCount) {
-            pendingAspectRetryCount = 0
-        }
-        removeCallbacks(aspectReapplyRunnable)
-        if (pendingAspectRetryCount >= MAX_ASPECT_RETRY_COUNT) {
-            return
-        }
-        val delayMs = if (pendingAspectRetryCount == 0) 0L else ASPECT_RETRY_DELAY_MS
-        pendingAspectRetryCount += 1
-        postDelayed(aspectReapplyRunnable, delayMs)
+    /**
+     * mpv fills the screen itself instead of the view being enlarged: only the picture grows, and
+     * the subtitles keep their size and stay whole inside the screen.
+     */
+    private fun applyPictureShape() {
+        if (!initialized) return
+        mpvPictureShape(
+            mode = currentAspectMode,
+            viewAspect = readViewAspectRatio(width, height),
+            videoAspect = readVideoAspectRatio()
+        ).forEach { (key, value) -> runCatching { mpv.setPropertyString(key, value) } }
     }
 
     var subtitleLiftFraction: Double = 0.0
@@ -962,7 +937,6 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         if (!initialized) return
         mpv.removeObserver(failureObserver)
         playbackFailure.set(null)
-        removeCallbacks(aspectReapplyRunnable)
         runCatching { destroy() }
             .onFailure { Log.w(TAG, "Failed to destroy libmpv view cleanly: ${it.message}") }
         initialized = false
@@ -1090,30 +1064,6 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         return String.format(Locale.US, "#%08X", color)
     }
 
-    private fun applyCoverAspectScale() {
-        val viewAspect = if (width > 0 && height > 0) {
-            width.toFloat() / height.toFloat()
-        } else {
-            0f
-        }
-        val videoAspect = readVideoAspectRatio()
-
-        if (videoAspect != null && videoAspect > 0f && viewAspect > 0f) {
-            if (videoAspect > viewAspect) {
-                scaleX = 1.0f
-                scaleY = videoAspect / viewAspect
-            } else {
-                scaleX = viewAspect / videoAspect
-                scaleY = 1.0f
-            }
-            return
-        }
-
-        // Fallback to a visible zoom when video metadata/aspect is unavailable.
-        scaleX = MPV_COVER_FALLBACK_SCALE
-        scaleY = MPV_COVER_FALLBACK_SCALE
-    }
-
     private fun readVideoAspectRatio(): Float? {
         if (!initialized) return null
 
@@ -1148,10 +1098,7 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         private const val MPV_HWDEC_DISABLED = "no"
         /** `loadfile` insertion index; only meaningful for insert-at flags, -1 is mpv's default. */
         private const val LOADFILE_DEFAULT_INDEX = "-1"
-        private const val MPV_COVER_FALLBACK_SCALE = 1.15f
         private const val MPV_MAX_VOLUME_PERCENT = 400.0
-        private const val ASPECT_RETRY_DELAY_MS = 120L
-        private const val MAX_ASPECT_RETRY_COUNT = 10
         /** Track list re-reads (one per tick) while an audio track has no channel count yet. */
         private const val TRACK_CHANNEL_COUNT_RETRIES = 10
         private const val SUBTITLE_VERTICAL_OFFSET_MIN = -20

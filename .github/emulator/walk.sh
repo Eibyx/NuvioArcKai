@@ -109,8 +109,14 @@ key $BACK $BACK; sleep 3
 for i in 1 2 3 4; do ui wait "Barra de búsqueda" 1 || ui wait "Fuentes" 1 || ui wait "Ver ahora" 1 || break; key $BACK $BACK; sleep 2; done
 adb shell am start -n $APP/com.nuvio.tv.MainActivity > /dev/null; sleep 3
 key $UP; sleep 1; ui tap "Ajustes" 8; sleep 3; ui tap "Reproducción" 10; sleep 2; ui tap "Imagen" 8; sleep 2
-if ui go "Verlos más fluidos"; then
-  shot fluidos; key $OK; sleep 1.5; shot fluidos-apagado; key $BACK $BACK $BACK; sleep 1
+# By touch, as the rest of this path: after a touch the arrows start from the list on the left.
+found=no
+for i in 1 2 3 4 5 6 7 8; do
+  ui wait "Verlos más fluidos" 1 && { found=yes; break; }
+  adb shell input swipe 1300 850 1300 350 500; sleep 1.5
+done
+if [ $found = yes ]; then
+  shot fluidos; ui tap "Verlos más fluidos" 5; sleep 1.5; shot fluidos-apagado; key $BACK $BACK $BACK; sleep 1
   film hi10b "Prueba Hi10P" 14 tt2285752
   key $LEFT $LEFT $LEFT $LEFT $LEFT $LEFT; sleep 5; cost hi10-sin-ligero; shot hi10b-1; here hi10b
   wait $rec

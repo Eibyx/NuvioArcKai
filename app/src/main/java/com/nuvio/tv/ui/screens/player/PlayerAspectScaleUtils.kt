@@ -9,6 +9,8 @@ import android.view.ViewGroup
 import androidx.annotation.StringRes
 import androidx.media3.ui.PlayerView
 import com.nuvio.tv.R
+import java.util.Locale
+import kotlin.math.log2
 import kotlin.math.roundToInt
 
 enum class AspectMode(@StringRes val labelResId: Int) {
@@ -96,19 +98,6 @@ internal fun transformedChildBoundsInParent(child: View): RectF? {
     }
 }
 
-internal fun aspectModeNeedsVideoAspect(mode: AspectMode): Boolean {
-    return when (mode) {
-        AspectMode.FULL_SCREEN,
-        AspectMode.STRETCH,
-        AspectMode.VERTICAL_STRETCH,
-        AspectMode.HORIZONTAL_STRETCH -> true
-
-        AspectMode.ORIGINAL,
-        AspectMode.SLIGHT_ZOOM,
-        AspectMode.CINEMA_ZOOM -> false
-    }
-}
-
 internal fun readViewAspectRatio(width: Int, height: Int): Float {
     return if (width > 0 && height > 0) {
         width.toFloat() / height.toFloat()
@@ -182,6 +171,27 @@ internal fun resolveAspectScale(mode: AspectMode, viewAspect: Float, videoAspect
             }
         }
     }
+}
+
+/** The same shapes for mpv, as its own options: it enlarges the picture and not the subtitles. */
+internal fun mpvPictureShape(mode: AspectMode, viewAspect: Float, videoAspect: Float?): Map<String, String> {
+    val known = videoAspect?.takeIf { it > 0f && viewAspect > 0f }
+    val fill = when (mode) {
+        AspectMode.FULL_SCREEN -> true
+        AspectMode.VERTICAL_STRETCH -> known != null && known > viewAspect
+        AspectMode.HORIZONTAL_STRETCH -> known != null && known < viewAspect
+        else -> false
+    }
+    val zoom = when (mode) {
+        AspectMode.SLIGHT_ZOOM, AspectMode.CINEMA_ZOOM ->
+            log2(resolveAspectScale(mode, viewAspect = 1f, videoAspect = null).scaleX)
+        else -> 0f
+    }
+    return mapOf(
+        "keepaspect" to if (mode == AspectMode.STRETCH) "no" else "yes",
+        "panscan" to if (fill) "1.0" else "0.0",
+        "video-zoom" to String.format(Locale.US, "%.4f", zoom)
+    )
 }
 
 internal fun applyExoAspectMode(playerView: PlayerView, mode: AspectMode) {

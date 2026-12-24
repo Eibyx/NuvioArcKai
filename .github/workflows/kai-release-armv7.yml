@@ -97,7 +97,7 @@ jobs:
             --tests 'com.nuvio.tv.core.subtitlelibrary.*' --tests 'com.nuvio.tv.core.logging.*' \
             --tests 'com.nuvio.tv.data.repository.KaiAniListCompletionHookTest' \
             --tests 'com.nuvio.tv.ui.screens.player.LibraryFontRegistryTest' \
-            --tests 'com.nuvio.tv.ui.screens.player.MpvLowEndTuningTest' \
+            --tests 'com.nuvio.tv.ui.screens.player.MpvLowEndTuningTest' --tests 'com.nuvio.tv.ui.screens.player.MpvPictureShapeTest' \
             --tests 'com.nuvio.tv.ui.screens.player.ParallelRangeChunkLeaseTest' \
             --tests 'com.nuvio.tv.ui.screens.player.SeekJumpTest' \
             --tests 'com.nuvio.tv.ui.screens.detail.TitleFactsTest' \
@@ -188,6 +188,7 @@ jobs:
           - La página de cada título está mejor ordenada: las notas de IMDb, Trakt, TMDB, Rotten Tomatoes, MyAnimeList y demás salen con su logo justo debajo del logo del título, junto con la tuya; la sinopsis está una sola vez, arriba, y OK la abre entera; y Detalles ocupa todo el ancho con lo que no se dice arriba (estreno, estado, duración de cada episodio, edad, país en tu idioma) y con los canales y las productoras en la misma sección.
           - Los códigos QR para conectar AniList, Trakt, Simkl, MDBList, Plex y los servicios debrid salen a pantalla completa: antes, en la TV, se cortaban y no se podían escanear.
           - mpv trabaja menos en los videos que la TV no puede decodificar: los dibuja a 720p junto con sus subtítulos ASS, usa siempre la decodificación ligera y deja libre la memoria de las imágenes del inicio. Se cambia en Ajustes, Reproducción, Imagen: "Verlos más fluidos".
+          - mpv: con la pantalla "sin bordes" o con zoom crece solo la imagen; los subtítulos ya no se cortan abajo.
           - Al cerrar un video o cambiar a otro ya no se puede quedar perdido un trozo de memoria de la descarga (ExoPlayer).
           - Las ventanas de la app salen con su ancho completo. Android las dejaba a la mitad y el texto se apretaba.
           - Ajustes ordenados: "Reproducción" junta el reproductor, el sonido, la imagen, todo lo de subtítulos y lo automático. "Complementos y servicios" junta los complementos, los servicios debrid, las nubes y Usenet. Ya no hay secciones repetidas ni con nombres de marcas, en español y en inglés.
