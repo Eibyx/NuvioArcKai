@@ -5,7 +5,6 @@ import android.util.Log
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.tracking.RewatchRunPosition
-import com.nuvio.tv.core.player.PlayerOnScreen
 import com.nuvio.tv.core.player.PlayerSessionTracker
 import com.nuvio.tv.core.util.isEpisodeReleaseAired
 import com.nuvio.tv.core.util.parseEpisodeReleaseInstant
@@ -64,6 +63,8 @@ private const val CW_MAX_RECENT_PROGRESS_ITEMS = 300
 private const val CW_MAX_NEXT_UP_LOOKUPS = 32
 private const val CW_MAX_NEXT_UP_CONCURRENCY = 4
 private const val CW_MAX_ENRICHMENT_CONCURRENCY = 4
+private const val CW_RETRY_ITEMS = 20
+private val CW_RETRY_WAITS_MS = listOf(20_000L, 60_000L, 180_000L)
 private const val CW_PROGRESS_DEBOUNCE_MS = 500L
 private const val CW_BADGE_SAVE_EVERY = 16
 
@@ -1334,6 +1335,7 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                 )
                 debug.markPhase("completed")
                 debug.logSummary()
+                retryContinueWatchingWithoutDetails(normalItems, pipelineProfileId)
             } catch (cancelled: CancellationException) {
                 debug.logSummary(cancelled = true)
                 throw cancelled
@@ -1729,6 +1731,41 @@ private suspend fun HomeViewModel.buildLightweightNextUpItems(
     nextUpByContent.values.toList()
 }
 
+/**
+ * The first cards of the row whose details never came: an add-on that takes long, or a TV that turned on
+ * before its Wi-Fi. They keep a name and an empty picture, so they are asked for again, a few times.
+ */
+internal suspend fun HomeViewModel.retryContinueWatchingWithoutDetails(
+    items: List<ContinueWatchingItem>,
+    pipelineProfileId: Int,
+    waits: List<Long> = CW_RETRY_WAITS_MS
+) {
+    val first = items.take(CW_RETRY_ITEMS)
+    for (wait in waits) {
+        if (first.all { hasDetails(it) }) return
+        delay(wait)
+        first.filterNot { hasDetails(it) }.forEach { item ->
+            val key = item.progressKey()
+            synchronized(cwMetaCache) {
+                if (cwMetaCache[key] == null) cwMetaCache.remove(key)
+                cwMetaNegativeCacheTimestamps.remove(key)
+            }
+        }
+        enrichVisibleContinueWatchingItems(first, pipelineProfileId = pipelineProfileId)
+    }
+}
+
+private fun HomeViewModel.hasDetails(item: ContinueWatchingItem): Boolean = when (item) {
+    is ContinueWatchingItem.InProgress -> cwEnrichedInProgressOverlay.containsKey(item.progress.contentId)
+    is ContinueWatchingItem.NextUp -> cwEnrichedNextUpOverlay.containsKey(item.info.contentId)
+}
+
+/** The key [resolveMetaForProgress] keeps its answers under. */
+private fun ContinueWatchingItem.progressKey(): String = when (this) {
+    is ContinueWatchingItem.InProgress -> "${progress.contentType}:${progress.contentId}"
+    is ContinueWatchingItem.NextUp -> "${info.contentType}:${info.contentId}"
+}
+
 private suspend fun HomeViewModel.enrichVisibleContinueWatchingItems(
     finalItems: List<ContinueWatchingItem>,
     debug: CwDebugSession? = null,
@@ -1743,7 +1780,7 @@ private suspend fun HomeViewModel.enrichVisibleContinueWatchingItems(
             async(Dispatchers.IO) {
                 enrichmentSemaphore.withPermit {
                     // Opening a video comes first: this can be done when they are back.
-                    PlayerOnScreen.awaitClosed()
+                    PlayerSessionTracker.isSessionOpen.first { open -> !open }
                     index to when (item) {
                         is ContinueWatchingItem.InProgress -> {
                             val overlay = cwEnrichedInProgressOverlay[item.progress.contentId]
@@ -1836,12 +1873,12 @@ private suspend fun HomeViewModel.enrichVisibleContinueWatchingItems(
         enrichedItems
     }
 
-    if (sortedEnrichedItems == finalItems) return@coroutineScope false
-
-    // Save enriched next-up info to in-memory overlay so the next CW cycle's
-    // cached/partial/normal emissions use enriched data from the start,
-    // preventing title/thumbnail flickering between addon and TMDB values.
-    sortedEnrichedItems.forEach { item ->
+    // Save enriched items to the in-memory overlay so the next CW cycle's cached/partial/normal
+    // emissions use enriched data from the start, preventing title/thumbnail flickering between
+    // addon and TMDB values. An item that came back as it went in had no details to take: it is
+    // left out, so that it is asked for again instead of staying without a picture until a restart.
+    enrichedItems.zip(finalItems).forEach { (item, original) ->
+        if (item === original) return@forEach
         when (item) {
             is ContinueWatchingItem.NextUp -> {
                 cwEnrichedNextUpOverlay[item.info.contentId] = item.info
@@ -1852,6 +1889,8 @@ private suspend fun HomeViewModel.enrichVisibleContinueWatchingItems(
             }
         }
     }
+
+    if (sortedEnrichedItems == finalItems) return@coroutineScope false
 
     _uiState.update { state ->
         val mergedEnrichedItems = mergeConcurrentContinueWatchingEnrichment(

@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.kai
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -29,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.nuvio.tv.LocalSidebarExpanded
 import com.nuvio.tv.ui.components.ProfileAvatarCircle
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -170,6 +173,17 @@ private fun KaiMenuEntry(
             )
         }
     }
+}
+
+/** What a page has at the very top, where the menu opens: it leaves while the menu is there. */
+@Composable
+fun Modifier.leavesForTheMenu(): Modifier {
+    val shown = animateFloatAsState(
+        targetValue = if (LocalSidebarExpanded.current) 0f else 1f,
+        animationSpec = CARD_GROW_SPEC,
+        label = "kaiUnderMenu"
+    )
+    return graphicsLayer { alpha = shown.value }
 }
 
 /** The icon of the search entry, here so that the menu is described in one place. */

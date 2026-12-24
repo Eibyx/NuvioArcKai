@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.domain.model.CalendarViewMode
+import com.nuvio.tv.ui.kai.leavesForTheMenu
 import com.nuvio.tv.ui.kai.KaiPill
 import com.nuvio.tv.ui.kai.kaiInk
 import com.nuvio.tv.ui.screens.home.NextUpInfo
@@ -112,7 +113,7 @@ private fun CalendarHeader(
 ) {
     val ink = kaiInk()
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 36.dp),
+        modifier = Modifier.fillMaxWidth().leavesForTheMenu().padding(horizontal = 36.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {

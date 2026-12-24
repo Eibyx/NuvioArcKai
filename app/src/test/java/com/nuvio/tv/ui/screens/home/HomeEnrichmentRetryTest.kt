@@ -317,6 +317,44 @@ class HomeEnrichmentRetryTest {
         assertEquals("a not-found answer must not be refetched", 1, calls.get())
     }
 
+    /** A card kept its name and an empty picture until a restart when its details came late. */
+    @Test
+    fun `a card of Continue Watching whose details did not come gets them later`() = runBlocking {
+        val calls = AtomicInteger()
+        val reachable = java.util.concurrent.atomic.AtomicBoolean(false)
+        val repository = mockk<MetaRepository>(relaxed = true) {
+            coEvery { getMetaFromAllAddons(any(), any(), any()) } answers {
+                calls.incrementAndGet()
+                if (reachable.get()) flowOf(NetworkResult.Success(meta().copy(background = "https://art.example/back.jpg")))
+                else flowOf(NetworkResult.Error("Failed to connect"))
+            }
+        }
+        val viewModel = newViewModel(repository)
+        val card = ContinueWatchingItem.InProgress(
+            com.nuvio.tv.domain.model.WatchProgress(
+                contentId = itemId, contentType = "series", name = "Test Item", poster = null, backdrop = null,
+                logo = null, videoId = "$itemId:1:2", season = 1, episode = 2, episodeTitle = null,
+                position = 40L, duration = 100L, lastWatched = 1L
+            )
+        )
+        viewModel._uiState.value = viewModel._uiState.value.copy(continueWatchingItems = listOf(card))
+        fun backdrop() = (viewModel._uiState.value.continueWatchingItems.single() as ContinueWatchingItem.InProgress).progress.backdrop
+
+        viewModel.retryContinueWatchingWithoutDetails(listOf(card), pipelineProfileId = 1, waits = listOf(0L))
+        assertEquals(null, backdrop())
+        val failed = calls.get()
+        viewModel.retryContinueWatchingWithoutDetails(listOf(card), pipelineProfileId = 1, waits = listOf(0L))
+        assertTrue("what failed is not kept as an answer", calls.get() > failed)
+
+        reachable.set(true)
+        viewModel.retryContinueWatchingWithoutDetails(listOf(card), pipelineProfileId = 1, waits = listOf(0L, 0L))
+        assertEquals("https://art.example/back.jpg", backdrop())
+
+        val asked = calls.get()
+        viewModel.retryContinueWatchingWithoutDetails(listOf(card), pipelineProfileId = 1, waits = listOf(0L))
+        assertEquals("a complete card is left alone", asked, calls.get())
+    }
+
     private suspend fun focusAndSettle(viewModel: HomeViewModel, item: MetaPreview) {
         viewModel.onItemFocusPipeline(item)
         // Debounce plus the fetch itself; the assertions that need a specific count poll instead.
@@ -454,7 +492,9 @@ class HomeEnrichmentRetryTest {
             libraryRepository = mockk(relaxed = true),
             metaRepository = metaRepository,
             collectionsDataStore = mockk(relaxed = true),
-            layoutPreferenceDataStore = mockk(relaxed = true),
+            layoutPreferenceDataStore = mockk(relaxed = true) {
+                every { detailImdbRatingsVisibility } returns flowOf(com.nuvio.tv.domain.model.DetailImdbRatingsVisibility.SHOW_ALL)
+            },
             playerSettingsDataStore = mockk(relaxed = true),
             tmdbSettingsDataStore = mockk(relaxed = true),
             mdbListSettingsDataStore = mockk(relaxed = true),

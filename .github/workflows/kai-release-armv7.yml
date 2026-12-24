@@ -184,6 +184,8 @@ jobs:
 
           - El video tiene prioridad: al elegir una fuente, el inicio deja de buscar datos para "Seguir viendo" y sigue cuando vuelves. Además ya no pide las notas de cada episodio a un servidor que esta versión no usa.
           - Si tus complementos todavía no respondieron, el botón de ver lo dice y se los vuelve a pedir en ese momento. Antes parecía que el título no tenía enlaces.
+          - "Seguir viendo": una tarjeta cuyos datos tardaban en llegar se quedaba sin imagen ni descripción hasta reiniciar la app. Ahora se vuelven a pedir solos.
+          - Al abrir el menú en Biblioteca y en Estrenos, los botones de arriba ya no quedan encimados con él.
           - Un fallo de conexión al reproducir se explica en palabras normales.
           - Android 7.0: ya conecta con los servidores que allí fallaban.
           - Detalles: el país siempre sale con su nombre, y el bloque queda en su sitio en cualquier pantalla.

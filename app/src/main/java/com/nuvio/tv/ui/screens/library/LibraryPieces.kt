@@ -45,6 +45,7 @@ import com.nuvio.tv.core.cloud.CloudLibraryItemType
 import com.nuvio.tv.domain.model.LibraryListTab
 import com.nuvio.tv.domain.model.LibrarySourceMode
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.kai.leavesForTheMenu
 import com.nuvio.tv.ui.kai.KaiBar
 import com.nuvio.tv.ui.kai.KaiGlass
 import com.nuvio.tv.ui.kai.KaiPill
@@ -85,7 +86,7 @@ internal fun LibraryHeader(
     primaryFocusRequester: FocusRequester,
     onSelected: (LibraryPlace) -> Unit
 ) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().leavesForTheMenu(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = tr("Biblioteca", "Library"),
             style = MaterialTheme.typography.headlineMedium.copy(fontSize = 27.sp, fontWeight = FontWeight.SemiBold),
