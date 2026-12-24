@@ -93,6 +93,7 @@ class SearchViewModel @Inject constructor(
     private var catalogRowsUpdateJob: Job? = null
     private var suggestionJob: Job? = null
     private var liveSearchJob: Job? = null
+    private var clearFieldJob: Job? = null
     private var lastRequestKey: String? = null
     private var lastCompletedRequestKey: String? = null
     private var hasRenderedFirstCatalog = false
@@ -111,6 +112,9 @@ class SearchViewModel @Inject constructor(
          * it waits longer than the suggestion debounce to avoid a request storm per keystroke.
          */
         const val LIVE_SEARCH_DEBOUNCE_MS = 250L
+
+        /** How long an emptied field waits for its text to return before the results go. */
+        const val EMPTY_FIELD_SETTLE_MS = 60L
 
         const val MAX_SUGGESTIONS = 8
         /** Splits titles and queries into words. */
@@ -264,13 +268,29 @@ class SearchViewModel @Inject constructor(
             return
         }
         
-        // Detect if this is a recomposition artifact: transitioning to empty from the current
-        // non-empty query. This happens when focus changes and Compose recomposes the text field.
-        val isRecompositionArtifact = query.isEmpty() && query != _uiState.value.query && _uiState.value.query == lastNonEmptyQuery
-        
-        // Track non-empty queries for recomposition detection
-        if (query.isNotEmpty()) {
-            lastNonEmptyQuery = query
+        // When the focus moves, the text field can report an empty text and put the same one back at
+        // once. So an emptied field shows as empty right away, and what it had found is retired a
+        // moment later: if the text returns before that, nothing has been lost or asked for again.
+        val textCameBack = query == lastNonEmptyQuery && clearFieldJob?.isActive == true
+        clearFieldJob?.cancel()
+        if (query.isEmpty()) {
+            _uiState.update { it.copy(query = query) }
+            clearFieldJob = viewModelScope.launch {
+                kotlinx.coroutines.delay(EMPTY_FIELD_SETTLE_MS)
+                liveSearchJob?.cancel()
+                cancelSearchRun()
+                // Emptying the field has to retire the submitted query too. Leaving it set kept the
+                // screen in its results state with nothing to show, instead of falling back to
+                // recent searches, until the screen was rebuilt by navigating away and back.
+                performSearch(query)
+                fetchSuggestions(query)
+            }
+            return
+        }
+        lastNonEmptyQuery = query
+        if (textCameBack) {
+            _uiState.update { it.copy(query = query) }
+            return
         }
 
         _uiState.update {
@@ -288,18 +308,8 @@ class SearchViewModel @Inject constructor(
                 // Keep whatever is on screen while a keystroke waits to run. Clearing here flashed
                 // the no-results state on every letter, because on a remote each letter outlasts the
                 // debounce. The screen renders skeleton rows for this window instead.
-                // For recomposition artifacts (empty query during focus change), preserve catalogRows.
-                catalogRows = when {
-                    isRecompositionArtifact -> it.catalogRows
-                    trimmedInput.length < MIN_SEARCH_QUERY_LENGTH -> emptyList()
-                    else -> it.catalogRows
-                }
+                catalogRows = if (trimmedInput.length < MIN_SEARCH_QUERY_LENGTH) emptyList() else it.catalogRows
             )
-        }
-
-        // Skip fetches for recomposition artifacts to avoid unnecessary network calls
-        if (isRecompositionArtifact) {
-            return
         }
 
         // Drop in-flight requests for the previous keystroke before scheduling the next run.
@@ -315,9 +325,7 @@ class SearchViewModel @Inject constructor(
                 performSearch(query, keepSuggestions = true)
             }
         } else {
-            // Emptying the field has to retire the submitted query too. Leaving it set kept the
-            // screen in its results state with nothing to show, instead of falling back to recent
-            // searches, until the screen was rebuilt by navigating away and back.
+            // Too short to search: it also retires what the previous text had found.
             performSearch(query)
         }
 

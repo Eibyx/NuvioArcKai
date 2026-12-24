@@ -172,6 +172,24 @@ class SearchViewModelSuggestionsTest {
         assertEquals("", viewModel.uiState.value.submittedQuery)
     }
 
+    // Moving the focus makes the text field report an empty text and put the same one back at once.
+    @Test
+    fun `a text that comes back at once keeps what it had found`() = runTest {
+        val viewModel = newViewModel()
+
+        viewModel.onEvent(SearchEvent.QueryChanged("wolf"))
+        advanceUntilIdle()
+        val found = viewModel.uiState.value
+
+        viewModel.onEvent(SearchEvent.QueryChanged(""))
+        viewModel.onEvent(SearchEvent.QueryChanged("wolf"))
+        advanceUntilIdle()
+
+        assertEquals(found.suggestions, viewModel.uiState.value.suggestions)
+        assertEquals(found.catalogRows, viewModel.uiState.value.catalogRows)
+        assertEquals("wolf", viewModel.uiState.value.submittedQuery)
+    }
+
     @Test
     fun `a query that matches nothing retires the previous strip`() = runTest {
         val viewModel = newViewModel()

@@ -111,6 +111,8 @@ class PlayerPlayPauseTest {
         every { controller._exoPlayer } returns player
         every { controller._uiState } returns MutableStateFlow(PlayerUiState())
         every { controller.party } returns party
+        // No automatic subtitle is waiting for this pause.
+        every { controller.deferredAutoAddonSubtitle } returns null
 
         return controller
     }

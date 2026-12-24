@@ -1,10 +1,29 @@
 package com.nuvio.tv.ui.util
 
+import com.nuvio.tv.core.util.formatRuntimeMinutes
+import java.util.Locale
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Before
 import org.junit.Test
 
 class HeroMetadataFormatterTest {
+    private val before = Locale.getDefault()
+
+    @Before
+    fun inEnglish() = Locale.setDefault(Locale.US)
+
+    @After
+    fun asItWas() = Locale.setDefault(before)
+
+    @Test
+    fun `writes the hours apart in spanish`() {
+        val peru = Locale.forLanguageTag("es-PE")
+        assertEquals("2 h 5 min", formatRuntimeMinutes(125, peru))
+        assertEquals("2 h", formatRuntimeMinutes(120, peru))
+        assertEquals("45 min", formatRuntimeMinutes(45, peru))
+    }
 
     @Test
     fun `formats hours and minutes`() {
