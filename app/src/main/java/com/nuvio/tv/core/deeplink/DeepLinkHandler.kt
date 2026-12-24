@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.deeplink
 
+import com.nuvio.tv.core.network.forPeople
 import android.content.Context
 import com.nuvio.tv.R
 import com.nuvio.tv.core.network.NetworkResult
@@ -27,7 +28,7 @@ class DeepLinkHandler @Inject constructor(
                     context.getString(R.string.addon_install_success, addonName)
                 )
             }
-            is NetworkResult.Error -> DeepLinkInstallResult.Error(result.message)
+            is NetworkResult.Error -> DeepLinkInstallResult.Error(result.forPeople())
             NetworkResult.Loading -> DeepLinkInstallResult.Error(context.getString(R.string.addon_error_invalid_url))
         }
     }

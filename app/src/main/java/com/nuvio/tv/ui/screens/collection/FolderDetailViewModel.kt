@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.collection
 
+import com.nuvio.tv.core.network.forPeople
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -842,7 +843,7 @@ class FolderDetailViewModel @Inject constructor(
                         _uiState.update { state ->
                             val tabs = state.tabs.toMutableList()
                             if (tabIndex < tabs.size) {
-                                tabs[tabIndex] = tabs[tabIndex].copy(isLoading = false, error = result.message)
+                                tabs[tabIndex] = tabs[tabIndex].copy(isLoading = false, error = result.forPeople())
                             }
                             state.copy(tabs = tabs)
                         }

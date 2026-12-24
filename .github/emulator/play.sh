@@ -53,9 +53,7 @@ hw.keyboard=yes
 hw.dPad=yes
 hw.initialOrientation=landscape
 EOF
-# With LIKE_TV=1 the machine also has the memory of a small TV.
-RAM=2048; [ "${LIKE_TV:-0}" != 1 ] || RAM=1024
-nohup emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory $RAM -cores 4 -skin 1920x1080 > emulator.log 2>&1 &
+nohup emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 4 -skin 1920x1080 > emulator.log 2>&1 &
 timeout 90 adb wait-for-device || { tail -20 emulator.log; exit 1; }
 for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
 say "Android $(adb shell getprop ro.build.version.release) $(adb shell getprop ro.product.cpu.abilist)"
@@ -70,6 +68,13 @@ adb install -r app.apk; adb logcat -c
 if [ "${LIKE_TV:-0}" = 1 ]; then
   D=/data/data/$APP/shared_prefs; U=$(adb shell stat -c %U /data/data/$APP | tr -d '\r')
   adb shell "mkdir -p $D; echo '<map><boolean name=\"hardware_bitmaps_enabled\" value=\"false\" /></map>' > $D/image_performance.xml; chown -R $U:$U $D; chmod 771 $D; chmod 660 $D/*; restorecon -R $D; cat $D/image_performance.xml"
+fi
+# With LIKE_TV=1 it also has the memory of a small TV, 932 MB: this Android never starts with less than
+# 2 GB, so the rest is taken away from it here.
+if [ "${LIKE_TV:-0}" = 1 ]; then
+  EXTRA=$(( $(adb shell "grep MemTotal /proc/meminfo" | tr -dc 0-9) / 1024 - 932 ))
+  adb shell "mkdir -p /data/local/taken && mount -t tmpfs -o size=$((EXTRA + 8))m tmpfs /data/local/taken && dd if=/dev/zero of=/data/local/taken/f bs=1048576 count=$EXTRA 2>&1 | tail -1; df -m /data/local/taken | tail -1"
+  sleep 5; adb shell "grep -E 'MemTotal|MemAvailable|Shmem:|SwapTotal|SwapFree' /proc/meminfo"
 fi
 finish() {
   adb logcat -d -v time > "$OUT/logcat.txt" 2>/dev/null

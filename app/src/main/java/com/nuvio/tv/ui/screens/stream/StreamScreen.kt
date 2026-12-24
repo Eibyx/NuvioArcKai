@@ -705,8 +705,7 @@ internal fun LeftContentSection(
         season?.takeIf { isEpisode && it > 0 }?.let { tr("Temporada $it", "Season $it") },
         year?.takeIf { !isEpisode && it.isNotBlank() },
         genres?.takeIf { !isEpisode && it.isNotBlank() }?.split(", ", " • ")?.take(2)?.joinToString(", "),
-        length,
-        resumeTime?.let { tr("te quedaste en $it", "you stopped at $it") }
+        length
     )
     Box(modifier = modifier.padding(start = 36.dp, top = 30.dp, bottom = 34.dp, end = 12.dp)) {
         Column(modifier = Modifier.align(Alignment.BottomStart)) {

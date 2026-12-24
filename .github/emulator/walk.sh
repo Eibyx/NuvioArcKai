@@ -34,6 +34,7 @@ film() { # name, text of the source, seconds, title
   sleep 1; ui tap "$2" 10 || key $OK
   say "$1: source pressed"
   sleep "$3"; shot "$1-viendo"; here "$1-viendo"
+  adb shell "top -b -H -d 4 -n 2 -m 9" | tail -10; adb shell "grep MemAvailable /proc/meminfo"
 }
 controls() { # name
   key $OK; sleep 1.2; shot "$1-pausa"; key $OK; sleep 3
@@ -43,14 +44,23 @@ film exo "1080p Prueba" 16 tt1727587
 controls exo
 # The controls go away on their own: then the right arrow skips forward.
 sleep 6; key $RIGHT $RIGHT $RIGHT; sleep 5; shot exo-adelante; here exo-adelante
-# Every button of the bar: how it looks with the focus, and what it opens.
-button() { # name, moves from the play button
-  local n=$1; shift; sleep 7; key $DOWN; sleep 1; key "$@"; sleep 0.8; shot "boton-$n"; key $OK; sleep 2.5; shot "boton-$n-abierto"; here "boton-$n"
+# Every button of the bar with the film paused, so that it stays: how it looks with the focus, and
+# what it opens. "Informar" is not pressed: it sends a report to the people who make Nuvio.
+button() { # film, name of the option, what has to be read in what it opens
+  local n="$1-boton-$2"; ui go "$2" || return 0
+  shot "$n"; key $OK; sleep 2.5; shot "$n-abierto"
+  if ui wait "$3" 6; then say "OK $n opened"; else say "WRONG $n: '$3' is not on the screen"; ui texts; fi
+  key $BACK; sleep 1.5; here "$n"
 }
-button audio $LEFT; key $BACK
-button subtitulos $LEFT $LEFT; key $DOWN; sleep 1; shot boton-subtitulos-lista; key $BACK
-button info $RIGHT; key $BACK
-button mas $RIGHT $RIGHT; ui texts; for i in 1 2 3 4 5; do key $RIGHT; sleep 0.8; shot "boton-mas-$i"; done; key $BACK; sleep 1; key $BACK; sleep 2; here botones
+dots() { ui wait "Velocidad" 1 || { ui go "Más"; key $OK; sleep 1.5; }; }
+key $OK; sleep 2; ui texts
+button exo "Subtítulos" "OpenSubtitles"
+button exo "Audio" "Español"
+button exo "Info" "1080"
+dots; shot exo-boton-mas-abierto; ui texts
+for option in "Fuentes=Prueba anime" "Velocidad=1.5" "Sincronía=ms" "Motor=mpv"; do dots; button exo "${option%%=*}" "${option#*=}"; done
+dots; ui go "Pantalla"; key $OK; sleep 1.5; shot exo-boton-Pantalla; ui texts
+ui go "Reproducir" || ui go "Pausar"; ui texts; key $OK; sleep 7; shot exo-despues; here botones
 # Many taps in a row are one jump. It ends in the credits, where the skip button has to come out.
 sleep 3; adb shell input keyevent $(printf '22 %.0s' $(seq 70)); shot exo-salto; sleep 5; shot exo-creditos; ui texts
 key $OK; sleep 1; shot exo-creditos-saltados
@@ -69,7 +79,7 @@ film mpv "Prueba anime" 25 tt1254207
 for i in 1 2 3 4; do shot "mpv-$i"; sleep 2; done
 key $OK; sleep 1.2; shot mpv-pausa; key $OK; sleep 6; shot mpv-despues
 key $RIGHT $RIGHT $RIGHT; sleep 6; shot mpv-adelante; here mpv-adelante
-key $DOWN; sleep 1; ui tap "Info" 6; sleep 1.5; shot mpv-info; key $BACK
+key $OK; sleep 2; button mpv "Subtítulos" "Español"; button mpv "Audio" "Audio"; button mpv "Info" "mpv"
 wait $rec; adb pull /sdcard/mpv.mp4 "$OUT/mpv.mp4" > /dev/null
 key $BACK $BACK; sleep 3
 

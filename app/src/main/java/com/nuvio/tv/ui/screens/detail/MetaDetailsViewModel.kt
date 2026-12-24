@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.core.util.tr
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -1028,7 +1029,7 @@ class MetaDetailsViewModel @Inject constructor(
     }
 
     private fun buildMetaLoadErrorMessage(originalMessage: String?, lookupId: String): String {
-        val base = originalMessage ?: "Failed to load metadata"
+        val base = originalMessage ?: tr("No se pudo cargar la información.", "Could not load the information.")
         return "$base\n\nID: $lookupId"
     }
 

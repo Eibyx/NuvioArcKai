@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.core.network.errorForPeople
 import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.ui.util.rowTitle
 import android.util.Log
@@ -379,7 +380,7 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
         }
     } catch (e: Exception) {
         catalogsLoadInProgress = false
-        _uiState.update { it.copy(isLoading = false, error = e.message) }
+        _uiState.update { it.copy(isLoading = false, error = errorForPeople(e.message.orEmpty(), null)) }
     }
 }
 

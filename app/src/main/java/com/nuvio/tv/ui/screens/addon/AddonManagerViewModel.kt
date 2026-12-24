@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.addon
 
+import com.nuvio.tv.core.network.forPeople
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -189,7 +190,7 @@ class AddonManagerViewModel @Inject constructor(
                     }
                 }
                 is NetworkResult.Error -> {
-                    val message = result.message
+                    val message = result.forPeople()
                     _uiState.update {
                         it.copy(
                             isInstalling = false,

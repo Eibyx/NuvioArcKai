@@ -44,10 +44,34 @@ def tap(text, seconds=30):
     print("pressed:", text, flush=True)
     return True
 
+def go(text, turns=16):
+    """Moves the focus with the arrows, as with a remote, until it is on an option of the player."""
+    middle = lambda box: ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
+    for _ in range(turns):
+        nodes = [n for n in dump() if n[1][2] > n[1][0]]
+        target = next((n for n in nodes if n[0].lower().startswith(text.lower())), None)
+        focused = min((n for n in nodes if n[2]), key=lambda n: (n[1][2] - n[1][0]) * (n[1][3] - n[1][1]), default=None)
+        if target is None:
+            press = 20  # The bar is hidden: down brings it.
+        elif focused is None:
+            press = 22
+        elif focused[1] == target[1]:
+            print("focus on:", target[0], flush=True)
+            return True
+        else:
+            (tx, ty), (fx, fy) = middle(target[1]), middle(focused[1])
+            press = (20 if ty > fy else 19) if abs(ty - fy) > 60 else (22 if tx > fx else 21)
+        adb("shell", f"input keyevent {press}")
+        time.sleep(0.8)
+    print("NO FOCUS ON:", text, "| on screen:", " / ".join(texts())[:600], flush=True)
+    return False
+
 if __name__ == "__main__":
     what, rest = sys.argv[1], sys.argv[2:]
     if what == "tap":
         sys.exit(0 if tap(rest[0], int(rest[1]) if len(rest) > 1 else 30) else 1)
+    if what == "go":
+        sys.exit(0 if go(rest[0]) else 1)
     if what == "wait":
         sys.exit(0 if wait(rest[0], int(rest[1])) else 1)
     if what == "texts":

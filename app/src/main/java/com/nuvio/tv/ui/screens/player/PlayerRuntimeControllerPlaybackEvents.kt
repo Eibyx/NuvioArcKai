@@ -1538,10 +1538,16 @@ internal fun PlayerRuntimeController.scheduleProgressSyncAfterSeek() {
     }
 }
 
+/**
+ * How long the bar waits for the next key. With less, whoever reads the options with the remote in
+ * hand finds the bar gone, and the OK meant for an option pauses the film.
+ */
+private const val CONTROLS_STAY_MS = 5_000L
+
 fun PlayerRuntimeController.scheduleHideControls() {
     hideControlsJob?.cancel()
     hideControlsJob = scope.launch {
-        delay(3000)
+        delay(CONTROLS_STAY_MS)
         if (_uiState.value.isPlaying && !_uiState.value.showAudioOverlay &&
             !_uiState.value.showSubtitleOverlay && !_uiState.value.showSubtitleStylePanel &&
             !_uiState.value.showSpeedDialog && !_uiState.value.showMoreDialog &&
