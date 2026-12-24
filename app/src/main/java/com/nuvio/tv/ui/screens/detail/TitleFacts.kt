@@ -84,7 +84,11 @@ private fun statusName(status: String?): String? = when (val raw = status?.trim(
 /** Add-ons write a country as its code or as its English name: both end in the user's language. */
 private fun countryNames(raw: String?): String? = raw?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
     ?.map { written ->
-        val code = if (written.length == 2) written.uppercase() else COUNTRY_CODES[written.lowercase()]
+        val code = when (written.length) {
+            2 -> written.uppercase()
+            3 -> COUNTRY_CODES[written.lowercase()] ?: threeLetterCountries[written.uppercase()]
+            else -> COUNTRY_CODES[written.lowercase()]
+        }
         code?.let { Locale("", it).getDisplayCountry(pageLocale()) }?.takeIf { it.isNotBlank() && it != code } ?: written
     }
     ?.distinct()
@@ -95,6 +99,13 @@ private fun languageName(raw: String?): String? {
     if (code.length > 3) return code
     return Locale.forLanguageTag(code).getDisplayLanguage(pageLocale()).ifBlank { code }
         .replaceFirstChar(Char::uppercase)
+}
+
+/** TheTVDB writes the three letters: "jpn". */
+private val threeLetterCountries: Map<String, String> by lazy {
+    Locale.getISOCountries().mapNotNull { code ->
+        runCatching { Locale("", code).isO3Country }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { it to code }
+    }.toMap()
 }
 
 /** The countries most titles come from, as TMDB and IMDb write them. */

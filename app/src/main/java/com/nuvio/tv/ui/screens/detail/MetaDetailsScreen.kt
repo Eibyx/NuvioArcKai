@@ -76,6 +76,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -2575,7 +2576,9 @@ internal fun MetaDetailsContent(
                 val companies = remember(meta, isTvShow) { titleCompanies(meta, isTvShow) }
                 // Tall enough to go up to its place under the logo, like every other block: at the end
                 // of the page it stopped short, with a slice of the block before it still in sight.
-                val room = LocalConfiguration.current.screenHeightDp.dp - DETAIL_TITLE_HEIGHT - PAGE_ROOM - PAGE_END
+                // The window and not the screen of the configuration, which leaves out the bars of the system.
+                val window = LocalWindowInfo.current.containerSize
+                val room = with(LocalDensity.current) { window.height.toDp() } - DETAIL_TITLE_HEIGHT - PAGE_ROOM - PAGE_END
                 DetailFactsSection(
                     modifier = Modifier.heightIn(min = room.coerceAtLeast(0.dp)),
                     meta = meta,

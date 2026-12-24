@@ -84,6 +84,9 @@ class TitleFactsTest {
     fun `a country is read in the language of the app however it was written`() {
         assertEquals("Japón", details(title(country = "Japan"))["País"])
         assertEquals("Japón", details(title(country = "JP"))["País"])
+        assertEquals("Japón", details(title(country = "jpn"))["País"])
+        assertEquals("Estados Unidos, Corea del Sur", details(title(country = "usa, kor"))["País"])
+        assertEquals("xyz", details(title(country = "xyz"))["País"])
         assertEquals("Japón, Estados Unidos", details(title(country = "JP, Japan, United States of America"))["País"])
         assertEquals("Atlantis", details(title(country = "Atlantis"))["País"])
         LocaleCache.localeTag = "en"
