@@ -652,21 +652,20 @@ internal fun PlayerRuntimeController.hasActivePlayIntent(): Boolean {
 internal fun PlayerRuntimeController.seekPlaybackTo(
     positionMs: Long,
     seekParameters: SeekParameters = SeekParameters.CLOSEST_SYNC,
-    exact: Boolean = false
+    exact: Boolean = false,
+    /** For mpv, which side of the target its key frame is on: 1 after, -1 before, 0 whatever it finds. */
+    direction: Int = when (seekParameters) {
+        SeekParameters.NEXT_SYNC -> 1
+        SeekParameters.PREVIOUS_SYNC -> -1
+        else -> 0
+    }
 ) {
     if (isUsingMpvEngine()) {
         mpvView?.let { view ->
             if (exact || seekParameters == SeekParameters.EXACT) {
                 view.seekToMsExact(positionMs)
             } else {
-                view.jumpToMs(
-                    positionMs,
-                    direction = when (seekParameters) {
-                        SeekParameters.NEXT_SYNC -> 1
-                        SeekParameters.PREVIOUS_SYNC -> -1
-                        else -> 0
-                    }
-                )
+                view.jumpToMs(positionMs, direction)
             }
             // Keep subtitle/audio delay sticky during FF/RW seeks.
             view.setSubtitleDelayMs(mpvSubtitleDelayMs(_uiState.value.subtitleDelayMs))

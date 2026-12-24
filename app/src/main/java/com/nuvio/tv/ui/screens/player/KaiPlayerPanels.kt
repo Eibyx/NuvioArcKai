@@ -44,7 +44,6 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.ui.kai.KaiEaseOut
-import com.nuvio.tv.ui.kai.KaiGlassPaint
 import com.nuvio.tv.ui.kai.KaiPressable
 import com.nuvio.tv.ui.kai.PillShape
 import com.nuvio.tv.ui.kai.kaiGlass
@@ -145,23 +144,11 @@ internal fun KaiPanelTitle(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** What is chosen wears the colours of the theme; the rest is a thin sheet of glass. */
+/** What is chosen wears the colours of the theme; the rest is a flat, lighter grey. */
 @Composable
 internal fun Modifier.kaiPlayerChoice(selected: Boolean, shape: Shape, focused: Boolean = false): Modifier {
     val colors = rememberKaiPlayerColors()
-    val paint = remember(selected, focused) {
-        when {
-            focused -> KaiGlassPaint(
-                Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.20f),
-                Color.White.copy(alpha = 0.46f), Color.White.copy(alpha = 0.16f)
-            )
-            else -> KaiGlassPaint(
-                Color.White.copy(alpha = 0.115f), Color.White.copy(alpha = 0.06f),
-                Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.06f)
-            )
-        }
-    }
-    return if (selected) background(colors.fill, shape) else kaiGlass(paint, shape)
+    return if (selected) background(colors.fill, shape) else background(Color.White.copy(alpha = if (focused) 0.24f else 0.08f), shape)
 }
 
 /** One line of a panel: a name, something short after it, and the theme when it is the chosen one. */

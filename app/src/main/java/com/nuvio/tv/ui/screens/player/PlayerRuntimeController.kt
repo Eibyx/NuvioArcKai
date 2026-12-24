@@ -471,6 +471,8 @@ class PlayerRuntimeController(
     internal var seekSourceLogJob: Job? = null
     internal var hideControlsJob: Job? = null
     internal var hideSeekOverlayJob: Job? = null
+    internal var seekCommitJob: Job? = null
+    internal var seekJumpJob: Job? = null
     internal var watchProgressSaveJob: Job? = null
     internal var seekProgressSyncJob: Job? = null
     internal var frameRateProbeJob: Job? = null
@@ -586,6 +588,10 @@ class PlayerRuntimeController(
     internal var backgroundCrashSavedPositionMs: Long = 0L
 
     internal var skipIntervals: List<SkipInterval> = emptyList()
+        set(value) {
+            field = value
+            _uiState.update { if (it.skipIntervals == value) it else it.copy(skipIntervals = value) }
+        }
     internal var chapterSkipIntervals: List<SkipInterval> = emptyList()
     internal var apiSkipIntervals: List<SkipInterval> = emptyList()
     internal var skipDetectionChapters: List<PlayerChapter> = emptyList()

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -38,15 +36,17 @@ import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -60,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
@@ -72,12 +73,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -89,7 +90,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -98,51 +99,56 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.data.repository.SkipInterval
+import com.nuvio.tv.data.repository.segmentCategory
 import com.nuvio.tv.ui.kai.KaiEaseOut
 import com.nuvio.tv.ui.kai.KaiFacts
-import com.nuvio.tv.ui.kai.KaiAppearance
-import com.nuvio.tv.ui.kai.KaiCardStyle
-import com.nuvio.tv.ui.kai.KaiGlass
 import com.nuvio.tv.ui.kai.KaiGlassPaint
 import com.nuvio.tv.ui.kai.KaiLogo
 import com.nuvio.tv.ui.kai.kaiGlass
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.contentTextDirection
 import com.nuvio.tv.ui.util.localizeEpisodeTitle
+import kotlin.math.roundToInt
 
-internal val KAI_BALL = 43.dp
-internal val KAI_PLAY_BALL = 66.dp
-private val BALL_CELL = 64.dp
-private val BAR_WIDTH = 670.dp
+private val ITEM = 44.dp
+private val PLAY = 48.dp
+private val ITEM_ICON = 23.dp
+private val BAR_WIDTH = 690.dp
 private val TIME_WIDTH = 62.dp
+private val SKIP_MARK = Color(0xFFFFD166)
 
 /** Colours of everything drawn over the video. They come from the chosen theme. */
 @Immutable
 internal class KaiPlayerColors(
     /** Almost black with a little of the theme in it: what darkens the picture behind the text. */
     val shade: Color,
-    /** The light on the glass and around what has the focus. */
+    /** The theme, light enough to be read over the picture. */
     val glow: Color,
+    /** What the bar of buttons, the panels and the skip button are made of. It is solid. */
+    val surface: Color,
     val gradient: List<Color>,
-    val onGradient: Color,
-    /** Paint of the panels when the cards of the app are not of glass. */
-    private val ownPanel: KaiGlassPaint? = null
+    val onGradient: Color
 ) {
     val fill: Brush = if (gradient.size == 1) SolidColor(gradient.first()) else Brush.linearGradient(gradient)
 
-    val panel = ownPanel ?: KaiGlassPaint(
-        top = shade.copy(alpha = 0.74f),
-        bottom = shade.copy(alpha = 0.86f),
-        rimTop = Color.White.copy(alpha = 0.34f),
-        rimBottom = Color.White.copy(alpha = 0.09f)
+    /** The play button while it does not have the focus. In a white theme, white is the focus. */
+    val play: Color = if (gradient.minOf { it.luminance() } > 0.7f) Color(0xFF3B3B44) else Color.White
+    val onPlay: Color = if (play == Color.White) Color(0xFF101014) else Color.White
+
+    /** In the player nothing is of glass, whatever the cards of the app are made of. */
+    val panel = KaiGlassPaint(
+        top = surface,
+        bottom = surface,
+        rimTop = Color.White.copy(alpha = 0.07f),
+        rimBottom = Color.White.copy(alpha = 0.07f)
     )
 }
 
 @Composable
 internal fun rememberKaiPlayerColors(): KaiPlayerColors {
     val palette = NuvioTheme.palette
-    val ownPanel = if (KaiAppearance.cards == KaiCardStyle.GLASS) null else KaiGlass.panel(isLight = false)
-    return remember(palette, ownPanel) {
+    return remember(palette) {
         val accent = palette.secondary
         val hsl = FloatArray(3)
         ColorUtils.colorToHSL(accent.toArgb(), hsl)
@@ -156,145 +162,144 @@ internal fun rememberKaiPlayerColors(): KaiPlayerColors {
                     floatArrayOf(hsl[0], if (grey) hsl[1] else hsl[1].coerceAtLeast(0.7f), hsl[2].coerceAtLeast(0.72f))
                 )
             ),
+            surface = Color(ColorUtils.HSLToColor(floatArrayOf(hsl[0], if (grey) 0.03f else 0.13f, 0.105f))),
             gradient = palette.accentGradient,
-            onGradient = palette.onSecondary,
-            ownPanel = ownPanel
+            onGradient = palette.onSecondary
         )
     }
 }
 
-/**
- * A ball of glass: light on top, a bright rim and a reflection of the theme at the bottom. [lit]
- * fills it with the colours of the theme, [halo] is the light around it. Only drawing, no blur.
- */
-private fun Modifier.kaiBall(colors: KaiPlayerColors, lit: () -> Float, halo: () -> Float): Modifier = drawWithCache {
-    val radius = size.minDimension / 2f
-    val middle = Offset(size.width / 2f, size.height / 2f)
-    val haloRadius = radius * 1.66f
-    val base = colors.shade.copy(alpha = 0.30f)
-    val body = Brush.verticalGradient(
-        listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.06f))
-    )
-    val reflection = Brush.radialGradient(
-        colors = listOf(colors.glow.copy(alpha = 0.55f), Color.Transparent),
-        center = Offset(middle.x, size.height * 1.02f),
-        radius = radius * 0.98f
-    )
-    val shine = Brush.radialGradient(
-        colors = listOf(Color.White.copy(alpha = 0.62f), Color.White.copy(alpha = 0.16f), Color.Transparent),
-        center = Offset(middle.x, size.height * 0.02f),
-        radius = radius * 1.08f
-    )
-    val rim = Brush.verticalGradient(
-        listOf(Color.White.copy(alpha = 0.82f), Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.42f))
-    )
-    val light = Brush.radialGradient(
-        0f to colors.glow.copy(alpha = 0.85f),
-        0.58f to colors.glow.copy(alpha = 0.55f),
-        1f to Color.Transparent,
-        center = middle,
-        radius = haloRadius
-    )
-    val stroke = Stroke(1.1.dp.toPx())
-    val ring = Stroke(2.dp.toPx())
-    val ringRadius = radius + 3.4.dp.toPx()
-    onDrawBehind {
-        val on = lit()
-        val around = halo()
-        if (around > 0f) drawCircle(light, haloRadius, middle, alpha = around)
-        if (on < 1f) {
-            drawCircle(base, radius, middle)
-            drawCircle(body, radius, middle)
-            drawCircle(reflection, radius, middle)
+/** Focus, click and the small push of everything that can be pressed over the video. */
+@Composable
+private fun Modifier.playerButton(
+    label: String,
+    enabled: Boolean,
+    interaction: MutableInteractionSource,
+    onFocus: (Boolean) -> Unit,
+    onClick: () -> Unit
+): Modifier {
+    val pressed by interaction.collectIsPressedAsState()
+    val push = animateFloatAsState(if (pressed) 1f else 0f, tween(110), label = "push")
+    return this
+        .onFocusChanged { onFocus(it.isFocused) }
+        .combinedClickable(
+            interactionSource = interaction,
+            indication = null,
+            enabled = enabled,
+            role = Role.Button,
+            onClick = onClick
+        )
+        .semantics { contentDescription = label }
+        .graphicsLayer {
+            val scale = 1f - 0.06f * push.value
+            scaleX = scale
+            scaleY = scale
+            alpha = if (enabled) 1f else 0.4f
         }
-        if (on > 0f) drawCircle(colors.fill, radius, middle, alpha = on)
-        drawCircle(shine, radius, middle, alpha = 1f - 0.42f * on)
-        drawCircle(rim, radius - stroke.width / 2f, middle, style = stroke)
-        if (around > 0f) drawCircle(Color.White, ringRadius, middle, alpha = around, style = ring)
-    }
 }
 
+/**
+ * One option of the bar: an icon alone, and while it has the focus a pill of the theme that opens
+ * to say its name. The width only changes when it is measured, so opening it composes nothing.
+ */
 @Composable
-internal fun KaiBall(
+private fun KaiBarItem(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
     colors: KaiPlayerColors,
     modifier: Modifier = Modifier,
-    size: Dp = KAI_BALL,
-    cell: Dp = BALL_CELL,
-    filled: Boolean = false,
-    enabled: Boolean = true,
-    showLabel: Boolean = true,
-    onLongClick: (() -> Unit)? = null,
+    lit: Boolean = false,
     onFocused: () -> Unit = {}
 ) {
     var focused by remember { mutableStateOf(false) }
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     val latestOnFocused by rememberUpdatedState(onFocused)
-    val lift = animateFloatAsState(
-        targetValue = if (focused && !pressed) 1f else 0f,
-        animationSpec = tween(if (focused) 220 else 150, easing = KaiEaseOut),
-        label = "ball"
-    )
-    Column(
-        modifier = Modifier.width(if (showLabel) cell else size),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(Modifier.height(KAI_PLAY_BALL), contentAlignment = Alignment.Center) {
-            Box(
-                modifier = modifier
-                    .onFocusChanged {
-                        if (focused != it.isFocused) {
-                            focused = it.isFocused
-                            if (it.isFocused) latestOnFocused()
-                        }
-                    }
-                    .combinedClickable(
-                        interactionSource = interaction,
-                        indication = null,
-                        enabled = enabled,
-                        role = Role.Button,
-                        onLongClick = onLongClick,
-                        onClick = onClick
-                    )
-                    .semantics { contentDescription = label }
-                    .graphicsLayer {
-                        val scale = 1f + 0.13f * lift.value
-                        scaleX = scale
-                        scaleY = scale
-                        alpha = if (enabled) 1f else 0.45f
-                    }
-                    .size(size)
-                    .kaiBall(colors, lit = { if (filled) 1f else lift.value }, halo = { lift.value }),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (filled || focused) colors.onGradient else Color.White,
-                    modifier = Modifier.size(size * if (filled) 0.52f else 0.47f)
-                )
-            }
-        }
-        if (showLabel) {
+    val on = focused || lit
+    val open = animateFloatAsState(if (on) 1f else 0f, tween(if (on) 210 else 150, easing = KaiEaseOut), label = "item")
+    Layout(
+        content = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (on) colors.onGradient else Color.White,
+                modifier = Modifier.size(ITEM_ICON)
+            )
             Text(
                 text = label,
-                color = Color.White.copy(alpha = if (focused) 1f else 0.86f),
+                color = colors.onGradient,
                 maxLines = 1,
                 softWrap = false,
-                overflow = TextOverflow.Visible,
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = 11.5.sp,
-                    fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium
-                ),
-                modifier = Modifier
-                    .wrapContentWidth(unbounded = true)
-                    .graphicsLayer { translationY = 4.dp.toPx() * lift.value - 4.dp.toPx() }
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                modifier = Modifier.graphicsLayer { alpha = ((open.value - 0.35f) / 0.65f).coerceIn(0f, 1f) }
             )
+        },
+        modifier = modifier
+            .playerButton(label, enabled = true, remember { MutableInteractionSource() }, { has ->
+                if (focused != has) {
+                    focused = has
+                    if (has) latestOnFocused()
+                }
+            }, onClick)
+            .drawBehind {
+                if (open.value > 0f) drawRoundRect(colors.fill, cornerRadius = CornerRadius(size.height / 2f), alpha = open.value)
+            }
+            .clipToBounds()
+    ) { (iconPart, textPart), _ ->
+        val symbol = iconPart.measure(Constraints())
+        val name = textPart.measure(Constraints())
+        val closed = ITEM.roundToPx()
+        val side = 14.dp.roundToPx()
+        val gap = 7.dp.roundToPx()
+        val opened = side + symbol.width + gap + name.width + 18.dp.roundToPx()
+        val part = open.value
+        layout((closed + (opened - closed) * part).roundToInt(), closed) {
+            val rest = (closed - symbol.width) / 2f
+            symbol.place((rest + (side - rest) * part).roundToInt(), (closed - symbol.height) / 2)
+            if (part > 0f) name.place(side + symbol.width + gap, (closed - name.height) / 2)
         }
+    }
+}
+
+@Composable
+private fun KaiPlayButton(
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+    colors: KaiPlayerColors,
+    modifier: Modifier,
+    onFocused: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val latestOnFocused by rememberUpdatedState(onFocused)
+    val lift = animateFloatAsState(if (focused) 1f else 0f, tween(180, easing = KaiEaseOut), label = "play")
+    Box(
+        modifier = modifier
+            .playerButton(
+                label = stringResource(if (isPlaying) R.string.cd_pause else R.string.cd_play),
+                enabled = true,
+                interaction = remember { MutableInteractionSource() },
+                onFocus = { has ->
+                    if (focused != has) {
+                        focused = has
+                        if (has) latestOnFocused()
+                    }
+                },
+                onClick = onClick
+            )
+            .size(PLAY)
+            .drawBehind {
+                val k = lift.value
+                val radius = size.minDimension / 2f
+                if (k < 1f) drawCircle(colors.play, radius)
+                if (k > 0f) drawCircle(colors.fill, radius * (0.86f + 0.24f * k), alpha = k)
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+            contentDescription = null,
+            tint = if (focused) colors.onGradient else colors.onPlay,
+            modifier = Modifier.size(31.dp)
+        )
     }
 }
 
@@ -351,6 +356,8 @@ internal fun KaiPlayerControls(
     moreOpen: Boolean,
     pause: KaiPauseInfo?,
     chapters: List<PlayerChapter>,
+    skipIntervals: List<SkipInterval>,
+    jump: SeekJump?,
     showChapterTitle: Boolean,
     timeline: State<PlaybackTimelineState>,
     actions: KaiPlayerActions,
@@ -397,16 +404,18 @@ internal fun KaiPlayerControls(
                 visible = moreOpen,
                 enter = fadeIn(tween(200)) + slideInVertically(tween(240, easing = KaiEaseOut)) { it / 6 },
                 exit = fadeOut(tween(140)) + slideOutVertically(tween(160)) { it / 6 },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 166.dp)
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 146.dp)
             ) {
                 KaiMoreTray(actions, colors, focus.more)
             }
 
             Column(
-                modifier = controlsModifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 14.dp),
+                modifier = controlsModifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                AnimatedVisibility(
+                if (jump != null && !moreOpen) {
+                    KaiJumpText(jump)
+                } else AnimatedVisibility(
                     visible = nowTitle != null && !moreOpen && pause == null,
                     enter = fadeIn(tween(200)),
                     exit = fadeOut(tween(120))
@@ -427,6 +436,7 @@ internal fun KaiPlayerControls(
                     KaiSeekBar(
                         timeline = timeline,
                         chapters = chapters,
+                        skipIntervals = skipIntervals,
                         colors = colors,
                         modifier = barModifier,
                         focusRequester = focus.bar,
@@ -440,14 +450,15 @@ internal fun KaiPlayerControls(
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                MainBalls(isPlaying, isLive, moreOpen, actions, focus, colors)
+                MainBar(isPlaying, isLive, moreOpen, actions, focus, colors)
             }
         }
     }
 }
 
+/** The options, all in one solid bar. Down hides everything and Up goes to the bar of the time. */
 @Composable
-private fun MainBalls(
+private fun MainBar(
     isPlaying: Boolean,
     isLive: Boolean,
     moreOpen: Boolean,
@@ -475,49 +486,72 @@ private fun MainBalls(
         }
 
     @Composable
-    fun RowScope.Side(alignment: Alignment.Horizontal, balls: @Composable () -> Unit) {
-        Row(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, alignment)
-        ) { balls() }
-    }
+    fun Item(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, lit: Boolean = false) =
+        KaiBarItem(icon, label, onClick, colors, modifier.keys(), lit, actions.userIsHere)
 
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        Side(Alignment.End) {
-            actions.episodes?.let {
-                KaiBall(Icons.Outlined.VideoLibrary, tr("Episodios", "Episodes"), it, colors, Modifier.keys(), onFocused = actions.userIsHere)
-            }
-            KaiBall(Icons.Outlined.Subtitles, tr("Subtítulos", "Subtitles"), actions.subtitles, colors, Modifier.keys(), onFocused = actions.userIsHere)
-            actions.audio?.let {
-                KaiBall(Icons.AutoMirrored.Rounded.VolumeUp, "Audio", it, colors, Modifier.keys(), onFocused = actions.userIsHere)
-            }
-        }
-        Spacer(Modifier.width(18.dp))
-        KaiBall(
-            icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-            label = if (isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
+    Row(
+        modifier = Modifier
+            .drawBehind { drawRoundRect(colors.surface, cornerRadius = CornerRadius(size.height / 2f)) }
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        actions.episodes?.let { Item(Icons.Outlined.VideoLibrary, tr("Episodios", "Episodes"), it) }
+        Item(Icons.Rounded.Subtitles, tr("Subtítulos", "Subtitles"), actions.subtitles)
+        actions.audio?.let { Item(Icons.AutoMirrored.Rounded.VolumeUp, "Audio", it) }
+        KaiPlayButton(
+            isPlaying = isPlaying,
             onClick = actions.playPause,
             colors = colors,
-            modifier = Modifier.focusRequester(focus.play).keys(),
-            size = KAI_PLAY_BALL,
-            filled = true,
-            showLabel = false,
+            modifier = Modifier.padding(horizontal = 6.dp).focusRequester(focus.play).keys(),
             onFocused = actions.userIsHere
         )
-        Spacer(Modifier.width(18.dp))
-        Side(Alignment.Start) {
-            actions.next?.let {
-                KaiBall(Icons.Rounded.SkipNext, tr("Siguiente", "Next"), it, colors, Modifier.keys(), onFocused = actions.userIsHere)
-            }
-            KaiBall(
-                Icons.Outlined.Info, "Info", actions.info, colors,
-                Modifier.focusRequester(focus.info).keys(), onFocused = actions.userIsHere
-            )
-            KaiBall(
-                Icons.Rounded.MoreVert, tr("Más", "More"), actions.toggleMore, colors,
-                Modifier.focusRequester(focus.more).keys(), filled = moreOpen, onFocused = actions.userIsHere
-            )
-        }
+        actions.next?.let { Item(Icons.Rounded.SkipNext, tr("Siguiente", "Next"), it) }
+        Item(Icons.Outlined.Info, "Info", actions.info, Modifier.focusRequester(focus.info))
+        Item(Icons.Rounded.MoreHoriz, tr("Más", "More"), actions.toggleMore, Modifier.focusRequester(focus.more), lit = moreOpen)
+    }
+}
+
+/** One option of the three dots: icon and name, on the theme while it has the focus. */
+@Composable
+private fun KaiTrayItem(
+    action: KaiMoreAction,
+    colors: KaiPlayerColors,
+    modifier: Modifier,
+    onFocused: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val latestOnFocused by rememberUpdatedState(onFocused)
+    val lift = animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 180 else 130, easing = KaiEaseOut), label = "tray")
+    val ink = if (focused) colors.onGradient else Color.White
+    val label = action.value?.let { "${action.name} $it" } ?: action.name
+    Column(
+        modifier = modifier
+            .playerButton(label, action.enabled, remember { MutableInteractionSource() }, { has ->
+                if (focused != has) {
+                    focused = has
+                    if (has) latestOnFocused()
+                }
+            }, action.onClick)
+            .size(width = 84.dp, height = 68.dp)
+            .drawBehind {
+                if (lift.value > 0f) drawRoundRect(colors.fill, cornerRadius = CornerRadius(18.dp.toPx()), alpha = lift.value)
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(action.icon, contentDescription = null, tint = ink, modifier = Modifier.size(25.dp))
+        Text(
+            text = label,
+            color = ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 11.5.sp,
+                fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            modifier = Modifier.padding(top = 5.dp, start = 4.dp, end = 4.dp)
+        )
     }
 }
 
@@ -533,7 +567,7 @@ private fun KaiMoreTray(actions: KaiPlayerActions, colors: KaiPlayerColors, more
     Column(
         modifier = Modifier
             .kaiGlass(colors.panel, RoundedCornerShape(28.dp))
-            .padding(start = 18.dp, end = 18.dp, top = 15.dp, bottom = 12.dp),
+            .padding(start = 14.dp, end = 14.dp, top = 15.dp, bottom = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
@@ -545,16 +579,12 @@ private fun KaiMoreTray(actions: KaiPlayerActions, colors: KaiPlayerColors, more
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(min = 420.dp, max = 720.dp)
         )
-        Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             actions.more.forEachIndexed { index, action ->
-                KaiBall(
-                    icon = action.icon,
-                    label = action.value?.let { "${action.name} $it" } ?: action.name,
-                    onClick = action.onClick,
+                KaiTrayItem(
+                    action = action,
                     colors = colors,
-                    enabled = action.enabled,
-                    cell = 84.dp,
                     modifier = Modifier
                         .then(if (index == 0) Modifier.focusRequester(first) else Modifier)
                         .onPreviewKeyEvent { event ->
@@ -692,6 +722,7 @@ internal fun KaiSeekBar(
     timeline: State<PlaybackTimelineState>,
     chapters: List<PlayerChapter>,
     colors: KaiPlayerColors,
+    skipIntervals: List<SkipInterval> = emptyList(),
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
     upFocusRequester: FocusRequester? = null,
@@ -721,6 +752,7 @@ internal fun KaiSeekBar(
             duration = now.duration,
             buffered = now.bufferedPosition,
             chapters = chapters,
+            skipIntervals = skipIntervals,
             colors = colors,
             modifier = Modifier.weight(1f).seekKeys(
                 focusRequester = focusRequester,
@@ -814,6 +846,7 @@ private fun KaiTrack(
     duration: Long,
     buffered: Long,
     chapters: List<PlayerChapter>,
+    skipIntervals: List<SkipInterval>,
     colors: KaiPlayerColors,
     modifier: Modifier,
     canFocus: Boolean,
@@ -833,6 +866,7 @@ private fun KaiTrack(
             chapters.map { it.startMs.toFloat() / duration.toFloat() }.filter { it > 0.004f && it < 0.996f }
         }
     }
+    val marks = remember(skipIntervals, duration) { SeekJumps.marks(skipIntervals, duration) }
     Box(
         modifier = modifier
             .onFocusChanged {
@@ -853,10 +887,10 @@ private fun KaiTrack(
                     startX = 0f,
                     endX = size.width
                 )
-                val halo = colors.glow
+                val ring = colors.glow
                 onDrawBehind {
                     val k = lift.value
-                    val thick = (6.dp + 3.dp * k).toPx()
+                    val thick = (5.dp + 3.dp * k).toPx()
                     val top = (size.height - thick) / 2f
                     val corner = CornerRadius(thick / 2f)
                     val end = size.width * played.value
@@ -875,16 +909,54 @@ private fun KaiTrack(
                                 Offset(from, top), Size(minOf(ready, to) - from, thick), corner
                             )
                         }
+                        // The intro and the credits, so that it is seen how far they go.
+                        for (mark in marks) {
+                            val start = maxOf(from, size.width * mark.start)
+                            val stop = minOf(to, size.width * mark.endInclusive)
+                            if (stop > start) drawRoundRect(SKIP_MARK, Offset(start, top), Size(stop - start, thick), corner)
+                        }
                         if (end > from) {
                             drawRoundRect(light, Offset(from, top), Size(minOf(end, to) - from, thick), corner)
                         }
                     }
                     val centre = Offset(end, size.height / 2f)
-                    drawCircle(halo, (9.5.dp + 3.dp * k).toPx(), centre, alpha = 0.42f + 0.2f * k)
-                    drawCircle(Color.White, (6.6.dp + 1.8.dp * k).toPx(), centre)
+                    if (k > 0f) drawCircle(ring, (7.dp + 5.dp * k).toPx(), centre)
+                    drawCircle(Color.White, (6.5.dp + 1.dp * k).toPx(), centre)
                 }
             }
     )
+}
+
+/** "+30 s" while the arrows are pressed, or the part of the episode that has just been skipped. */
+@Composable
+internal fun KaiJumpText(jump: SeekJump, modifier: Modifier = Modifier) {
+    val amount = remember(jump.ms) { jumpAmount(jump.ms) }
+    val part = when (jump.segment?.let(::segmentCategory)) {
+        "opening" -> tr("Intro saltada", "Intro skipped")
+        "recap" -> tr("Resumen saltado", "Recap skipped")
+        else -> if (jump.segment == null) null else tr("Créditos saltados", "Credits skipped")
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(
+            imageVector = if (jump.ms < 0) Icons.Rounded.FastRewind else Icons.Rounded.FastForward,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(24.dp)
+        )
+        Text(
+            text = if (part != null) "$part  $amount" else amount,
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+            color = Color.White,
+            maxLines = 1
+        )
+    }
+}
+
+/** "+30 s", "-10 s", "+1:30". */
+internal fun jumpAmount(ms: Long): String {
+    val seconds = (kotlin.math.abs(ms) + 500L) / 1_000L
+    val sign = if (ms < 0) "\u2212" else "+"
+    return if (seconds < 60) "$sign$seconds s" else "$sign${formatTime(seconds * 1_000L)}"
 }
 
 /** The bar alone, while going forwards or back without the controls. */
@@ -892,6 +964,8 @@ private fun KaiTrack(
 internal fun KaiSeekOnly(
     timeline: State<PlaybackTimelineState>,
     chapters: List<PlayerChapter>,
+    skipIntervals: List<SkipInterval>,
+    jump: SeekJump?,
     showChapterTitle: Boolean
 ) {
     val colors = rememberKaiPlayerColors()
@@ -908,6 +982,7 @@ internal fun KaiSeekOnly(
             val chapter by remember(chapters, timeline) {
                 androidx.compose.runtime.derivedStateOf { PlayerChapters.indexAt(chapters, timeline.value.currentPosition) }
             }
+            if (jump != null) KaiJumpText(jump, Modifier.padding(bottom = 6.dp))
             if (showChapterTitle && chapter >= 0) {
                 Text(
                     text = chapters[chapter].title ?: stringResource(R.string.player_chapter_number, chapter + 1),
@@ -918,7 +993,7 @@ internal fun KaiSeekOnly(
                 )
                 Spacer(Modifier.height(6.dp))
             }
-            KaiSeekBar(timeline = timeline, chapters = chapters, colors = colors)
+            KaiSeekBar(timeline = timeline, chapters = chapters, colors = colors, skipIntervals = skipIntervals)
         }
     }
 }

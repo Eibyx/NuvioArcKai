@@ -98,6 +98,7 @@ jobs:
             --tests 'com.nuvio.tv.data.repository.KaiAniListCompletionHookTest' \
             --tests 'com.nuvio.tv.ui.screens.player.LibraryFontRegistryTest' \
             --tests 'com.nuvio.tv.ui.screens.player.MpvLowEndTuningTest' \
+            --tests 'com.nuvio.tv.ui.screens.player.SeekJumpTest' \
             --tests 'com.nuvio.tv.domain.model.ThemeAccessTest' --tests 'com.nuvio.tv.updater.*' \
             --tests 'com.nuvio.tv.ui.screens.settings.*' --tests 'com.nuvio.tv.core.artwork.*' \
             --tests 'com.nuvio.tv.core.addon.*' --tests 'com.nuvio.tv.ui.util.RowTitlesTest' --tests 'com.nuvio.tv.ui.util.EpisodeNumberInNameTest' --tests 'com.nuvio.tv.ui.util.TrimTransparentEdgesTest' --tests 'com.nuvio.tv.ui.util.HeroMetadataFormatterTest' --tests 'com.nuvio.tv.ui.screens.search.*' --tests 'com.nuvio.tv.ui.screens.player.PlayerPlayPauseTest' --tests 'com.nuvio.tv.ui.kai.*' --tests 'com.nuvio.tv.ui.theme.*' --tests 'com.nuvio.tv.ui.screens.cast.*' --tests 'com.nuvio.tv.core.streams.StreamWordsTest' --tests 'com.nuvio.tv.core.fonts.*' --tests 'com.nuvio.tv.core.util.*' --tests 'com.nuvio.tv.core.player.SystemFontCacheTest' --tests 'com.nuvio.tv.ui.navigation.OpenFromOutsideTest' --tests 'com.nuvio.tv.ui.screens.player.UnsupportedFormatMpvFallbackPolicyTest' \
@@ -170,6 +171,9 @@ jobs:
             cat > notes.md <<NOTES
           Nuvio Modern — NuvioTV Lite con el diseño nuevo y las funciones de Kai. Solo armeabi-v7a (Android 7+). Antes se llamaba NuvioLiteKai 2: para Android es otra app, se instala aparte y hay que volver a entrar con la cuenta de Nuvio.
 
+          - Botones nuevos en el reproductor: una sola barra lisa, sin vidrio; el que está elegido se abre con el color del tema y dice su nombre.
+          - Saltar intro, resumen y créditos ahora también en series y películas (introdb.app), y esas partes se ven en amarillo en la barra.
+          - Adelantar y retroceder: varios toques seguidos son un solo salto, y se ve cuánto ("+30 s").
           - Toda la app en español e inglés.
           - Tu propia letra (.ttf u .otf) para toda la app: Ajustes → Apariencia → Letra de la app.
           - Reproductor: la lista de letras de los subtítulos ASS se guarda y no se rehace en cada video; los formatos que la TV no puede decodificar pasan solos a mpv; menos memoria en TVs de 1 GB.

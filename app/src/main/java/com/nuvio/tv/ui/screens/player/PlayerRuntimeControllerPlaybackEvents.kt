@@ -218,14 +218,43 @@ internal fun PlayerRuntimeController.skipInterval(interval: SkipInterval): Boole
     }
     val seekParameters = if (postCredits != null || interval.type == "movie-credits") {
         SeekParameters.EXACT
-    } else SeekParameters.NEXT_SYNC
+    } else SeekJumps.afterSegment
     val requested = seekMs.coerceAtMost(duration)
     val target = if (isPartyControlLocked) ownSeekTarget(requested) ?: return false else requested
-    seekPlaybackTo(target, seekParameters)
+    // A jump of the arrows that was waiting would take the video back to the intro.
+    pendingPreviewSeekPosition = null
+    val before = currentPlaybackPositionMs()
+    seekPlaybackTo(target, seekParameters, direction = 1)
+    if (before != null && target > before) {
+        showSeekJump(SeekJump(target - before, interval.type))
+        if (!_uiState.value.showControls) showSeekOverlayTemporarily()
+    }
     scheduleProgressSyncAfterSeek()
     publishPartyPlayback(positionMs = target)
     _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = true) }
     return true
+}
+
+private fun PlayerRuntimeController.commitPreviewSeek() {
+    if (_playbackTimeline.value.isLive) return
+    val requested = pendingPreviewSeekPosition ?: return
+    val target = if (isPartyControlLocked) ownSeekTarget(requested) else requested
+    if (target == null) {
+        pendingPreviewSeekPosition = null
+        updatePlaybackTimeline(currentPosition = currentPlaybackPositionMs() ?: 0L)
+        return
+    }
+    val distance = target - (currentPlaybackPositionMs() ?: target)
+    seekPlaybackTo(target, SeekJumps.window(distance), direction = distance.compareTo(0L))
+    updatePlaybackTimeline(currentPosition = target)
+    pendingPreviewSeekPosition = null
+    scheduleProgressSyncAfterSeek()
+    publishPartyPlayback(positionMs = target)
+    if (_uiState.value.showControls) {
+        showControlsTemporarily()
+    } else {
+        showSeekOverlayTemporarily()
+    }
 }
 
 internal fun PlayerRuntimeController.applyAudioAmplification(db: Int) {
@@ -1764,6 +1793,8 @@ fun PlayerRuntimeController.onEvent(
             val target = (basePosition + event.deltaMs)
                 .coerceAtLeast(0L)
                 .coerceAtMost(maxDuration)
+            seekCommitJob?.cancel()
+            if (target != basePosition) showSeekJump(SeekJumps.join(_uiState.value.seekJump, target - basePosition))
             pendingPreviewSeekPosition = target
             updatePlaybackTimeline(currentPosition = target)
             if (_uiState.value.showControls) {
@@ -1773,25 +1804,12 @@ fun PlayerRuntimeController.onEvent(
             }
         }
         PlayerEvent.OnCommitPreviewSeek -> {
-            if (_playbackTimeline.value.isLive) return
-            val requested = pendingPreviewSeekPosition
-            if (requested != null) {
-                val target = if (isPartyControlLocked) ownSeekTarget(requested) else requested
-                if (target == null) {
-                    pendingPreviewSeekPosition = null
-                    updatePlaybackTimeline(currentPosition = currentPlaybackPositionMs() ?: 0L)
-                    return
-                }
-                seekPlaybackTo(target, SeekParameters.CLOSEST_SYNC)
-                updatePlaybackTimeline(currentPosition = target)
-                pendingPreviewSeekPosition = null
-                scheduleProgressSyncAfterSeek()
-                publishPartyPlayback(positionMs = target)
-                if (_uiState.value.showControls) {
-                    showControlsTemporarily()
-                } else {
-                    showSeekOverlayTemporarily()
-                }
+            if (_playbackTimeline.value.isLive || pendingPreviewSeekPosition == null) return
+            // Another tap may be on its way: they are all one jump (see SeekJumps).
+            seekCommitJob?.cancel()
+            seekCommitJob = scope.launch {
+                delay(SeekJumps.JOIN_TAPS_MS)
+                commitPreviewSeek()
             }
         }
         is PlayerEvent.OnSeekTo -> {

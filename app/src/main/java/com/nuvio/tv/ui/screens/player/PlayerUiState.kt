@@ -86,6 +86,10 @@ data class PlayerUiState(
     val showControls: Boolean = true,
     val showSeekOverlay: Boolean = false,
     val pendingPreviewSeekPosition: Long? = null,
+    /** The jump being made, for the text over the bar. */
+    val seekJump: SeekJump? = null,
+    /** Intro, recap and credits of this video, to paint them on the bar. */
+    val skipIntervals: List<SkipInterval> = emptyList(),
     val playbackSpeed: Float = 1f,
     val loadingOverlayEnabled: Boolean = true,
     val showPlayerLoadingStatus: Boolean = false,

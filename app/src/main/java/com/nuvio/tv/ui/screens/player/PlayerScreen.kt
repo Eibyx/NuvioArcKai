@@ -118,6 +118,7 @@ import com.nuvio.tv.data.local.InternalPlayerEngine
 import com.nuvio.tv.data.local.LibassRenderMode
 import com.nuvio.tv.data.local.StreamAutoPlayMode
 import com.nuvio.tv.data.local.SubtitleStyleSettings
+import com.nuvio.tv.data.repository.SkipInterval
 import com.nuvio.tv.domain.model.StreamBadge
 import com.nuvio.tv.domain.model.Subtitle
 import com.nuvio.tv.domain.model.WatchProgress
@@ -1460,7 +1461,9 @@ fun PlayerScreen(
             label = "skipButtonBottomPadding"
         )
 
-        // Skip Intro button (bottom-left, lifted when controls are visible)
+        // Skip Intro button (lifted when controls are visible). While it leaves it keeps its side.
+        var skipSide by remember { mutableStateOf<Alignment>(Alignment.BottomEnd) }
+        uiState.activeSkipInterval?.let { skipSide = skipButtonSide(it.type) }
         val skipIntroCanFocus = isSkipIntroCanFocus(
             subtitleOverlayVisible = uiState.showSubtitleOverlay,
         )
@@ -1503,8 +1506,9 @@ fun PlayerScreen(
                 else viewModel.onEvent(PlayerEvent.OnToggleControls)
             },
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = NuvioTheme.spacing.xxl, bottom = skipButtonBottomPadding)
+                .align(skipSide)
+                .padding(horizontal = 44.dp)
+                .padding(bottom = skipButtonBottomPadding)
                 .zIndex(2.1f)
                 .then(playerControlsDim)
                 .reportSubtitleClearance(subtitleClearanceGapPx) { skipClearancePx = it }
@@ -1804,6 +1808,8 @@ fun PlayerScreen(
             SeekOverlayHost(
                 viewModel = viewModel,
                 chapters = uiState.chapters,
+                skipIntervals = uiState.skipIntervals,
+                jump = uiState.seekJump,
                 showChapterTitle = uiState.showChapterTitle
             )
         }
@@ -2753,6 +2759,8 @@ private fun PlayerControlsOverlay(
             null
         },
         chapters = uiState.chapters,
+        skipIntervals = uiState.skipIntervals,
+        jump = uiState.seekJump,
         showChapterTitle = uiState.showChapterTitle,
         timeline = timeline,
         actions = KaiPlayerActions(
@@ -2899,11 +2907,15 @@ private fun PlayerUiState.pauseInfo(): KaiPauseInfo {
 private fun SeekOverlayHost(
     viewModel: PlayerViewModel,
     chapters: List<PlayerChapter>,
+    skipIntervals: List<SkipInterval>,
+    jump: SeekJump?,
     showChapterTitle: Boolean
 ) {
     KaiSeekOnly(
         timeline = viewModel.playbackTimeline.collectAsState(),
         chapters = chapters,
+        skipIntervals = skipIntervals,
+        jump = jump,
         showChapterTitle = showChapterTitle
     )
 }

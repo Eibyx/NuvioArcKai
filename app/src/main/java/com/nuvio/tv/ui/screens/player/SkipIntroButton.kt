@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,11 +46,10 @@ import com.nuvio.tv.data.repository.SkipInterval
 import com.nuvio.tv.data.repository.segmentCategory
 import com.nuvio.tv.ui.kai.KaiPressable
 import com.nuvio.tv.ui.kai.PillShape
-import com.nuvio.tv.ui.kai.kaiGlass
 
 /**
  * Skip Intro/Outro/Recap button for the player.
- * Appears at bottom-left when playback is within a skip interval.
+ * Appears when playback is within a skip interval: see [skipButtonSide].
  * Auto-hides after 10 seconds. Focusable for D-pad navigation.
  */
 @Composable
@@ -208,7 +207,7 @@ fun SkipIntroButton(
             Row(
                 modifier = Modifier
                     .height(44.dp)
-                    .then(if (isFocused) Modifier.background(colors.fill, PillShape) else Modifier.kaiGlass(colors.panel, PillShape))
+                    .then(if (isFocused) Modifier.background(colors.fill, PillShape) else Modifier.background(colors.surface, PillShape))
                     .clip(PillShape)
                     // The time left before it hides fills the pill from the left.
                     .drawBehind {
@@ -218,7 +217,7 @@ fun SkipIntroButton(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.Default.SkipNext,
+                    imageVector = Icons.Rounded.FastForward,
                     contentDescription = null,
                     tint = ink,
                     modifier = Modifier.size(21.dp)
@@ -233,6 +232,15 @@ fun SkipIntroButton(
             }
         }
     }
+}
+
+/**
+ * On the right, except in the credits: there that corner is for the card of the next episode, and
+ * the button must not change its place when the card comes.
+ */
+internal fun skipButtonSide(type: String?): Alignment = when (type?.let { segmentCategory(it) }) {
+    "opening", "recap" -> Alignment.BottomEnd
+    else -> Alignment.BottomStart
 }
 
 @Composable
