@@ -32,12 +32,18 @@ class ArtColors internal constructor(val tint: ArtTint, private val sample: IntA
     private val veils = arrayOfNulls<ImageBitmap>(2)
     private val melts = arrayOfNulls<ImageBitmap>(2)
 
+    private val darkNeed by lazy(LazyThreadSafetyMode.PUBLICATION) { veilNeed(sample, SAMPLE_WIDTH, SAMPLE_HEIGHT, light = false) }
+    private val lightNeed by lazy(LazyThreadSafetyMode.PUBLICATION) { veilNeed(sample, SAMPLE_WIDTH, SAMPLE_HEIGHT, light = true) }
+
+    /** How much this artwork works against the text over it, see [veilNeed]. */
+    fun need(light: Boolean): Float = if (light) lightNeed else darkNeed
+
     /** The page painted from this artwork: soft, without shapes. */
     fun page(light: Boolean): ImageBitmap = cached(pages, light) { pagePixels(light).toImage() }
 
     /** The veil that goes over the full screen artwork. */
     fun veil(light: Boolean): ImageBitmap = cached(veils, light) {
-        veilPixels(SAMPLE_WIDTH, SAMPLE_HEIGHT, tint.veil(light), light).toImage()
+        veilPixels(SAMPLE_WIDTH, SAMPLE_HEIGHT, tint.veil(light), light, need(light)).toImage()
     }
 
     /** The page over the artwork, open at the top right. */

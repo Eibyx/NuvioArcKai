@@ -203,7 +203,8 @@ object StreamWords {
         val audio = when (facts.languages.size) {
             0 -> null
             1 -> facts.languages.first()
-            2 -> facts.languages.joinToString(" y ")
+            // "japonés e inglés": "y" changes before the sound of an i.
+            2 -> facts.languages.let { (first, second) -> "$first ${if (second.startsWith("i", ignoreCase = true)) "e" else "y"} $second" }
             else -> facts.languages.take(2).joinToString(", ") + " y ${facts.languages.size - 2} más"
         }
         return listOfNotNull(video, audio, "con subtítulos".takeIf { facts.subtitled })
@@ -243,17 +244,6 @@ object StreamWords {
         val gib = bytes / (1024.0 * 1024.0 * 1024.0)
         return if (gib >= 1.0) String.format(Locale.getDefault(), "%.1f GB", gib)
         else "${(gib * 1024.0).toInt().coerceAtLeast(1)} MB"
-    }
-
-    /** The text of the add-on as it came, for who wants to know which file it is. */
-    fun original(stream: Stream): String {
-        val file = stream.behaviorHints?.filename ?: stream.clientResolve?.filename
-        return listOfNotNull(stream.name, stream.getDisplayDescription()?.takeIf { it != stream.name }, file)
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .let { parts -> parts.filterIndexed { index, part -> parts.withIndex().none { (i, other) -> i != index && part in other } } }
-            .joinToString("\n")
     }
 }
 

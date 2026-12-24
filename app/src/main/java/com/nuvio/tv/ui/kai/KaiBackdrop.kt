@@ -145,7 +145,7 @@ fun KaiBackdrop(
             val covered = cover()
             if (covered > 0f) {
                 if (plainMelt != null) drawRect(background, alpha = covered)
-                else drawStretched(shown.colors.page(light), covered)
+                else drawStretched(shown.colors.page(light), covered + (1f - covered) * covered * 0.5f * shown.colors.need(light))
             }
         }
     )

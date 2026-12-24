@@ -76,6 +76,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -1610,7 +1611,10 @@ private fun KaiTopMenuScaffold(
     fun closeMenu(backToContent: Boolean) {
         open = false
         focusMenu = false
-        focusContent = backToContent
+        // At once, while the menu still holds the focus: a menu that lets it go before anyone takes
+        // it makes the page start again from its first item instead of the one that was left.
+        focusContent = backToContent &&
+            !runCatching { contentFocusRequester.requestFocus() }.getOrDefault(false)
     }
 
     LaunchedEffect(currentRoute) {
@@ -1741,6 +1745,9 @@ private fun KaiTopMenuScaffold(
                             alpha = menu.value
                             translationY = (menu.value - 1f) * 28.dp.toPx()
                         }
+                        // Right on the last button must not jump to the page behind the menu.
+                        .focusProperties { onExit = { if (open) cancelFocusChange() } }
+                        .focusGroup()
                         .focusProperties { canFocus = open }
                         .onPreviewKeyEvent { keyEvent ->
                             if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false

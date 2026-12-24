@@ -12,7 +12,6 @@ import com.nuvio.tv.ui.kai.rememberStreamAdvice
 import com.nuvio.tv.ui.kai.kaiInk
 import com.nuvio.tv.ui.kai.KaiStreamRowsLoading
 import com.nuvio.tv.ui.kai.KaiStreamRow
-import com.nuvio.tv.ui.kai.KaiStreamOriginal
 import com.nuvio.tv.ui.kai.KaiStreamAdvice
 import com.nuvio.tv.ui.kai.KaiPill
 import com.nuvio.tv.ui.kai.KaiOption
@@ -473,7 +472,6 @@ fun StreamScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 val advice = rememberStreamAdvice(uiState.filteredStreams, uiState.runtime)
-                var streamInFocus by remember { mutableStateOf<Stream?>(null) }
                 val startFocusRequester = remember { FocusRequester() }
                 LeftContentSection(
                     title = uiState.title,
@@ -486,7 +484,6 @@ fun StreamScreen(
                     genres = uiState.genres,
                     year = uiState.year,
                     resumeTime = resumeTime,
-                    focusedStream = streamInFocus,
                     canResume = uiState.filteredStreams.isNotEmpty(),
                     onResume = {
                         val stream = advice.best?.takeIf { best -> uiState.filteredStreams.any { it === best } }
@@ -542,7 +539,6 @@ fun StreamScreen(
                     isLoading = uiState.isLoading,
                     advice = advice,
                     runtimeMinutes = uiState.runtime,
-                    onStreamInFocus = { streamInFocus = it },
                     onLeaveToStart = { runCatching { startFocusRequester.requestFocus() } },
                     error = uiState.error,
                     streams = uiState.filteredStreams,
@@ -675,7 +671,7 @@ internal fun StreamBackdrop(
     )
 }
 
-/** What is about to be watched, at the bottom, and above it the text of the source in focus. */
+/** What is about to be watched, at the bottom. */
 @Composable
 internal fun LeftContentSection(
     title: String,
@@ -688,7 +684,6 @@ internal fun LeftContentSection(
     genres: String?,
     year: String?,
     resumeTime: String?,
-    focusedStream: Stream?,
     canResume: Boolean,
     onResume: () -> Unit,
     onPasteLink: () -> Unit,
@@ -714,11 +709,6 @@ internal fun LeftContentSection(
         resumeTime?.let { "te quedaste en $it" }
     )
     Box(modifier = modifier.padding(start = 36.dp, top = 30.dp, bottom = 34.dp, end = 12.dp)) {
-        KaiStreamOriginal(
-            stream = focusedStream,
-            maxLines = 7,
-            modifier = Modifier.align(Alignment.TopStart).widthIn(max = 340.dp)
-        )
         Column(modifier = Modifier.align(Alignment.BottomStart)) {
             KaiLogo(
                 url = logo,
@@ -786,7 +776,6 @@ internal fun RightStreamSection(
     isLoading: Boolean,
     advice: KaiStreamAdvice,
     runtimeMinutes: Int?,
-    onStreamInFocus: (Stream) -> Unit,
     onLeaveToStart: () -> Unit,
     error: String?,
     streams: List<Stream>,
@@ -997,7 +986,6 @@ internal fun RightStreamSection(
                                 hasBadgeRules = hasBadgeRules,
                                 advice = advice,
                                 runtimeMinutes = runtimeMinutes,
-                                onStreamInFocus = onStreamInFocus,
                                 onLeaveToStart = onLeaveToStart,
                                 onAddonFilterSelected = { onAddonFilterSelectedGuarded(it) },
                                 orderedAddonNames = orderedAddonNames,
@@ -1079,7 +1067,6 @@ private fun StreamsList(
     hasBadgeRules: Boolean = false,
     advice: KaiStreamAdvice = KaiStreamAdvice.None,
     runtimeMinutes: Int? = null,
-    onStreamInFocus: (Stream) -> Unit = {},
     onLeaveToStart: () -> Unit = {},
     onAddonFilterSelected: (String?) -> Unit = {},
     orderedAddonNames: List<String> = emptyList(),
@@ -1253,7 +1240,6 @@ private fun StreamsList(
                         focusRequester = sharedFocusRequester,
                         onFocus = { focused ->
                             sharedCardHasFocus = focused
-                            if (focused) onStreamInFocus(shared.stream)
                         },
                         onUpKey = {
                             val idx = if (selectedAddonFilter == null) 1
@@ -1291,7 +1277,6 @@ private fun StreamsList(
                         if (focused) {
                             focusedStreamKey = streamKeys.getOrNull(index)
                             onFocusedStreamKeyChanged(focusedStreamKey)
-                            onStreamInFocus(stream)
                         }
                         if (index == 0) {
                             firstCardHasFocus = focused

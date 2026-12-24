@@ -184,13 +184,43 @@ private fun boxBlur(data: FloatArray, width: Int, height: Int, radius: Int, hori
 }
 
 /**
- * What goes over a full screen artwork so that text can be read on its left and rows at its
- * bottom, in the colour of the artwork itself. The rest of the picture stays clean.
+ * How much the part of an artwork that goes under the text works against it, from 0 to 1: for
+ * white letters, a bright picture or one full of bright details; for dark letters, the opposite.
  */
-internal fun veilPixels(width: Int, height: Int, veil: Color, light: Boolean): IntArray {
-    val near = if (light) floatArrayOf(0.86f, 0.70f, 0.36f) else floatArrayOf(0.80f, 0.60f, 0.28f)
+internal fun veilNeed(sample: IntArray, width: Int, height: Int, light: Boolean): Float {
+    var sum = 0f
+    var squares = 0f
+    var count = 0
+    for (y in (height * 0.30f).toInt() until height) {
+        for (x in 0 until width / 2) {
+            val color = sample[y * width + x]
+            val shine = (((color shr 16) and 0xFF) * 0.30f + ((color shr 8) and 0xFF) * 0.59f + (color and 0xFF) * 0.11f) / 255f
+            val against = if (light) 1f - shine else shine
+            sum += against
+            squares += against * against
+            count++
+        }
+    }
+    if (count == 0) return 0f
+    val mean = sum / count
+    val spread = kotlin.math.sqrt((squares / count - mean * mean).coerceAtLeast(0f))
+    return ((mean + spread * 0.5f - 0.34f) / 0.30f).coerceIn(0f, 1f)
+}
+
+/**
+ * What goes over a full screen artwork so that text can be read on its left and rows at its
+ * bottom, in the colour of the artwork itself. The rest of the picture stays clean. [need] makes
+ * it stronger under the text only, for the artworks where white letters would get lost.
+ */
+internal fun veilPixels(width: Int, height: Int, veil: Color, light: Boolean, need: Float = 0f): IntArray {
+    fun more(usual: Float, most: Float) = usual + (most - usual) * need
+    val near = if (light) {
+        floatArrayOf(more(0.86f, 0.93f), more(0.70f, 0.86f), more(0.36f, 0.62f))
+    } else {
+        floatArrayOf(more(0.80f, 0.90f), more(0.60f, 0.82f), more(0.28f, 0.60f))
+    }
     val bottom = if (light) 0.93f else 0.94f
-    val middle = if (light) 0.36f else 0.46f
+    val middle = if (light) more(0.36f, 0.46f) else more(0.46f, 0.56f)
     val rgb = (veil.toArgb() and 0xFFFFFF)
     return IntArray(width * height) { i ->
         val x = (i % width + 0.5f) / width

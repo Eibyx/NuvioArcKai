@@ -11,18 +11,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,11 +29,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
@@ -80,8 +72,9 @@ private val RowShape = RoundedCornerShape(16.dp)
 private val TagShape = RoundedCornerShape(50)
 
 /**
- * A source: its quality in large letters, what it is in plain words, and where it comes from. The
- * row is a thin sheet of glass, so the artwork is seen through it.
+ * A source with everything its add-on says about it: the name and all the lines of the
+ * description, as they come. The row is a thin sheet of glass in the colour of the artwork, so the
+ * picture is seen through it and the text can still be read.
  *
  * @param mark short text on the colours of the theme, such as "La mejor para tu TV".
  */
@@ -104,22 +97,15 @@ fun KaiStreamRow(
     onFocus: (Boolean) -> Unit = {},
     onUpKey: (() -> Unit)? = null
 ) {
-    val facts = remember(stream) { StreamWords.read(stream) }
-    val quality = remember(facts) { StreamWords.quality(facts) }
-    val lines = remember(stream, facts, limits, runtimeMinutes) {
-        val state = StreamWords.state(stream, facts, limits?.tooHeavy(facts, runtimeMinutes) == true)
-        val about = StreamWords.about(facts)
-        // With nothing to say about the video, the add-on's own words are better than a blank.
-        val title = about ?: stream.getDisplayNameOrNull()?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()
-        (title ?: stream.addonName) to state
-    }
-    val size = remember(facts) { StreamWords.size(facts.sizeBytes) }
-    val glass = KaiGlass.of(NuvioTheme.colors.isLight)
+    val text = remember(stream, limits, runtimeMinutes) { StreamRowText.of(stream, limits, runtimeMinutes) }
+    val light = NuvioTheme.colors.isLight
+    val art = KaiArtwork.current
+    val glass = remember(art, light) { meltedGlass(art, light) }
     val ink = kaiInk()
     KaiPressable(
         onClick = onClick,
         shape = RowShape,
-        focusedScale = 1.035f,
+        focusedScale = 1.02f,
         onFocus = onFocus,
         modifier = modifier
             .fillMaxWidth()
@@ -145,25 +131,9 @@ fun KaiStreamRow(
                 .fillMaxWidth()
                 .heightIn(min = 68.dp)
                 .kaiGlass(if (focused) glass.lit() else glass, RowShape)
-                .padding(horizontal = 16.dp, vertical = 11.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.width(76.dp)) {
-                if (quality != null) {
-                    Text(
-                        text = quality,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = (-0.3).sp
-                        ),
-                        color = ink,
-                        maxLines = 1
-                    )
-                } else {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
-                }
-            }
             Column(modifier = Modifier.weight(1f)) {
                 val badges: @Composable (Modifier) -> Unit = { place ->
                     // The room is kept from the start, so the list does not move when they arrive.
@@ -173,56 +143,85 @@ fun KaiStreamRow(
                         Box(place.height(20.dp))
                     }
                 }
+                if (mark != null) {
+                    Text(
+                        text = mark,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
+                        color = markInk,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .padding(bottom = 5.dp)
+                            .clip(TagShape)
+                            .background(markFill)
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
                 if (badgesOnTop) badges(Modifier.padding(bottom = 5.dp))
                 Text(
-                    text = lines.first,
+                    text = text.name,
                     style = MaterialTheme.typography.titleMedium
-                        .copy(fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
-                        .directedFor(lines.first),
+                        .copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+                        .directedFor(text.name),
                     color = ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    modifier = Modifier.fillMaxWidth()
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 3.dp)
-                ) {
-                    if (mark != null) {
-                        Text(
-                            text = mark,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
-                            color = markInk,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier
-                                .clip(TagShape)
-                                .background(markFill)
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
+                if (text.description != null) {
                     Text(
-                        text = lines.second,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                        color = ink.copy(alpha = 0.78f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        text = text.description,
+                        style = MaterialTheme.typography.bodySmall
+                            .copy(fontSize = 12.sp, lineHeight = 16.5.sp)
+                            .directedFor(text.description),
+                        color = ink.copy(alpha = 0.86f),
+                        modifier = Modifier.fillMaxWidth().padding(top = 3.dp)
                     )
                 }
                 if (!badgesOnTop) badges(Modifier.padding(top = 5.dp))
             }
-            Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 14.dp)) {
-                if (showSize && size != null) {
-                    Text(
-                        text = size,
-                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
-                        color = ink,
-                        maxLines = 1
-                    )
+            if (showAddon || (showSize && text.size != null)) {
+                Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 14.dp)) {
+                    if (showSize && text.size != null) {
+                        Text(
+                            text = text.size,
+                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                            color = ink,
+                            maxLines = 1
+                        )
+                    }
+                    if (showAddon) AddonTag(stream, ink)
                 }
-                if (showAddon) AddonTag(stream, ink)
             }
         }
+    }
+}
+
+/** What a row says: the words of the add-on, or those of the app for a source that brings none. */
+private class StreamRowText(val name: String, val description: String?, val size: String?) {
+    companion object {
+        fun of(stream: Stream, limits: TvLimits?, runtimeMinutes: Int?): StreamRowText {
+            val facts = StreamWords.read(stream)
+            val name = stream.getDisplayNameOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+            val description = stream.getDisplayDescription()?.trim()?.takeIf { it.isNotEmpty() && it != name }
+            return StreamRowText(
+                name = name ?: StreamWords.about(facts) ?: stream.addonName,
+                description = description ?: listOfNotNull(
+                    StreamWords.about(facts)?.takeIf { name != null },
+                    StreamWords.state(stream, facts, limits?.tooHeavy(facts, runtimeMinutes) == true).takeIf { it.isNotBlank() }
+                ).joinToString("\n").ifEmpty { null },
+                size = StreamWords.size(facts.sizeBytes)
+            )
+        }
+    }
+}
+
+/** Glass in the colour of the artwork itself: the row melts into it instead of lying on top. */
+private fun meltedGlass(art: ArtColors?, light: Boolean): KaiGlassPaint {
+    if (art == null) return KaiGlass.of(light)
+    val tint = art.tint.veil(light)
+    return if (light) {
+        KaiGlassPaint(tint.copy(alpha = 0.62f), tint.copy(alpha = 0.50f), Color.White.copy(alpha = 0.80f), Color.White.copy(alpha = 0.35f))
+    } else {
+        KaiGlassPaint(tint.copy(alpha = 0.46f), tint.copy(alpha = 0.34f), Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.06f))
     }
 }
 
@@ -255,35 +254,6 @@ private fun AddonTag(stream: Stream, ink: Color) {
             overflow = TextOverflow.Ellipsis
         )
     }
-}
-
-/** The add-on's own text about the source in focus, once the focus rests on it. */
-@Composable
-fun KaiStreamOriginal(
-    stream: Stream?,
-    modifier: Modifier = Modifier,
-    maxLines: Int = 5,
-    centred: Boolean = false,
-    ink: Color = kaiInk()
-) {
-    var shown by remember { mutableStateOf<Stream?>(null) }
-    LaunchedEffect(stream) {
-        delay(260)
-        shown = stream
-    }
-    val text = remember(shown) { shown?.let(StreamWords::original).orEmpty() }
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall.copy(
-            fontSize = 11.5.sp,
-            lineHeight = 15.5.sp,
-            textAlign = if (centred) TextAlign.Center else TextAlign.Start
-        ),
-        color = ink.copy(alpha = 0.66f),
-        maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier
-    )
 }
 
 /** Rows of glass that breathe while the sources arrive. */

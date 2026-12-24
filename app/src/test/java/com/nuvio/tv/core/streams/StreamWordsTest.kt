@@ -28,6 +28,14 @@ class StreamWordsTest {
     }
 
     @Test
+    fun `two languages are joined as they are said`() {
+        fun about(name: String) = StreamWords.about(StreamWords.read(stream("[TB+] Torrentio\n1080p", name)))
+
+        assertTrue(about("Serie.S01E01.1080p.WEB-DL.x264.Japanese.English")!!.contains("japonés e inglés"))
+        assertTrue(about("Serie.S01E01.1080p.WEB-DL.x264.Japanese.French")!!.contains("japonés y francés"))
+    }
+
+    @Test
     fun `one that has to be downloaded first says so`() {
         val source = stream("[TB download] Torrentio\n4K", "Peli.2160p.BluRay.HEVC 20 GB")
         val facts = StreamWords.read(source)

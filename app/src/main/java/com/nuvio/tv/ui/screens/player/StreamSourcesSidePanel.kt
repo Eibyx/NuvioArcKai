@@ -7,7 +7,6 @@ package com.nuvio.tv.ui.screens.player
 
 import com.nuvio.tv.ui.kai.rememberStreamAdvice
 import com.nuvio.tv.ui.kai.KaiStreamRowsLoading
-import com.nuvio.tv.ui.kai.KaiStreamOriginal
 import com.nuvio.tv.ui.kai.KaiPill
 import androidx.compose.foundation.layout.BoxScope
 import com.nuvio.tv.ui.util.isRtlLayout
@@ -501,15 +500,6 @@ internal fun BoxScope.StreamSourcesSidePanel(
                 }
             }
         }
-        val focusedStream = focusedStreamKey?.let { key ->
-            uiState.sourceFilteredStreams.getOrNull(streamKeys.indexOf(key))
-        }
-        KaiStreamOriginal(
-            stream = focusedStream,
-            maxLines = 2,
-            centred = true,
-            modifier = Modifier.fillMaxWidth().height(34.dp).padding(horizontal = 24.dp, vertical = 2.dp)
-        )
     }
 }
 

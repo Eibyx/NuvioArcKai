@@ -6,6 +6,8 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 private val EPISODE_PATTERN = Regex("^Episode (\\d+)$", RegexOption.IGNORE_CASE)
+// Some add-ons put the number inside the name ("19. El monstruo"), and the app already shows it.
+private val LEADING_EPISODE_NUMBER = Regex("^\\d{1,4}\\s*[.\\-–]\\s+(?=.*\\p{L})")
 private val WHITESPACE = Regex("\\s+")
 private const val LANGUAGE_NAME_CACHE_LIMIT = 2_000
 private val languageNameCache = ConcurrentHashMap<String, String>()
@@ -14,10 +16,13 @@ private val LANGUAGE_NAME_ALIASES_LONGEST_FIRST by lazy {
 }
 
 fun String.localizeEpisodeTitle(appContext: Context): String {
-    val match = EPISODE_PATTERN.matchEntire(this.trim()) ?: return this
+    val name = trim().withoutEpisodeNumber()
+    val match = EPISODE_PATTERN.matchEntire(name) ?: return name
     val number = match.groupValues[1]
     return "${appContext.getString(R.string.episodes_episode)} $number"
 }
+
+internal fun String.withoutEpisodeNumber(): String = replaceFirst(LEADING_EPISODE_NUMBER, "")
 
 internal val LANGUAGE_DISPLAY_OVERRIDES = mapOf(
     "id" to "Indonesia",
