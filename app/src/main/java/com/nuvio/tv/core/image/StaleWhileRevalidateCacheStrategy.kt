@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.image
 
+import com.nuvio.tv.core.logging.redactedUrlForLog
 import android.util.Log
 import coil3.ImageLoader
 import coil3.annotation.ExperimentalCoilApi
@@ -130,7 +131,7 @@ class StaleWhileRevalidateCacheStrategy(
                         }
                         StaleRevalidationResult.Unchanged -> {
                             if (response.code != 304 && response.code !in 200..299) {
-                                Log.w(TAG, "Revalidation ${response.code}: ${url.take(80)}")
+                                Log.w(TAG, "Revalidation ${response.code}: ${url.redactedUrlForLog().take(80)}")
                             }
                         }
                     }
@@ -139,7 +140,7 @@ class StaleWhileRevalidateCacheStrategy(
                 }
             } catch (e: Exception) {
                 if (e !is kotlinx.coroutines.CancellationException) {
-                    Log.w(TAG, "Revalidation error: ${url.take(80)} - ${e.message}")
+                    Log.w(TAG, "Revalidation error: ${url.redactedUrlForLog().take(80)} - ${e.message}")
                 }
             } finally {
                 revalidatingUrls.remove(url)

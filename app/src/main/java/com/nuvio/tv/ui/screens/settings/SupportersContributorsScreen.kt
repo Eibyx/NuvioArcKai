@@ -7,10 +7,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 
+import com.nuvio.tv.core.util.openLink
 import com.nuvio.tv.ui.theme.NuvioTheme
 
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -1061,9 +1060,7 @@ private fun SponsorDetailsDialog(
             Button(
                 onClick = {
                     val channelUrl = sponsor.channelUrl ?: return@Button
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(channelUrl)))
-                    }
+                    context.openLink(channelUrl)
                 },
                 enabled = sponsor.channelUrl != null,
                 modifier = Modifier.focusRequester(primaryFocusRequester),
@@ -1135,9 +1132,7 @@ private fun SupporterDetailsDialog(
         Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
             Button(
                 onClick = {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SUPPORT_URL)))
-                    }
+                    context.openLink(SUPPORT_URL)
                 },
                 modifier = Modifier.focusRequester(primaryFocusRequester),
                 colors = ButtonDefaults.colors(
@@ -1245,11 +1240,7 @@ private fun ContributorDetailsDialog(
             Button(
                 onClick = {
                     val profileUrl = contributor.profileUrl ?: return@Button
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(profileUrl))
-                        )
-                    }
+                    context.openLink(profileUrl)
                 },
                 enabled = contributor.profileUrl != null,
                 modifier = Modifier.focusRequester(primaryFocusRequester),

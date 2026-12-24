@@ -56,6 +56,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.nuvio.tv.core.util.openLink
 import com.nuvio.tv.R
 import com.nuvio.tv.core.qr.QrCodeGenerator
 import com.nuvio.tv.data.repository.TraktProgressService
@@ -217,14 +218,7 @@ internal fun SimklAccountDialog(
                             onSync = onSync,
                             onDisconnect = onDisconnect,
                             onVisit = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(
-                                            Intent.ACTION_VIEW,
-                                            Uri.parse(SIMKL_WEBSITE_URL)
-                                        )
-                                    )
-                                }
+                                context.openLink(SIMKL_WEBSITE_URL)
                             },
                             onInfo = {
                                 browserError = false

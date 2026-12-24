@@ -2,10 +2,9 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.util.openLink
 import com.nuvio.tv.ui.theme.NuvioTheme
 
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.RawRes
@@ -246,7 +245,7 @@ private fun AttributionDetailRow(
 
     Card(
         onClick = {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url)))
+            context.openLink(item.url)
         },
         modifier = modifier
             .fillMaxWidth()

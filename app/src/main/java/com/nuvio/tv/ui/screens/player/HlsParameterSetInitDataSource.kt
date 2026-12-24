@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.logging.redactedUrlForLog
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.OptIn
@@ -93,7 +94,7 @@ internal class HlsParameterSetInitDataSource(
             }
             head.toByteArray()
         } catch (e: java.io.IOException) {
-            Log.w(TAG, "Could not read the start of $uri", e)
+            Log.w(TAG, "Could not read the start of ${uri.toString().redactedUrlForLog()}", e)
             null
         } finally {
             runCatching { source.close() }

@@ -2,9 +2,8 @@
 
 package com.nuvio.tv.ui.screens.account
 
+import com.nuvio.tv.core.util.openLink
 import com.nuvio.tv.core.util.tr
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -641,7 +640,7 @@ private fun AuthTermsAcknowledgement() {
             text = stringResource(R.string.auth_qr_terms_link),
             modifier = Modifier
                 .clickable {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://nuvio.tv/terms")))
+                    context.openLink("https://nuvio.tv/terms")
                 }
                 .semantics { role = Role.Button },
             style = MaterialTheme.typography.bodyMedium.copy(

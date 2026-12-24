@@ -29,7 +29,9 @@ data class ImdbApiParentsGuideCategory(
 @JsonClass(generateAdapter = true)
 data class ImdbApiSeverityBreakdown(
     @Json(name = "severityLevel") val severityLevel: String,
-    @Json(name = "voteCount") val voteCount: Int
+    // Left out by the service when nobody chose that level; one missing number used to lose the
+    // whole guide.
+    @Json(name = "voteCount") val voteCount: Int = 0
 )
 
 @JsonClass(generateAdapter = true)
