@@ -1,14 +1,20 @@
 package com.nuvio.tv.core.streams
 
+import com.nuvio.tv.LocaleCache
+import com.nuvio.tv.SpokenLanguage
 import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.domain.model.StreamBehaviorHints
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class StreamWordsTest {
+    @get:Rule
+    val language = SpokenLanguage("es-PE")
+
     private val tv = TvLimits(height = 2160, hevc = true, hevc10 = true, av1 = false, megabits = 30)
 
     @Test
@@ -33,6 +39,17 @@ class StreamWordsTest {
 
         assertTrue(about("Serie.S01E01.1080p.WEB-DL.x264.Japanese.English")!!.contains("japonés e inglés"))
         assertTrue(about("Serie.S01E01.1080p.WEB-DL.x264.Japanese.French")!!.contains("japonés y francés"))
+    }
+
+    @Test
+    fun `says the same in english`() {
+        LocaleCache.localeTag = "en"
+        val ready = stream("[TB+] Torrentio\n1080p", "Serie.S01E01.1080p.WEB-DL.x264.Japanese.English.Multi-Subs")
+        val facts = StreamWords.read(ready)
+
+        assertEquals("H.264, Japanese and English, with subtitles", StreamWords.about(facts))
+        assertEquals("TorBox, starts right away", StreamWords.state(ready, facts, tooHeavy = false))
+        assertEquals("Too heavy for your internet", StreamWords.state(ready, facts, tooHeavy = true))
     }
 
     @Test

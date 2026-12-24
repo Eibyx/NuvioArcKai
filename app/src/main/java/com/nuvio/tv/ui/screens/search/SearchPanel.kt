@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.search
 
+import com.nuvio.tv.core.util.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -86,7 +87,7 @@ internal fun SearchPanel(
         KaiTextField(
             value = query,
             onValueChange = onQueryChange,
-            hint = "¿Qué quieres ver?",
+            hint = tr("¿Qué quieres ver?", "What do you want to watch?"),
             icon = Icons.Rounded.Search,
             imeAction = ImeAction.Search,
             onDone = onSubmit,
@@ -102,7 +103,7 @@ internal fun SearchPanel(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (canSpeak) {
                 KaiPill(
-                    text = if (listening) "Te escucho" else "Hablar",
+                    text = if (listening) tr("Te escucho", "Listening") else tr("Hablar", "Speak"),
                     icon = Icons.Rounded.Mic,
                     selected = listening,
                     onClick = onSpeak,
@@ -111,7 +112,7 @@ internal fun SearchPanel(
                 )
             }
             KaiPill(
-                text = "Escribir en mi celular",
+                text = tr("Escribir en mi celular", "Type on my phone"),
                 icon = Icons.Rounded.PhoneAndroid,
                 onClick = onWriteOnPhone,
                 height = 36.dp,
@@ -121,7 +122,7 @@ internal fun SearchPanel(
         if (recent.isNotEmpty()) {
             Column(Modifier.padding(top = 3.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(
-                    text = "Búsquedas recientes",
+                    text = tr("Búsquedas recientes", "Recent searches"),
                     style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
                     color = ink
                 )
@@ -140,7 +141,7 @@ internal fun SearchPanel(
                             fontSize = 12.sp
                         )
                     }
-                    KaiPill(text = "Olvidar todas", onClick = onForgetAll, height = 27.dp, fontSize = 12.sp)
+                    KaiPill(text = tr("Olvidar todas", "Forget all"), onClick = onForgetAll, height = 27.dp, fontSize = 12.sp)
                 }
             }
         }
@@ -178,7 +179,7 @@ private fun Letters(
                     // The last line has three letters: the change of keys and the eraser end it.
                     Key(text = if (signs) "abc" else "123", onClick = { signs = !signs }, small = true, modifier = Modifier.weight(1f))
                     Key(
-                        text = "borrar",
+                        text = tr("borrar", "delete"),
                         onClick = onErase,
                         onLongClick = onEraseAll,
                         small = true,
@@ -188,8 +189,8 @@ private fun Letters(
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(KEY_GAP)) {
-            Key(text = "espacio", onClick = onSpace, small = true, modifier = Modifier.weight(4f))
-            Key(text = "vaciar", onClick = onEraseAll, small = true, modifier = Modifier.weight(2f))
+            Key(text = tr("espacio", "space"), onClick = onSpace, small = true, modifier = Modifier.weight(4f))
+            Key(text = tr("vaciar", "clear"), onClick = onEraseAll, small = true, modifier = Modifier.weight(2f))
         }
     }
 }
@@ -267,21 +268,21 @@ internal fun PhoneTypingDialog(onText: (String) -> Unit, onDismiss: () -> Unit) 
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         KaiQrPage(
-            title = "Escribe desde tu celular",
+            title = tr("Escribe desde tu celular", "Type from your phone"),
             steps = if (failed) {
-                listOf("La TV no está conectada al Wi-Fi, así que el código no se puede mostrar. Conéctala y vuelve a entrar.")
+                listOf(tr("La TV no está conectada al Wi-Fi, así que el código no se puede mostrar. Conéctala y vuelve a entrar.", "The TV is not on Wi-Fi, so the code cannot be shown. Connect it and come back."))
             } else {
                 listOf(
-                    "Conecta el celular al mismo Wi-Fi que la TV.",
-                    "Apunta la cámara al código y abre la página.",
-                    "Escribe el nombre. Los resultados aparecen aquí mientras escribes."
+                    tr("Conecta el celular al mismo Wi-Fi que la TV.", "Connect your phone to the same Wi-Fi as the TV."),
+                    tr("Apunta la cámara al código y abre la página.", "Point the camera at the code and open the page."),
+                    tr("Escribe el nombre. Los resultados aparecen aquí mientras escribes.", "Type the name. Results show here as you type.")
                 )
             },
             qr = qr,
             address = null,
-            status = written?.let { "Buscando «$it»" },
+            status = written?.let { tr("Buscando «$it»", "Searching “$it”") },
             onClose = onDismiss,
-            closeText = if (written != null) "Ver los resultados" else "Cerrar"
+            closeText = if (written != null) tr("Ver los resultados", "See the results") else tr("Cerrar", "Close")
         )
     }
 }

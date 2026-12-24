@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.calendar
 
+import com.nuvio.tv.core.util.speaksSpanish
+import com.nuvio.tv.core.util.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
@@ -115,12 +117,12 @@ private fun CalendarHeader(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "Estrenos",
+            text = tr("Estrenos", "Releases"),
             style = MaterialTheme.typography.headlineMedium.copy(fontSize = 27.sp, fontWeight = FontWeight.SemiBold),
             color = ink
         )
         Text(
-            text = if (showUpdating) "Buscando novedades" else MONTH_NAME.format(today).replaceFirstChar(Char::uppercase),
+            text = if (showUpdating) tr("Buscando novedades", "Looking for news") else monthName().format(today).replaceFirstChar(Char::uppercase),
             style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
             color = ink.copy(alpha = 0.82f),
             modifier = Modifier.weight(1f).padding(start = 8.dp, top = 6.dp)
@@ -130,9 +132,9 @@ private fun CalendarHeader(
                 val isSelected = mode == viewMode
                 KaiPill(
                     text = when (mode) {
-                        CalendarViewMode.WEEK -> "Semana"
-                        CalendarViewMode.MONTH -> "Mes completo"
-                        CalendarViewMode.AGENDA -> "Lista"
+                        CalendarViewMode.WEEK -> tr("Semana", "Week")
+                        CalendarViewMode.MONTH -> tr("Mes completo", "Full month")
+                        CalendarViewMode.AGENDA -> tr("Lista", "List")
                     },
                     selected = isSelected,
                     onClick = { if (!isSelected) onViewModeSelected(mode) },
@@ -148,5 +150,5 @@ private fun CalendarHeader(
     }
 }
 
-private val MONTH_NAME: java.time.format.DateTimeFormatter =
-    java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale("es", "PE"))
+private fun monthName(): java.time.format.DateTimeFormatter =
+    java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", if (speaksSpanish()) java.util.Locale("es", "PE") else java.util.Locale.US)

@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.core.util.tr
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -258,10 +259,10 @@ fun CommentsSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            KaiSectionTitle("Comentarios", Modifier.padding(end = 6.dp))
+            KaiSectionTitle(tr("Comentarios", "Comments"), Modifier.padding(end = 6.dp))
             if (canToggleEpisodeComments) {
                 CommentModeButton(
-                    text = "De toda la serie",
+                    text = tr("De toda la serie", "About the series"),
                     selected = commentsMode == CommentsMode.TITLE,
                     focusRequester = resolvedTitleModeFocusRequester,
                     upFocusRequester = upFocusRequester,
@@ -272,9 +273,9 @@ fun CommentsSection(
                 )
                 CommentModeButton(
                     text = if (commentsMode == CommentsMode.EPISODE && selectedEpisode != null) {
-                        "Del ${selectedEpisodeLabel(selectedEpisode)}, elegir otro"
+                        tr("Del ${selectedEpisodeLabel(selectedEpisode)}, elegir otro", "About ${selectedEpisodeLabel(selectedEpisode)}, choose another")
                     } else {
-                        "De un episodio"
+                        tr("De un episodio", "About an episode")
                     },
                     selected = commentsMode == CommentsMode.EPISODE,
                     focusRequester = resolvedEpisodeModeFocusRequester,
@@ -292,7 +293,7 @@ fun CommentsSection(
                 )
             }
             Spacer(Modifier.weight(1f))
-            Text("De Trakt", style = kaiNoteStyle(), color = kaiInk().copy(alpha = 0.62f))
+            Text(tr("De Trakt", "From Trakt"), style = kaiNoteStyle(), color = kaiInk().copy(alpha = 0.62f))
         }
         Spacer(modifier = Modifier.height(4.dp))
 
@@ -346,7 +347,7 @@ fun CommentsSection(
                         color = NuvioTheme.colors.TextSecondary
                     )
                     KaiPill(
-                        text = "Volver a intentar",
+                        text = tr("Volver a intentar", "Try again"),
                         onClick = onRetry,
                         modifier = Modifier
                             .focusRequester(firstItemFocusRequester)
@@ -365,7 +366,7 @@ fun CommentsSection(
 
             comments.isEmpty() -> {
                 Text(
-                    text = "Todavía nadie comentó esto en Trakt.",
+                    text = tr("Todavía nadie comentó esto en Trakt.", "Nobody has commented on this on Trakt yet."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = NuvioTheme.colors.TextSecondary,
                     modifier = Modifier.padding(horizontal = KaiMargin)
@@ -502,7 +503,7 @@ private fun CommentCard(
     modifier: Modifier = Modifier
 ) {
     val bodyText = if (review.hasSpoilerContent) {
-        "Cuenta algo de la historia. Presiona OK si quieres leerlo."
+        tr("Cuenta algo de la historia. Presiona OK si quieres leerlo.", "It gives away part of the story. Press OK if you want to read it.")
     } else {
         review.comment
     }
@@ -543,8 +544,8 @@ private fun CommentCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = (if (review.likes == 1) "1 voto" else "${review.likes} votos") +
-                            if (review.review) ", reseña" else "",
+                        text = (if (review.likes == 1) tr("1 voto", "1 vote") else tr("${review.likes} votos", "${review.likes} votes")) +
+                            if (review.review) tr(", reseña", ", review") else "",
                         style = kaiNoteStyle(),
                         color = ink.copy(alpha = 0.7f),
                         maxLines = 1
@@ -614,8 +615,8 @@ private fun EpisodeCommentPickerDialog(
 
     NuvioDialog(
         onDismiss = onDismiss,
-        title = "Comentarios de un episodio",
-        subtitle = "Elige de cuál quieres leerlos",
+        title = tr("Comentarios de un episodio", "Comments on an episode"),
+        subtitle = tr("Elige de cuál quieres leerlos", "Choose which one to read"),
         width = 560.dp,
         suppressFirstKeyUp = false
     ) {
@@ -632,7 +633,7 @@ private fun EpisodeCommentPickerDialog(
                 ) {
                     items(sortedSeasons, key = { it }) { seasonNumber ->
                         KaiPill(
-                            text = if (seasonNumber == 0) "Especiales" else "Temporada $seasonNumber",
+                            text = if (seasonNumber == 0) tr("Especiales", "Specials") else tr("Temporada $seasonNumber", "Season $seasonNumber"),
                             selected = seasonNumber == season,
                             onClick = { onSeasonSelected(seasonNumber) },
                             modifier = if (seasonNumber == season) {
@@ -655,7 +656,7 @@ private fun EpisodeCommentPickerDialog(
                         name = "${episode.episode ?: 0}. ${episode.title.localizeEpisodeTitle(LocalContext.current)}",
                         explanation = null,
                         checked = null,
-                        value = if (episode.id == selectedEpisodeId) "Elegido" else null,
+                        value = if (episode.id == selectedEpisodeId) tr("Elegido", "Chosen") else null,
                         onClick = { onEpisodeSelected(episode) },
                         modifier = Modifier.fillMaxWidth().then(
                             when (episode.id) {
@@ -1017,7 +1018,7 @@ private fun commentMaxLines(length: Int): Int = when {
 private fun selectedEpisodeLabel(video: Video): String {
     val season = video.season ?: 0
     val episode = video.episode ?: 0
-    return "T$season E$episode"
+    return tr("T$season E$episode", "S$season E$episode")
 }
 
 @Composable

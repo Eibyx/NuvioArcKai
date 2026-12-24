@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.library
 
+import com.nuvio.tv.core.util.tr
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -257,7 +258,7 @@ fun LibraryScreen(
             ) {
                 LoadingIndicator()
                 Text(
-                    text = "Trayendo tu biblioteca",
+                    text = tr("Trayendo tu biblioteca", "Getting your library"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = kaiInk().copy(alpha = 0.8f)
                 )
@@ -344,7 +345,7 @@ fun LibraryScreen(
                     filters = buildList {
                         if (uiState.availableSortOptions.isNotEmpty()) add {
                             LibraryFilter(
-                                name = "Orden",
+                                name = tr("Orden", "Order"),
                                 choices = uiState.availableSortOptions.map { LibraryChoice(it.key, it.inWords()) },
                                 selected = uiState.selectedSortOption.key,
                                 neutral = null,
@@ -355,11 +356,11 @@ fun LibraryScreen(
                         }
                         if (uiState.availableTypeTabs.size > 2) add {
                             LibraryFilter(
-                                name = "Tipo",
+                                name = tr("Tipo", "Type"),
                                 choices = uiState.availableTypeTabs.map { tab ->
                                     LibraryChoice(
                                         value = tab.key,
-                                        name = if (tab.key == everything) "Todo" else tab.key.typeInWords(),
+                                        name = if (tab.key == everything) tr("Todo", "All") else tab.key.typeInWords(),
                                         count = tab.label.substringAfterLast("(", "").removeSuffix(")").toIntOrNull()
                                     )
                                 },
@@ -372,8 +373,8 @@ fun LibraryScreen(
                         }
                         if (uiState.availableGenres.isNotEmpty()) add {
                             LibraryFilter(
-                                name = "Género",
-                                choices = listOf(LibraryChoice(everything, "Todos")) +
+                                name = tr("Género", "Genre"),
+                                choices = listOf(LibraryChoice(everything, tr("Todos", "All"))) +
                                     uiState.availableGenres.map { LibraryChoice(it.key, localizedGenreLabel(it.label), it.count) },
                                 selected = uiState.selectedGenre ?: everything,
                                 neutral = everything,
@@ -382,8 +383,8 @@ fun LibraryScreen(
                         }
                         if (uiState.availableYears.isNotEmpty()) add {
                             LibraryFilter(
-                                name = "Año",
-                                choices = listOf(LibraryChoice(everything, "Todos")) +
+                                name = tr("Año", "Year"),
+                                choices = listOf(LibraryChoice(everything, tr("Todos", "All"))) +
                                     uiState.availableYears.map { LibraryChoice(it.key, it.label, it.count) },
                                 selected = uiState.selectedYear ?: everything,
                                 neutral = everything,
@@ -392,14 +393,14 @@ fun LibraryScreen(
                         }
                         add {
                             LibraryFilter(
-                                name = "Visto",
+                                name = tr("Visto", "Watched"),
                                 choices = LibraryWatchedFilter.entries.map {
                                     LibraryChoice(
                                         it.key,
                                         when (it) {
-                                            LibraryWatchedFilter.ALL -> "Todo"
-                                            LibraryWatchedFilter.WATCHED -> "Solo lo que ya vi"
-                                            LibraryWatchedFilter.UNWATCHED -> "Solo lo que no he visto"
+                                            LibraryWatchedFilter.ALL -> tr("Todo", "All")
+                                            LibraryWatchedFilter.WATCHED -> tr("Solo lo que ya vi", "Only what I have watched")
+                                            LibraryWatchedFilter.UNWATCHED -> tr("Solo lo que no he visto", "Only what I have not watched")
                                         }
                                     )
                                 },
@@ -413,7 +414,7 @@ fun LibraryScreen(
                         if (uiState.listManagement != null && uiState.isTrackingAuthenticated) {
                             add {
                                 KaiPill(
-                                    text = "Mis listas",
+                                    text = tr("Mis listas", "My lists"),
                                     icon = Icons.Rounded.Edit,
                                     onClick = viewModel::onOpenManageLists,
                                     enabled = !uiState.pendingOperation && !uiState.isSyncing
@@ -421,7 +422,7 @@ fun LibraryScreen(
                             }
                             add {
                                 KaiPill(
-                                    text = if (uiState.isSyncing) "Actualizando" else "Actualizar",
+                                    text = if (uiState.isSyncing) tr("Actualizando", "Updating") else tr("Actualizar", "Update"),
                                     icon = Icons.Rounded.Refresh,
                                     onClick = viewModel::onRefresh,
                                     enabled = !uiState.pendingOperation && !uiState.isSyncing
@@ -442,18 +443,18 @@ fun LibraryScreen(
                         LibrarySourceMode.LOCAL -> null
                     }
                     if (service != null && !uiState.isTrackingAuthenticated) {
-                        LibraryNote("Conecta tu cuenta de $service", "Entra a Ajustes, AniList y Trakt, y conecta $service para ver aquí tus listas.")
+                        LibraryNote(tr("Conecta tu cuenta de $service", "Connect your $service account"), tr("Entra a Ajustes, AniList y Trakt, y conecta $service para ver aquí tus listas.", "Go to Settings, AniList and Trakt, and connect $service to see your lists here."))
                     } else if (uiState.allItems.isEmpty()) {
                         LibraryNote(
-                            "Tu biblioteca está vacía",
+                            tr("Tu biblioteca está vacía", "Your library is empty"),
                             if (service == null) {
-                                "Abre una serie o película y presiona Mi lista. También puedes mantener presionado OK sobre un póster."
+                                tr("Abre una serie o película y presiona Mi lista. También puedes mantener presionado OK sobre un póster.", "Open a series or movie and press My list. You can also hold OK on a poster.")
                             } else {
-                                "Lo que agregues en $service, desde aquí o desde el celular, aparecerá en esta pantalla."
+                                tr("Lo que agregues en $service, desde aquí o desde el celular, aparecerá en esta pantalla.", "Whatever you add on $service, from here or from your phone, shows on this screen.")
                             }
                         )
                     } else {
-                        LibraryNote("Aquí no hay nada", "Prueba con otra lista o quita alguno de los filtros de arriba.")
+                        LibraryNote(tr("Aquí no hay nada", "There is nothing here"), tr("Prueba con otra lista o quita alguno de los filtros de arriba.", "Try another list or remove one of the filters above."))
                     }
                 }
             }
@@ -534,7 +535,7 @@ fun LibraryScreen(
                     KaiTextField(
                         value = uiState.cloudSearchQuery,
                         onValueChange = viewModel::onCloudSearchQueryChange,
-                        hint = "Buscar en mis archivos",
+                        hint = tr("Buscar en mis archivos", "Search my files"),
                         icon = Icons.Rounded.Search,
                         height = 38.dp,
                         modifier = Modifier.width(300.dp)
@@ -547,8 +548,8 @@ fun LibraryScreen(
                         filters = buildList {
                             if (uiState.availableCloudProviders.size > 1) add {
                                 LibraryFilter(
-                                    name = "Nube",
-                                    choices = listOf(LibraryChoice(everything, "Todas")) +
+                                    name = tr("Nube", "Cloud"),
+                                    choices = listOf(LibraryChoice(everything, tr("Todas", "All"))) +
                                         uiState.availableCloudProviders.map { LibraryChoice(it.key, it.label, it.count) },
                                     selected = uiState.selectedCloudProviderId ?: everything,
                                     neutral = everything,
@@ -557,8 +558,8 @@ fun LibraryScreen(
                             }
                             if (uiState.availableCloudTypes.size > 1) add {
                                 LibraryFilter(
-                                    name = "Tipo",
-                                    choices = listOf(LibraryChoice(everything, "Todo")) + uiState.availableCloudTypes.map { option ->
+                                    name = tr("Tipo", "Type"),
+                                    choices = listOf(LibraryChoice(everything, tr("Todo", "All"))) + uiState.availableCloudTypes.map { option ->
                                         val type = CloudLibraryItemType.entries.firstOrNull { it.name == option.key }
                                         LibraryChoice(option.key, type?.inWords() ?: option.label, option.count)
                                     },
@@ -569,7 +570,7 @@ fun LibraryScreen(
                             }
                             add {
                                 KaiPill(
-                                    text = if (uiState.cloudLibrary.isRefreshing) "Actualizando" else "Actualizar",
+                                    text = if (uiState.cloudLibrary.isRefreshing) tr("Actualizando", "Updating") else tr("Actualizar", "Update"),
                                     icon = Icons.Rounded.Refresh,
                                     onClick = viewModel::refreshCloudLibrary,
                                     enabled = !uiState.cloudLibrary.isRefreshing
@@ -588,15 +589,15 @@ fun LibraryScreen(
                             contentAlignment = androidx.compose.ui.Alignment.Center
                         ) { LoadingIndicator() }
                         !uiState.cloudLibrary.isEnabled -> LibraryNote(
-                            "Tu nube está apagada",
-                            "Enciéndela en Ajustes, TorBox y nube, para ver aquí todo lo que guardas."
+                            tr("Tu nube está apagada", "Your cloud is off"),
+                            tr("Enciéndela en Ajustes, TorBox y nube, para ver aquí todo lo que guardas.", "Turn it on in Settings, TorBox and cloud, to see everything you keep here.")
                         )
                         !uiState.cloudLibrary.hasConnectedProvider -> LibraryNote(
-                            "Conecta tu TorBox",
-                            "Entra a Ajustes, TorBox y nube, y pon la clave de tu cuenta. Aquí saldrán tus descargas."
+                            tr("Conecta tu TorBox", "Connect your TorBox"),
+                            tr("Entra a Ajustes, TorBox y nube, y pon la clave de tu cuenta. Aquí saldrán tus descargas.", "Go to Settings, TorBox and cloud, and enter the key of your account. Your downloads will show here.")
                         )
-                        uiState.cloudSearchQuery.isNotBlank() -> LibraryNote("No encontré ese archivo", "Prueba con menos letras o con otra parte del nombre.")
-                        else -> LibraryNote("Tu nube está vacía", "Lo que descargues en TorBox aparecerá aquí, listo para ver.")
+                        uiState.cloudSearchQuery.isNotBlank() -> LibraryNote(tr("No encontré ese archivo", "That file was not found"), tr("Prueba con menos letras o con otra parte del nombre.", "Try fewer letters or another part of the name."))
+                        else -> LibraryNote(tr("Tu nube está vacía", "Your cloud is empty"), tr("Lo que descargues en TorBox aparecerá aquí, listo para ver.", "What you download on TorBox shows here, ready to watch."))
                     }
                 }
             }
@@ -738,13 +739,13 @@ fun LibraryScreen(
 private fun ConfirmDeleteDialog(pending: Boolean, onConfirm: () -> Unit, onCancel: () -> Unit) {
     NuvioDialog(
         onDismiss = onCancel,
-        title = "¿Borrar esta lista?",
-        subtitle = "Se borra también en tu cuenta. Las series y películas que tenía no se borran de tus otras listas.",
+        title = tr("¿Borrar esta lista?", "Delete this list?"),
+        subtitle = tr("Se borra también en tu cuenta. Las series y películas que tenía no se borran de tus otras listas.", "It is deleted from your account too. Its series and movies stay in your other lists."),
         width = 460.dp
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            KaiPill(text = "No, conservarla", onClick = onCancel, height = 40.dp, fontSize = 14.sp)
-            KaiPill(text = "Borrar lista", icon = Icons.Rounded.Delete, onClick = onConfirm, enabled = !pending, height = 40.dp, fontSize = 14.sp)
+            KaiPill(text = tr("No, conservarla", "No, keep it"), onClick = onCancel, height = 40.dp, fontSize = 14.sp)
+            KaiPill(text = tr("Borrar lista", "Delete list"), icon = Icons.Rounded.Delete, onClick = onConfirm, enabled = !pending, height = 40.dp, fontSize = 14.sp)
         }
     }
 }
@@ -752,18 +753,18 @@ private fun ConfirmDeleteDialog(pending: Boolean, onConfirm: () -> Unit, onCance
 private const val LIBRARY_POSTER_PART = 0.78f
 
 private fun String.typeInWords(): String = when (lowercase()) {
-    "movie" -> "Películas"
+    "movie" -> tr("Películas", "Movies")
     "series", "tv" -> "Series"
     "anime" -> "Anime"
     else -> replaceFirstChar(Char::uppercase)
 }
 
 private fun LibrarySortOption.inWords(): String = when (this) {
-    LibrarySortOption.DEFAULT -> "Como en mi cuenta"
-    LibrarySortOption.ADDED_DESC -> "Lo último primero"
-    LibrarySortOption.ADDED_ASC -> "Lo más antiguo primero"
-    LibrarySortOption.RELEASED_DESC -> "Estrenos recientes"
-    LibrarySortOption.RELEASED_ASC -> "Estrenos antiguos"
-    LibrarySortOption.TITLE_ASC -> "De la A a la Z"
-    LibrarySortOption.TITLE_DESC -> "De la Z a la A"
+    LibrarySortOption.DEFAULT -> tr("Como en mi cuenta", "As in my account")
+    LibrarySortOption.ADDED_DESC -> tr("Lo último primero", "Latest first")
+    LibrarySortOption.ADDED_ASC -> tr("Lo más antiguo primero", "Oldest first")
+    LibrarySortOption.RELEASED_DESC -> tr("Estrenos recientes", "Newest releases")
+    LibrarySortOption.RELEASED_ASC -> tr("Estrenos antiguos", "Oldest releases")
+    LibrarySortOption.TITLE_ASC -> tr("De la A a la Z", "A to Z")
+    LibrarySortOption.TITLE_DESC -> tr("De la Z a la A", "Z to A")
 }

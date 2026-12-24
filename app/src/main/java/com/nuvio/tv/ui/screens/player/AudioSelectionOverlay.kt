@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.util.tr
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -460,14 +461,14 @@ private fun AudioControlsContent(
         else -> leftFocusRequester
     }
     val centerHelperText = if (isCenterMixAvailable) {
-        "Sube solo las voces; la música y los efectos quedan igual."
+        tr("Sube solo las voces; la música y los efectos quedan igual.", "Raises only the voices; music and effects stay the same.")
     } else {
-        "No se puede con este audio."
+        tr("No se puede con este audio.", "Not possible with this audio.")
     }
     val amplificationHelperText = if (isAmplificationAvailable) {
-        "Para archivos que suenan muy bajo."
+        tr("Para archivos que suenan muy bajo.", "For files that sound too quiet.")
     } else {
-        "No se puede con este audio."
+        tr("No se puede con este audio.", "Not possible with this audio.")
     }
 
     // Scrolls when the controls are taller than the overlay; focus brings the focused control into view.
@@ -479,9 +480,9 @@ private fun AudioControlsContent(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         AdjustmentSection(
-            title = "Adelantar o atrasar el sonido",
+            title = tr("Adelantar o atrasar el sonido", "Move the sound earlier or later"),
             valueText = formatAudioDelay(currentDelayMs),
-            helperText = "Si la voz no va con los labios, muévelo poco a poco.",
+            helperText = tr("Si la voz no va con los labios, muévelo poco a poco.", "If the voice does not match the lips, move it little by little."),
             canDecrease = canDecreaseDelay,
             canIncrease = canIncreaseDelay,
             minusFocusRequester = delayMinusFocusRequester,
@@ -525,7 +526,7 @@ private fun AudioControlsContent(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             AdjustmentSection(
-                title = "Volumen extra",
+                title = tr("Volumen extra", "Extra volume"),
                 valueText = stringResource(R.string.audio_mix_value_db, currentDb),
                 helperText = amplificationHelperText,
                 canDecrease = canDecreaseAmp,
@@ -563,7 +564,7 @@ private fun AudioControlsContent(
             )
 
             AdjustmentSection(
-                title = "Voces más fuertes",
+                title = tr("Voces más fuertes", "Louder voices"),
                 valueText = stringResource(R.string.audio_center_mix_value_db, currentCenterMixDb),
                 helperText = centerHelperText,
                 canDecrease = canDecreaseCenterMix,
@@ -611,8 +612,8 @@ private fun AudioControlsContent(
                     scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
                 ) {
                     AudioSwitchText(
-                        name = "Modo noche: ${nightModeLevelLabel(nightMode)}",
-                        explanation = "Baja los golpes fuertes y sube los susurros.",
+                        name = tr("Modo noche: ${nightModeLevelLabel(nightMode)}", "Night mode: ${nightModeLevelLabel(nightMode)}"),
+                        explanation = tr("Baja los golpes fuertes y sube los susurros.", "Lowers loud bangs and raises whispers."),
                         on = nightModeOn
                     )
                 }
@@ -641,8 +642,8 @@ private fun AudioControlsContent(
                 scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
             ) {
                 AudioSwitchText(
-                    name = if (persistAmplification) "Recordar el volumen: sí" else "Recordar el volumen: no",
-                    explanation = "Usa este volumen también en lo próximo que veas.",
+                    name = if (persistAmplification) tr("Recordar el volumen: sí", "Remember the volume: yes") else tr("Recordar el volumen: no", "Remember the volume: no"),
+                    explanation = tr("Usa este volumen también en lo próximo que veas.", "Uses this volume for what you watch next too."),
                     on = persistAmplification
                 )
             }

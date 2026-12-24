@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.ui.util.rowTitle
 import android.util.Log
 import androidx.lifecycle.viewModelScope
@@ -476,7 +477,7 @@ internal fun HomeViewModel.loadCatalogPipeline(
                         if (!isRefresh || !mergeRefreshedCatalogRow(key, result.data, requestedByUser, forceReplace)) {
                             replaceCatalogRow(key, result.data)
                         }
-                        recordTiming("${result.data.items.size} títulos")
+                        recordTiming(tr("${result.data.items.size} títulos", "${result.data.items.size} titles"))
                         // Trigger MDBList batch for newly loaded catalog data.
                         onCatalogRowItemsChanged(key)
                         // Remove placeholder descriptor now that real data is available

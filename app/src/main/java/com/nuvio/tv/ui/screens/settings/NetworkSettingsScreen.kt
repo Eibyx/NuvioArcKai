@@ -3,6 +3,7 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.util.tr
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.compose.animation.core.LinearEasing
@@ -420,14 +421,14 @@ internal fun NetworkSettingsContent(
 
     val speedPage = SettingsPage(
         id = "speed",
-        name = "Velocidad de internet",
-        explanation = "Mide tu conexión y prueba la última fuente que viste. Con ese dato la app te avisa qué fuentes van a ir fluidas y cuáles se pueden trabar.",
+        name = tr("Velocidad de internet", "Internet speed"),
+        explanation = tr("Mide tu conexión y prueba la última fuente que viste. Con ese dato la app te avisa qué fuentes van a ir fluidas y cuáles se pueden trabar.", "Measures your connection and tests the last source you watched. With that, the app tells you which sources will play smoothly and which may stutter."),
         icon = Icons.Default.Speed,
         value = "$megabits Mbps"
     ) {
         SettingsActionRow(
-            title = "Velocidad de tu internet",
-            subtitle = "Con este número se decide si una fuente es ligera o pesada para tu casa. Ponlo a mano, o deja que lo ponga la prueba de abajo.",
+            title = tr("Velocidad de tu internet", "Your internet speed"),
+            subtitle = tr("Con este número se decide si una fuente es ligera o pesada para tu casa. Ponlo a mano, o deja que lo ponga la prueba de abajo.", "This number decides whether a source is light or heavy for your home. Set it by hand, or let the test below set it."),
             value = "$megabits Mbps",
             onClick = { askSpeed = true }
         )
@@ -598,8 +599,8 @@ internal fun NetworkSettingsContent(
 
     val memoryPage = SettingsPage(
         id = "memory",
-        name = "Memoria y fluidez",
-        explanation = "Cómo se mueven las listas y cuánta memoria gastan las imágenes. Si la app se siente lenta o se cierra sola, empieza por aquí.",
+        name = tr("Memoria y fluidez", "Memory and smoothness"),
+        explanation = tr("Cómo se mueven las listas y cuánta memoria gastan las imágenes. Si la app se siente lenta o se cierra sola, empieza por aquí.", "How lists move and how much memory images use. If the app feels slow or closes by itself, start here."),
         icon = Icons.Default.Memory
     ) {
         SettingsToggleRow(
@@ -680,8 +681,8 @@ internal fun NetworkSettingsContent(
 
     val startupPage = SettingsPage(
         id = "startup",
-        name = "Al abrir y al salir",
-        explanation = "La animación del comienzo, si entra directo a tu perfil y si pregunta antes de cerrarse.",
+        name = tr("Al abrir y al salir", "Opening and closing"),
+        explanation = tr("La animación del comienzo, si entra directo a tu perfil y si pregunta antes de cerrarse.", "The opening animation, whether it goes straight to your profile and whether it asks before closing."),
         icon = Icons.Default.PowerSettingsNew
     ) {
         val profileManager = remember {
@@ -728,8 +729,8 @@ internal fun NetworkSettingsContent(
 
     val reportsPage = SettingsPage(
         id = "reports",
-        name = "Registros y diagnóstico",
-        explanation = "Lo que la app va anotando mientras la usas y los datos del último video. Sirve para saber por qué algo falló. Nunca guarda enlaces ni claves.",
+        name = tr("Registros y diagnóstico", "Logs and diagnostics"),
+        explanation = tr("Lo que la app va anotando mientras la usas y los datos del último video. Sirve para saber por qué algo falló. Nunca guarda enlaces ni claves.", "What the app writes down while you use it and the data of the last video. It helps to know why something failed. It never keeps links or keys."),
         icon = Icons.Default.BugReport
     ) {
         KaiDiagnosticsCard()
@@ -773,8 +774,8 @@ internal fun NetworkSettingsContent(
 
     val dolbyPage = SettingsPage(
         id = "dolby",
-        name = "Dolby Vision a mano",
-        explanation = "Solo si un video Dolby Vision se ve verde o morado: cambia la forma en que se convierte.",
+        name = tr("Dolby Vision a mano", "Dolby Vision by hand"),
+        explanation = tr("Solo si un video Dolby Vision se ve verde o morado: cambia la forma en que se convierte.", "Only if a Dolby Vision video looks green or purple: changes how it is converted."),
         icon = Icons.Default.HdrOn
     ) {
         val overrideEnabled = dvPlayerSettings.dv7HandlingMode == Dv7HandlingMode.DV81_LIBDOVI
@@ -820,8 +821,8 @@ internal fun NetworkSettingsContent(
 
     PlaybackPagesHost(viewModel = playbackVm) { playback ->
         SettingsPages(
-            title = "Red y memoria",
-            explanation = "Tu internet, cuánto video se guarda por adelantado y lo que ayuda a que una TV con poca memoria vaya fluida.",
+            title = tr("Red y memoria", "Network and memory"),
+            explanation = tr("Tu internet, cuánto video se guarda por adelantado y lo que ayuda a que una TV con poca memoria vaya fluida.", "Your internet, how much video is loaded ahead and what helps a TV with little memory run smoothly."),
             pages = buildList {
                 add(speedPage)
                 addAll(playback.pages(PlaybackPart.NETWORK))
@@ -832,10 +833,10 @@ internal fun NetworkSettingsContent(
                 add(
                     SettingsPage(
                         id = "simple_mode",
-                        name = "Pasar al modo sencillo",
-                        explanation = "Esconde los ajustes finos y deja solo lo que se usa todos los días. No borra nada y puedes volver cuando quieras.",
+                        name = tr("Pasar al modo sencillo", "Switch to simple mode"),
+                        explanation = tr("Esconde los ajustes finos y deja solo lo que se usa todos los días. No borra nada y puedes volver cuando quieras.", "Hides the fine settings and leaves only what is used every day. Nothing is deleted and you can come back whenever you want."),
                         icon = Icons.Default.AutoAwesome,
-                        value = "Modo completo",
+                        value = tr("Modo completo", "Full mode"),
                         onOpen = { showExperienceModeConfirmation = true }
                     )
                 )
@@ -847,8 +848,8 @@ internal fun NetworkSettingsContent(
     if (askSpeed) {
         val choices = (ConnectionSpeed.CHOICES + megabits).distinct().sorted()
         SettingsSingleChoiceDialog(
-            title = "Velocidad de tu internet",
-            subtitle = "La que pagas o la que te salió en la prueba.",
+            title = tr("Velocidad de tu internet", "Your internet speed"),
+            subtitle = tr("La que pagas o la que te salió en la prueba.", "The one you pay for or the one the test gave you."),
             options = choices.map { SettingsPickerOption(it, "$it Mbps", speedMeaning(it)) },
             selectedValue = megabits,
             onOptionSelected = {
@@ -884,11 +885,11 @@ internal fun NetworkSettingsContent(
 
 /** What can be watched without stops with that speed. */
 private fun speedMeaning(megabits: Int): String = when {
-    megabits < 15 -> "Alcanza para 720p y 1080p ligero"
-    megabits < 25 -> "Alcanza para 1080p normal"
-    megabits < 45 -> "Alcanza para casi todo el 1080p"
-    megabits < 90 -> "Alcanza para 1080p pesado y 4K ligero"
-    else -> "Alcanza para casi cualquier archivo"
+    megabits < 15 -> tr("Alcanza para 720p y 1080p ligero", "Enough for 720p and light 1080p")
+    megabits < 25 -> tr("Alcanza para 1080p normal", "Enough for normal 1080p")
+    megabits < 45 -> tr("Alcanza para casi todo el 1080p", "Enough for almost all 1080p")
+    megabits < 90 -> tr("Alcanza para 1080p pesado y 4K ligero", "Enough for heavy 1080p and light 4K")
+    else -> tr("Alcanza para casi cualquier archivo", "Enough for almost any file")
 }
 
 @Composable

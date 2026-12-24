@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.core.util.tr
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -1889,9 +1890,9 @@ internal fun MetaDetailsContent(
         isLoading = isEpisodeRatingsLoading
     )
     val moreLikeThisNote = when (moreLikeThisSource) {
-        MoreLikeThisSource.TMDB -> "Según TMDB"
-        MoreLikeThisSource.TRAKT -> "Según Trakt"
-        MoreLikeThisSource.SIMKL -> "Según Simkl"
+        MoreLikeThisSource.TMDB -> tr("Según TMDB", "From TMDB")
+        MoreLikeThisSource.TRAKT -> tr("Según Trakt", "From Trakt")
+        MoreLikeThisSource.SIMKL -> tr("Según Simkl", "From Simkl")
         null -> null
     }
     val showSeasonTabs = isSeries && seasons.isNotEmpty() &&
@@ -2413,7 +2414,7 @@ internal fun MetaDetailsContent(
                 if (!hasMoreLikeThisSection) return
                 item(key = "more_like_this", contentType = "horizontal_row") {
                     DetailPosterRow(
-                        title = "Parecidos",
+                        title = tr("Parecidos", "More like this"),
                         note = moreLikeThisNote,
                         items = moreLikeThis,
                         listState = moreLikeThisListState,
@@ -2439,7 +2440,7 @@ internal fun MetaDetailsContent(
                 if (collection.isEmpty()) return
                 item(key = "collection_section", contentType = "horizontal_row") {
                     DetailPosterRow(
-                        title = collectionName ?: "De la misma saga",
+                        title = collectionName ?: tr("De la misma saga", "From the same saga"),
                         items = collection,
                         listState = collectionListState,
                         cornerRadius = posterCardCornerRadiusDp.dp,
@@ -2466,7 +2467,7 @@ internal fun MetaDetailsContent(
                 item(key = if (isNetwork) "networks" else "production", contentType = "horizontal_row") {
                     val restoring = pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK
                     CompanyLogosSection(
-                        title = if (isNetwork) "Dónde se emite" else "Quién la produce",
+                        title = if (isNetwork) tr("Dónde se emite", "Where it airs") else tr("Quién la produce", "Produced by"),
                         companies = companies,
                         listState = if (isNetwork) networkLogosListState else productionLogosListState,
                         restoreCompanyId = if (!childOverlayVisible && restoring) pendingRestoreCompanyId else null,
@@ -2838,7 +2839,7 @@ private fun TrailerNotice(visible: Boolean, logo: String?, title: String?, modif
                 )
             }
             Text(
-                text = "Presiona Atrás para salir del tráiler",
+                text = tr("Presiona Atrás para salir del tráiler", "Press Back to leave the trailer"),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.85f)
             )

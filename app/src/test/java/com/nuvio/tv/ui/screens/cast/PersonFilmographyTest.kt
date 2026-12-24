@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.cast
 
+import com.nuvio.tv.LocaleCache
+import com.nuvio.tv.SpokenLanguage
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PersonCredit
@@ -7,9 +9,13 @@ import com.nuvio.tv.domain.model.PosterShape
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Rule
 import org.junit.Test
 
 class PersonFilmographyTest {
+    @get:Rule
+    val language = SpokenLanguage("es-PE")
+
     private val today = LocalDate.of(2026, 12, 24)
 
     private fun credit(
@@ -28,6 +34,16 @@ class PersonFilmographyTest {
         ),
         department = job, roles = emptyList(), date = date, rating = rating, votes = votes, popularity = popularity
     )
+
+    @Test
+    fun `says the same in english`() {
+        LocaleCache.localeTag = "en"
+
+        assertEquals("Filmography", PersonTab.FILMOGRAPHY.title)
+        assertEquals("Newest", PersonOrder.NEWEST.title)
+        assertEquals("Directing", personJobName("Directing"))
+        assertEquals("December 27, 1995 (30 years old)", personBirth("1995-12-27", null, java.time.LocalDate.of(2026, 12, 24)))
+    }
 
     private fun List<PersonCredit>.ids() = map { it.item.id.removePrefix("tmdb:").toInt() }
 

@@ -5,6 +5,7 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.util.tr
 import android.graphics.RectF
 import android.text.format.DateFormat
 import android.util.Log
@@ -2734,8 +2735,8 @@ private fun PlayerControlsOverlay(
     val nowTitle = when {
         // The skip button is where the title goes.
         uiState.activeSkipInterval != null -> null
-        hasEpisode && episodeTitle != null -> "Episodio $episode. $episodeTitle"
-        hasEpisode -> listOfNotNull(uiState.contentName ?: uiState.title, "Episodio $episode").joinToString(". ")
+        hasEpisode && episodeTitle != null -> tr("Episodio $episode. $episodeTitle", "Episode $episode. $episodeTitle")
+        hasEpisode -> listOfNotNull(uiState.contentName ?: uiState.title, tr("Episodio $episode", "Episode $episode")).joinToString(". ")
         else -> uiState.title
     }
     val isLive = timeline.value.isLive
@@ -2766,66 +2767,66 @@ private fun PlayerControlsOverlay(
             toggleMore = onToggleMoreActions,
             more = listOfNotNull(
                 KaiMoreAction(
-                    KaiMoreIcons.Sources, "Fuentes",
-                    "Cambia a otro enlace de este mismo video sin salir",
+                    KaiMoreIcons.Sources, tr("Fuentes", "Sources"),
+                    tr("Cambia a otro enlace de este mismo video sin salir", "Switches to another link of this same video without leaving"),
                     onClick = onShowSourcesPanel
                 ),
                 KaiMoreAction(
-                    KaiMoreIcons.Chapters, "Capítulos",
-                    "Salta a una parte del video: la apertura, una escena o el final",
+                    KaiMoreIcons.Chapters, tr("Capítulos", "Chapters"),
+                    tr("Salta a una parte del video: la apertura, una escena o el final", "Jumps to a part of the video: the opening, a scene or the ending"),
                     onClick = onShowChaptersPanel
                 ).takeIf { uiState.chapters.isNotEmpty() && !isLive },
                 KaiMoreAction(
-                    KaiMoreIcons.Speed, "Velocidad",
-                    "Reproduce más lento o más rápido, con la voz en su tono",
+                    KaiMoreIcons.Speed, tr("Velocidad", "Speed"),
+                    tr("Reproduce más lento o más rápido, con la voz en su tono", "Plays slower or faster, with the voice at its normal pitch"),
                     onClick = onShowSpeedDialog
                 ),
                 KaiMoreAction(
-                    KaiMoreIcons.Aspect, "Pantalla",
-                    "Cambia cómo llena la tele: original, sin bordes, estirada o con zoom",
+                    KaiMoreIcons.Aspect, tr("Pantalla", "Screen"),
+                    tr("Cambia cómo llena la tele: original, sin bordes, estirada o con zoom", "Changes how it fills the TV: original, no bars, stretched or zoomed"),
                     onClick = onToggleAspectRatio
                 ),
                 KaiMoreAction(
-                    KaiMoreIcons.Timing, "Sincronía",
-                    "Adelanta o atrasa los subtítulos cuando no van con la voz",
+                    KaiMoreIcons.Timing, tr("Sincronía", "Sync"),
+                    tr("Adelanta o atrasa los subtítulos cuando no van con la voz", "Moves the subtitles earlier or later when they do not match the voice"),
                     onClick = { viewModel.onEvent(PlayerEvent.OnShowSubtitleDelayOverlay) }
                 ),
                 KaiMoreAction(
-                    KaiMoreIcons.Disc, "Disco",
-                    "Abre otro video del mismo disco, como los extras",
+                    KaiMoreIcons.Disc, tr("Disco", "Disc"),
+                    tr("Abre otro video del mismo disco, como los extras", "Opens another video of the same disc, such as the extras"),
                     onClick = onShowDiscTitles
                 ).takeIf {
                     uiState.discTitles.size > 1 && uiState.internalPlayerEngine != InternalPlayerEngine.MVP_PLAYER
                 },
                 onShowPartyPanel?.let {
                     KaiMoreAction(
-                        KaiMoreIcons.Party, "Juntos",
-                        "Mira esto al mismo tiempo que otra persona en su casa",
+                        KaiMoreIcons.Party, tr("Juntos", "Together"),
+                        tr("Mira esto al mismo tiempo que otra persona en su casa", "Watch this at the same time as someone else at their home"),
                         onClick = it
                     )
                 },
                 KaiMoreAction(
-                    KaiMoreIcons.Engine, "Motor",
+                    KaiMoreIcons.Engine, tr("Motor", "Engine"),
                     if (uiState.internalPlayerEngine == InternalPlayerEngine.MVP_PLAYER) {
-                        "Ahora usa mpv. Cambia a ExoPlayer si va lento o se corta"
+                        tr("Ahora usa mpv. Cambia a ExoPlayer si va lento o se corta", "Now using mpv. Switch to ExoPlayer if it is slow or stutters")
                     } else {
-                        "Ahora usa ExoPlayer. Cambia a mpv si se ve o se oye mal"
+                        tr("Ahora usa ExoPlayer. Cambia a mpv si se ve o se oye mal", "Now using ExoPlayer. Switch to mpv if it looks or sounds wrong")
                     },
                     onClick = { showEngineSwitchConfirm = true }
                 ),
                 onOpenInExternalPlayer?.let {
                     KaiMoreAction(
-                        KaiMoreIcons.OtherApp, "Otra app",
-                        "Abre este video en VLC, MX Player u otro que tengas",
+                        KaiMoreIcons.OtherApp, tr("Otra app", "Another app"),
+                        tr("Abre este video en VLC, MX Player u otro que tengas", "Opens this video in VLC, MX Player or another one you have"),
                         onClick = it
                     )
                 },
                 KaiMoreAction(
-                    KaiMoreIcons.Report, "Informar",
+                    KaiMoreIcons.Report, tr("Informar", "Report"),
                     if (reportCodeVisible && !uiState.playbackIssueReportId.isNullOrBlank()) {
-                        "Informe enviado. Código ${uiState.playbackIssueReportId}"
+                        tr("Informe enviado. Código ${uiState.playbackIssueReportId}", "Report sent. Code ${uiState.playbackIssueReportId}")
                     } else {
-                        "Envía un informe de este fallo a los creadores de Nuvio"
+                        tr("Envía un informe de este fallo a los creadores de Nuvio", "Sends a report of this failure to the makers of Nuvio")
                     },
                     enabled = uiState.playbackIssueReportStatus != PlaybackIssueReportStatus.Sending &&
                         uiState.playbackIssueReportStatus != PlaybackIssueReportStatus.Sent,
@@ -2885,8 +2886,8 @@ private fun PlayerUiState.pauseInfo(): KaiPauseInfo {
         logo = logo,
         facts = listOfNotNull(
             releaseYear?.takeIf { it.isNotBlank() },
-            currentSeason?.takeIf { isEpisode }?.let { "Temporada $it" },
-            currentEpisode?.takeIf { isEpisode }?.let { "Episodio $it" }
+            currentSeason?.takeIf { isEpisode }?.let { tr("Temporada $it", "Season $it") },
+            currentEpisode?.takeIf { isEpisode }?.let { tr("Episodio $it", "Episode $it") }
         ),
         episodeTitle = currentEpisodeTitle?.takeIf { isEpisode },
         description = description,

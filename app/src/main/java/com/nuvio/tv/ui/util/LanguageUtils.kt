@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.util
 
+import com.nuvio.tv.core.util.tr
 import android.content.Context
 import com.nuvio.tv.R
 import java.util.Locale
@@ -291,7 +292,7 @@ private fun resolveLanguageCodeToName(code: String): String {
             if (displayName.contains("419")) {
                 val langName = locale.getDisplayLanguage(Locale.getDefault())
                     .replaceFirstChar { it.uppercase() }
-                "$langName (Latinoamérica)"
+                tr("$langName (Latinoamérica)", "$langName (Latin America)")
             } else {
                 displayName
             }

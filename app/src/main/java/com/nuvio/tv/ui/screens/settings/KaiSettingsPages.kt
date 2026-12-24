@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.util.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -69,21 +70,21 @@ internal fun ProfileSettingsContent(
 ) {
     val entry = if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester) else Modifier
     SettingsScroll(
-        title = "Perfil",
-        explanation = "Tu cuenta de Nuvio y las personas que usan esta TV."
+        title = tr("Perfil", "Profile"),
+        explanation = tr("Tu cuenta de Nuvio y las personas que usan esta TV.", "Your Nuvio account and the people who use this TV.")
     ) {
         if (isPrimaryProfile) {
             AccountSection(entry = entry, onSignIn = onSignIn)
             SettingsActionRow(
-                title = "Perfiles",
-                subtitle = "Agrega a tu familia, cambia el nombre, la foto o el PIN de cada uno, o borra un perfil. Cada perfil guarda aparte su lista y lo que va viendo.",
+                title = tr("Perfiles", "Profiles"),
+                subtitle = tr("Agrega a tu familia, cambia el nombre, la foto o el PIN de cada uno, o borra un perfil. Cada perfil guarda aparte su lista y lo que va viendo.", "Add your family, change the name, picture or PIN of each one, or delete a profile. Each profile keeps its own list and what it is watching."),
                 leadingIcon = Icons.Outlined.ManageAccounts,
                 onClick = onManageProfiles
             )
         } else {
             SettingsActionRow(
-                title = "Cuenta y perfiles",
-                subtitle = "Se cambian desde el perfil principal de esta TV. Entra con ese perfil para editarlos.",
+                title = tr("Cuenta y perfiles", "Account and profiles"),
+                subtitle = tr("Se cambian desde el perfil principal de esta TV. Entra con ese perfil para editarlos.", "They are changed from the main profile of this TV. Switch to that profile to edit them."),
                 leadingIcon = Icons.Outlined.ManageAccounts,
                 onClick = {},
                 modifier = entry
@@ -91,8 +92,8 @@ internal fun ProfileSettingsContent(
         }
         if (onOpenWatchParty != null) {
             SettingsActionRow(
-                title = "Ver en grupo",
-                subtitle = "Pon la misma película con otra persona, cada quien en su casa: si uno pausa o adelanta, a los demás les pasa lo mismo.",
+                title = tr("Ver en grupo", "Watch together"),
+                subtitle = tr("Pon la misma película con otra persona, cada quien en su casa: si uno pausa o adelanta, a los demás les pasa lo mismo.", "Play the same movie with someone else, each at home: when one pauses or skips, it happens to everyone."),
                 leadingIcon = Icons.Outlined.Groups,
                 onClick = onOpenWatchParty
             )
@@ -109,23 +110,23 @@ private fun AccountSection(entry: Modifier, onSignIn: () -> Unit, viewModel: Acc
         is AuthState.FullAccount -> {
             AccountCard(email = auth.email, overview = uiState.syncOverview, loading = uiState.isSyncOverviewLoading)
             SettingsActionRow(
-                title = "Cerrar sesión",
-                subtitle = "Tu biblioteca y tu progreso siguen guardados en tu cuenta. En esta TV dejan de actualizarse hasta que vuelvas a entrar.",
+                title = tr("Cerrar sesión", "Sign out"),
+                subtitle = tr("Tu biblioteca y tu progreso siguen guardados en tu cuenta. En esta TV dejan de actualizarse hasta que vuelvas a entrar.", "Your library and progress stay in your account. This TV stops updating them until you sign in again."),
                 leadingIcon = Icons.AutoMirrored.Outlined.Logout,
                 onClick = { askSignOut = true },
                 modifier = entry
             )
         }
         AuthState.SignedOut -> SettingsActionRow(
-            title = "Iniciar sesión",
-            subtitle = "Entra con la misma cuenta de Nuvio que usas en el celular y aquí aparecen tus perfiles, tus complementos, tu biblioteca y lo que estabas viendo.",
+            title = tr("Iniciar sesión", "Sign in"),
+            subtitle = tr("Entra con la misma cuenta de Nuvio que usas en el celular y aquí aparecen tus perfiles, tus complementos, tu biblioteca y lo que estabas viendo.", "Sign in with the same Nuvio account you use on your phone and your profiles, add-ons, library and what you were watching show up here."),
             leadingIcon = Icons.Outlined.VpnKey,
             onClick = onSignIn,
             modifier = entry
         )
         else -> SettingsActionRow(
-            title = "Revisando tu cuenta",
-            subtitle = "Un momento, estoy viendo si ya hay una sesión abierta en esta TV.",
+            title = tr("Revisando tu cuenta", "Checking your account"),
+            subtitle = tr("Un momento, estoy viendo si ya hay una sesión abierta en esta TV.", "One moment, checking whether this TV is already signed in."),
             leadingIcon = Icons.Outlined.PersonOutline,
             onClick = {},
             modifier = entry
@@ -136,18 +137,18 @@ private fun AccountSection(entry: Modifier, onSignIn: () -> Unit, viewModel: Acc
         LaunchedEffect(Unit) { stay.requestFocusAfterFrames() }
         NuvioDialog(
             onDismiss = { askSignOut = false },
-            title = "¿Cerrar la sesión?",
-            subtitle = "No se borra nada de tu cuenta. Para volver a ver aquí tus cosas tendrás que entrar de nuevo."
+            title = tr("¿Cerrar la sesión?", "Sign out?"),
+            subtitle = tr("No se borra nada de tu cuenta. Para volver a ver aquí tus cosas tendrás que entrar de nuevo.", "Nothing is deleted from your account. To see your things here again you will have to sign in.")
         ) {
             SettingsDialogActionRow {
                 SettingsDialogActionButton(
-                    text = "Quedarme",
+                    text = tr("Quedarme", "Stay"),
                     onClick = { askSignOut = false },
                     primary = true,
                     modifier = Modifier.focusRequester(stay)
                 )
                 SettingsDialogActionButton(
-                    text = "Cerrar sesión",
+                    text = tr("Cerrar sesión", "Sign out"),
                     onClick = {
                         viewModel.signOut()
                         askSignOut = false
@@ -173,7 +174,7 @@ private fun AccountCard(email: String, overview: SyncOverview?, loading: Boolean
         Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = ink, modifier = Modifier.size(26.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = "Sesión iniciada",
+                text = tr("Sesión iniciada", "Signed in"),
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                 color = ink
             )
@@ -187,13 +188,13 @@ private fun AccountCard(email: String, overview: SyncOverview?, loading: Boolean
             Text(
                 text = when {
                     overview != null -> listOf(
-                        "${overview.totalAddons} complementos",
-                        "${overview.totalLibrary} en la biblioteca",
-                        "${overview.totalWatchProgress} a medio ver",
-                        "${overview.totalWatchedItems} vistos"
+                        tr("${overview.totalAddons} complementos", "${overview.totalAddons} add-ons"),
+                        tr("${overview.totalLibrary} en la biblioteca", "${overview.totalLibrary} in the library"),
+                        tr("${overview.totalWatchProgress} a medio ver", "${overview.totalWatchProgress} half watched"),
+                        tr("${overview.totalWatchedItems} vistos", "${overview.totalWatchedItems} watched")
                     ).joinToString("  ·  ")
-                    loading -> "Contando lo que tienes guardado…"
-                    else -> "Tus cosas se guardan solas en tu cuenta."
+                    loading -> tr("Contando lo que tienes guardado…", "Counting what you have saved…")
+                    else -> tr("Tus cosas se guardan solas en tu cuenta.", "Your things are saved to your account by themselves.")
                 },
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                 color = ink.copy(alpha = 0.7f)
@@ -209,8 +210,8 @@ internal fun CloudSettingsContent(initialFocusRequester: FocusRequester?) {
         add(
             SettingsPage(
                 id = "debrid",
-                name = "TorBox y servicios parecidos",
-                explanation = "Conecta TorBox, Real-Debrid, Premiumize y otros para ver las fuentes sin esperar a que se descarguen, y elige cómo se ordenan.",
+                name = tr("TorBox y servicios parecidos", "TorBox and similar services"),
+                explanation = tr("Conecta TorBox, Real-Debrid, Premiumize y otros para ver las fuentes sin esperar a que se descarguen, y elige cómo se ordenan.", "Connect TorBox, Real-Debrid, Premiumize and others to play sources without waiting for a download, and choose how they are sorted."),
                 icon = Icons.Outlined.CloudQueue,
                 whole = true
             ) { requester -> DebridSettingsContent(initialFocusRequester = requester) }
@@ -218,8 +219,8 @@ internal fun CloudSettingsContent(initialFocusRequester: FocusRequester?) {
         add(
             SettingsPage(
                 id = "servers",
-                name = "Mis nubes y servidores",
-                explanation = "Google Drive, TeraBox, WebDAV, Plex, Jellyfin y otros. Lo que tengas ahí aparece como una fuente más de cada episodio.",
+                name = tr("Mis nubes y servidores", "My clouds and servers"),
+                explanation = tr("Google Drive, TeraBox, WebDAV, Plex, Jellyfin y otros. Lo que tengas ahí aparece como una fuente más de cada episodio.", "Google Drive, TeraBox, WebDAV, Plex, Jellyfin and others. What you have there shows as one more source of each episode."),
                 icon = Icons.Outlined.Dns,
                 whole = true
             ) { requester -> ServersPages(requester) }
@@ -228,15 +229,15 @@ internal fun CloudSettingsContent(initialFocusRequester: FocusRequester?) {
             SettingsPage(
                 id = "usenet",
                 name = "Usenet",
-                explanation = "Para quien paga un proveedor de Usenet: pon tu servidor y tu buscador y la app baja y reproduce sola, sin complementos.",
+                explanation = tr("Para quien paga un proveedor de Usenet: pon tu servidor y tu buscador y la app baja y reproduce sola, sin complementos.", "For those who pay for a Usenet provider: enter your server and your indexer and the app downloads and plays by itself, without add-ons."),
                 icon = Icons.Outlined.Newspaper,
                 whole = true
             ) { requester -> UsenetSettingsContent(initialFocusRequester = requester) }
         )
     }
     SettingsPages(
-        title = "TorBox y nube",
-        explanation = "De dónde salen los videos además de los complementos.",
+        title = tr("TorBox y nube", "TorBox and cloud"),
+        explanation = tr("De dónde salen los videos además de los complementos.", "Where videos come from besides the add-ons."),
         pages = pages,
         initialFocusRequester = initialFocusRequester
     )
@@ -284,37 +285,37 @@ internal fun PhoneSettingsContent(
     val fontImport by fonts.importState.collectAsStateWithLifecycle()
     var showLogs by remember { mutableStateOf(false) }
     SettingsScroll(
-        title = "Mi celular",
-        explanation = "Pasa cosas del celular a la TV. Los dos tienen que estar en el mismo Wi-Fi: sale un código, le apuntas la cámara y se abre una página."
+        title = tr("Mi celular", "My phone"),
+        explanation = tr("Pasa cosas del celular a la TV. Los dos tienen que estar en el mismo Wi-Fi: sale un código, le apuntas la cámara y se abre una página.", "Send things from your phone to the TV. Both have to be on the same Wi-Fi: a code shows, you point the camera at it and a page opens.")
     ) {
         SettingsActionRow(
-            title = "Enviar subtítulos",
-            subtitle = "Elige los archivos .ass o .srt en el celular y quedan guardados en la TV. La app los propone sola cuando veas ese episodio.",
+            title = tr("Enviar subtítulos", "Send subtitles"),
+            subtitle = tr("Elige los archivos .ass o .srt en el celular y quedan guardados en la TV. La app los propone sola cuando veas ese episodio.", "Choose the .ass or .srt files on your phone and they are saved on the TV. The app suggests them by itself when you watch that episode."),
             leadingIcon = Icons.Outlined.Subtitles,
             onClick = folders::startPhoneUpload,
             modifier = if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester) else Modifier
         )
         SettingsActionRow(
-            title = "Enviar letras",
-            subtitle = "Manda las fuentes (.ttf o .otf) que usan los subtítulos de los fansubs, para que los carteles y el karaoke se vean como deben.",
+            title = tr("Enviar letras", "Send fonts"),
+            subtitle = tr("Manda las fuentes (.ttf o .otf) que usan los subtítulos de los fansubs, para que los carteles y el karaoke se vean como deben.", "Send the fonts (.ttf or .otf) that fansub subtitles use, so signs and karaoke look as they should."),
             leadingIcon = Icons.Outlined.FontDownload,
             onClick = fonts::startImport
         )
         SettingsActionRow(
-            title = "Conectar una carpeta de mi celular o mi nube",
-            subtitle = "Con una app como Round Sync, tu celular comparte una carpeta por WebDAV y la TV lee de ahí los videos, subtítulos y letras. También sirve para entrar a TeraBox y Google Drive.",
+            title = tr("Conectar una carpeta de mi celular o mi nube", "Connect a folder of my phone or my cloud"),
+            subtitle = tr("Con una app como Round Sync, tu celular comparte una carpeta por WebDAV y la TV lee de ahí los videos, subtítulos y letras. También sirve para entrar a TeraBox y Google Drive.", "With an app such as Round Sync, your phone shares a folder over WebDAV and the TV reads videos, subtitles and fonts from it. It also works to sign in to TeraBox and Google Drive."),
             leadingIcon = Icons.Outlined.FolderShared,
             onClick = { cloud.startSetup(CloudSetupMode.ACCOUNTS) }
         )
         SettingsActionRow(
-            title = "Instalar complementos",
-            subtitle = "Pega la dirección del complemento en el celular en vez de escribirla con el control. Se hace desde la lista de complementos.",
+            title = tr("Instalar complementos", "Install add-ons"),
+            subtitle = tr("Pega la dirección del complemento en el celular en vez de escribirla con el control. Se hace desde la lista de complementos.", "Paste the add-on address on your phone instead of typing it with the remote. It is done from the list of add-ons."),
             leadingIcon = Icons.Outlined.Extension,
             onClick = onNavigateToAddons
         )
         SettingsActionRow(
-            title = "Leer el diagnóstico en el celular",
-            subtitle = "Abre los registros de la app: dentro hay un botón que los muestra en el celular, para leerlos cómodo o enviarlos si algo falla.",
+            title = tr("Leer el diagnóstico en el celular", "Read the diagnostics on my phone"),
+            subtitle = tr("Abre los registros de la app: dentro hay un botón que los muestra en el celular, para leerlos cómodo o enviarlos si algo falla.", "Opens the app logs: a button inside shows them on your phone, to read them comfortably or send them if something fails."),
             leadingIcon = Icons.Outlined.BugReport,
             onClick = { showLogs = true }
         )
@@ -323,10 +324,10 @@ internal fun PhoneSettingsContent(
     if (fontImport.isActive) {
         Dialog(onDismissRequest = fonts::stopImport, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             KaiQrPage(
-                title = "Enviar letras a la TV",
+                title = tr("Enviar letras a la TV", "Send fonts to the TV"),
                 steps = listOf(
-                    "Con el celular en el mismo Wi-Fi, apunta la cámara al código.",
-                    "Elige el archivo de la letra (.ttf o .otf). La nueva letra queda puesta en tus subtítulos."
+                    tr("Con el celular en el mismo Wi-Fi, apunta la cámara al código.", "With your phone on the same Wi-Fi, point the camera at the code."),
+                    tr("Elige el archivo de la letra (.ttf o .otf). La nueva letra queda puesta en tus subtítulos.", "Choose the font file (.ttf or .otf). The new font is set for your subtitles.")
                 ),
                 qr = fontImport.qrCodeBitmap,
                 address = fontImport.serverUrl,
@@ -349,14 +350,14 @@ internal fun AddonsSettingsContent(
     initialFocusRequester: FocusRequester?
 ) {
     SettingsPages(
-        title = "Complementos",
-        explanation = "Los complementos traen los catálogos, las fuentes para ver y los subtítulos. Sin ellos la app no tiene qué mostrar.",
+        title = tr("Complementos", "Add-ons"),
+        explanation = tr("Los complementos traen los catálogos, las fuentes para ver y los subtítulos. Sin ellos la app no tiene qué mostrar.", "Add-ons bring the catalogs, the sources and the subtitles. Without them the app has nothing to show."),
         pages = buildList {
             add(
                 SettingsPage(
                     id = "addons",
-                    name = "Mis complementos",
-                    explanation = "Mira los que tienes, instala otro, apaga el que no uses, cambia el orden y mide cuánto tarda en responder cada uno.",
+                    name = tr("Mis complementos", "My add-ons"),
+                    explanation = tr("Mira los que tienes, instala otro, apaga el que no uses, cambia el orden y mide cuánto tarda en responder cada uno.", "See the ones you have, install another, turn off the ones you do not use, change the order and measure how long each takes to answer."),
                     icon = Icons.Outlined.Extension,
                     onOpen = onNavigateToAddons
                 )
@@ -366,7 +367,7 @@ internal fun AddonsSettingsContent(
                     SettingsPage(
                         id = "plugins",
                         name = "Plugins",
-                        explanation = "Buscadores de fuentes que corren dentro de la TV, sin servidor. Gastan más memoria que un complemento: en esta TV conviene tener pocos.",
+                        explanation = tr("Buscadores de fuentes que corren dentro de la TV, sin servidor. Gastan más memoria que un complemento: en esta TV conviene tener pocos.", "Source finders that run inside the TV, without a server. They use more memory than an add-on: on this TV it is better to have few."),
                         icon = Icons.Outlined.Power,
                         onOpen = onNavigateToPlugins
                     )

@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.core.util.tr
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -47,7 +48,7 @@ fun SourceStatusFilterChip(
     }
 
     KaiPill(
-        text = if (isError) "$name, sin respuesta" else name,
+        text = if (isError) tr("$name, sin respuesta", "$name, no answer") else name,
         onClick = { if (isSelectable) onClick() },
         selected = isSelected,
         solidOnFocus = isSelectable,

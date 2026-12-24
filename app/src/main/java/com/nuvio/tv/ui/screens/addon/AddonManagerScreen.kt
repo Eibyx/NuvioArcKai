@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.addon
 
+import com.nuvio.tv.core.util.tr
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -266,15 +267,15 @@ fun AddonManagerScreen(
     }
     val onlyCollections = webConfigMode == com.nuvio.tv.core.server.AddonWebConfigMode.COLLECTIONS_ONLY
     val qrInstruction = if (onlyCollections) {
-        "Lee este código con tu celular y arma ahí tus colecciones."
+        tr("Lee este código con tu celular y arma ahí tus colecciones.", "Scan this code with your phone and build your collections there.")
     } else {
-        "Lee este código con tu celular. Ahí pegas el enlace del complemento, cambias el orden o quitas los que no uses."
+        tr("Lee este código con tu celular. Ahí pegas el enlace del complemento, cambias el orden o quitas los que no uses.", "Scan this code with your phone. There you can paste an add-on link, change the order or remove the ones you do not use.")
     }
 
     BackHandler { onBackPress() }
 
-    val defaultRefreshAddonsSubtitle = "Traer los cambios de mi cuenta"
-    val refreshedAddonsSubtitle = "Listo, ya está al día"
+    val defaultRefreshAddonsSubtitle = tr("Traer los cambios de mi cuenta", "Get the changes from my account")
+    val refreshedAddonsSubtitle = tr("Listo, ya está al día", "Done, all up to date")
     var refreshAddonsSubtitle by remember(defaultRefreshAddonsSubtitle) {
         mutableStateOf(defaultRefreshAddonsSubtitle)
     }
@@ -524,12 +525,12 @@ fun AddonManagerScreen(
                     if (showBuiltInHeader) {
                         Column {
                             Text(
-                                text = "Complementos",
+                                text = tr("Complementos", "Add-ons"),
                                 style = MaterialTheme.typography.headlineMedium.copy(fontSize = 26.sp, fontWeight = FontWeight.SemiBold),
                                 color = ink
                             )
                             Text(
-                                text = "De aquí salen los catálogos, las fuentes y los subtítulos. Mientras más tengas, más tarda cada búsqueda.",
+                                text = tr("De aquí salen los catálogos, las fuentes y los subtítulos. Mientras más tengas, más tarda cada búsqueda.", "Catalogs, sources and subtitles come from here. The more you have, the longer each search takes."),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
                                 color = ink.copy(alpha = 0.78f),
                                 modifier = Modifier.padding(top = 2.dp)
@@ -539,7 +540,7 @@ fun AddonManagerScreen(
 
                     if (viewModel.isReadOnly) {
                         Text(
-                            text = "Este perfil usa los complementos del perfil principal. Para cambiarlos entra con ese perfil.",
+                            text = tr("Este perfil usa los complementos del perfil principal. Para cambiarlos entra con ese perfil.", "This profile uses the add-ons of the main profile. Switch to that profile to change them."),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                             color = ink,
                             modifier = Modifier
@@ -556,7 +557,7 @@ fun AddonManagerScreen(
                             KaiTextField(
                                 value = uiState.installUrl,
                                 onValueChange = viewModel::onInstallUrlChange,
-                                hint = "Escribe o pega el enlace del complemento",
+                                hint = tr("Escribe o pega el enlace del complemento", "Type or paste the add-on link"),
                                 icon = Icons.Rounded.Link,
                                 keyboardType = KeyboardType.Uri,
                                 focusRequester = surfaceFocusRequester,
@@ -567,7 +568,7 @@ fun AddonManagerScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             KaiPill(
-                                text = if (uiState.isInstalling) "Instalando…" else "Instalar",
+                                text = if (uiState.isInstalling) tr("Instalando…", "Installing…") else tr("Instalar", "Install"),
                                 icon = Icons.Rounded.Add,
                                 height = 46.dp,
                                 fontSize = 14.sp,
@@ -594,11 +595,11 @@ fun AddonManagerScreen(
                         add { place ->
                             AddonActionCard(
                                 icon = Icons.Rounded.PhoneAndroid,
-                                name = if (onlyCollections) "Armar desde mi celular" else "Instalar desde mi celular",
+                                name = if (onlyCollections) tr("Armar desde mi celular", "Build from my phone") else tr("Instalar desde mi celular", "Install from my phone"),
                                 explanation = if (onlyCollections) {
-                                    "Arma tus colecciones con un código QR."
+                                    tr("Arma tus colecciones con un código QR.", "Build your collections with a QR code.")
                                 } else {
-                                    "Con un código QR. Es lo más fácil para enlaces largos."
+                                    tr("Con un código QR. Es lo más fácil para enlaces largos.", "With a QR code. The easiest way for long links.")
                                 },
                                 onClick = { viewModel.startQrMode(webConfigMode) },
                                 onFocus = { isFocused ->
@@ -613,8 +614,8 @@ fun AddonManagerScreen(
                             add { place ->
                                 AddonActionCard(
                                     icon = Icons.Rounded.Speed,
-                                    name = if (measuring != null) "Midiendo ${measuring!!.first} de ${measuring!!.second}" else "Medir velocidad",
-                                    explanation = "Prueba cuánto tarda cada uno en traer fuentes. Así ves cuál te demora.",
+                                    name = if (measuring != null) tr("Midiendo ${measuring!!.first} de ${measuring!!.second}", "Measuring ${measuring!!.first} of ${measuring!!.second}") else tr("Medir velocidad", "Measure speed"),
+                                    explanation = tr("Prueba cuánto tarda cada uno en traer fuentes. Así ves cuál te demora.", "Checks how long each one takes to bring sources, so you see which one slows you down."),
                                     onClick = {
                                         if (measuring != null) speedViewModel.stop()
                                         else speedViewModel.measure(uiState.installedAddons.filter { it.enabled })
@@ -628,8 +629,8 @@ fun AddonManagerScreen(
                             add { place ->
                                 AddonActionCard(
                                     icon = Icons.Rounded.SwapVert,
-                                    name = "Filas del inicio",
-                                    explanation = "Elige qué catálogos se ven en el inicio y en qué orden.",
+                                    name = tr("Filas del inicio", "Home rows"),
+                                    explanation = tr("Elige qué catálogos se ven en el inicio y en qué orden.", "Choose which catalogs show on Home and in what order."),
                                     onClick = {
                                         restoreManageFromPhoneFocus = false
                                         pendingFocusRestore = AddonManagerFocusTarget.CatalogOrder
@@ -643,8 +644,8 @@ fun AddonManagerScreen(
                             add { place ->
                                 AddonActionCard(
                                     icon = Icons.Rounded.FolderSpecial,
-                                    name = "Colecciones",
-                                    explanation = "Junta varios catálogos en una tarjeta con su propia imagen.",
+                                    name = tr("Colecciones", "Collections"),
+                                    explanation = tr("Junta varios catálogos en una tarjeta con su propia imagen.", "Put several catalogs in one card with its own image."),
                                     onClick = {
                                         restoreManageFromPhoneFocus = false
                                         pendingFocusRestore = AddonManagerFocusTarget.Collections
@@ -674,9 +675,9 @@ fun AddonManagerScreen(
                     ) {
                         KaiHeading(
                             text = when (val count = addonOrderKeys.size) {
-                                0 -> "Instalados"
-                                1 -> "1 instalado"
-                                else -> "$count instalados"
+                                0 -> tr("Instalados", "Installed")
+                                1 -> tr("1 instalado", "1 installed")
+                                else -> tr("$count instalados", "$count installed")
                             }
                         )
                         if (uiState.isLoading && uiState.installedAddons.isEmpty()) {
@@ -704,7 +705,7 @@ fun AddonManagerScreen(
 
                     if (addonOrderKeys.isEmpty() && !uiState.isLoading) {
                         Text(
-                            text = "Todavía no tienes ninguno. Instala uno con su enlace o desde tu celular para empezar a ver.",
+                            text = tr("Todavía no tienes ninguno. Instala uno con su enlace o desde tu celular para empezar a ver.", "You do not have any yet. Install one with its link or from your phone to start watching."),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
                             color = ink.copy(alpha = 0.8f)
                         )
@@ -720,8 +721,8 @@ fun AddonManagerScreen(
                 is AddonRow.BuiltInUsenet -> AddonRowCard(
                     name = "Usenet",
                     logo = null,
-                    explanation = "Las fuentes de tus propios servidores de Usenet. Su lugar en la lista decide dónde salen.",
-                    gives = listOf("Fuentes"),
+                    explanation = tr("Las fuentes de tus propios servidores de Usenet. Su lugar en la lista decide dónde salen.", "Sources from your own Usenet servers. Their place in the list decides where they show."),
+                    gives = listOf(tr("Fuentes", "Sources")),
                     version = null,
                     speed = null,
                     enabled = row.usenet.enabled,
@@ -820,18 +821,18 @@ fun AddonManagerScreen(
             val name = addonsByUrl[addonUrl]?.displayName
             NuvioDialog(
                 onDismiss = dismissDeleteDialog,
-                title = if (name != null) "¿Quitar $name?" else "¿Quitar este complemento?",
-                subtitle = "Dejan de salir sus catálogos y sus fuentes, también en tus otros equipos con esta cuenta. Lo puedes instalar otra vez cuando quieras.",
+                title = if (name != null) tr("¿Quitar $name?", "Remove $name?") else tr("¿Quitar este complemento?", "Remove this add-on?"),
+                subtitle = tr("Dejan de salir sus catálogos y sus fuentes, también en tus otros equipos con esta cuenta. Lo puedes instalar otra vez cuando quieras.", "Its catalogs and sources stop showing, also on your other devices with this account. You can install it again whenever you want."),
                 suppressFirstKeyUp = false
             ) {
                 SettingsDialogActionRow {
                     SettingsDialogActionButton(
-                        text = "Dejarlo",
+                        text = tr("Dejarlo", "Keep it"),
                         onClick = dismissDeleteDialog,
                         modifier = Modifier.focusRequester(deleteDialogFocusRequester)
                     )
                     SettingsDialogActionButton(
-                        text = "Quitar",
+                        text = tr("Quitar", "Remove"),
                         primary = true,
                         onClick = {
                             val currentAddons = uiState.installedAddons
@@ -948,7 +949,7 @@ internal fun QrCodeOverlay(
     hasPendingChange: Boolean = false,
     status: String? = null,
     modifier: Modifier = Modifier,
-    title: String = "Sigue en tu celular"
+    title: String = tr("Sigue en tu celular", "Continue on your phone")
 ) {
     BackHandler { onClose() }
     KaiQrPage(
@@ -979,8 +980,8 @@ internal fun ConfirmAddonChangesDialog(
 
     NuvioDialog(
         onDismiss = onReject,
-        title = "¿Guardar los cambios de tu celular?",
-        subtitle = "Esto es lo que cambiaste. Si no eres tú, no lo aceptes.",
+        title = tr("¿Guardar los cambios de tu celular?", "Save the changes from your phone?"),
+        subtitle = tr("Esto es lo que cambiaste. Si no eres tú, no lo aceptes.", "This is what you changed. If it was not you, do not accept it."),
         width = 500.dp,
         suppressFirstKeyUp = false,
         contentSpacing = 12.dp
@@ -990,22 +991,22 @@ internal fun ConfirmAddonChangesDialog(
         val good = NuvioTheme.colors.Success
         val bad = NuvioTheme.colors.Error
         val lines = buildList {
-            if (added.isNotEmpty()) add(Triple("Se instalan", added.inWords(), good))
-            if (removed.isNotEmpty()) add(Triple("Se quitan", removed.inWords(), bad))
+            if (added.isNotEmpty()) add(Triple(tr("Se instalan", "To install"), added.inWords(), good))
+            if (removed.isNotEmpty()) add(Triple(tr("Se quitan", "To remove"), removed.inWords(), bad))
             if (pendingChange.enabledCatalogNames.isNotEmpty()) {
-                add(Triple("Vuelven al inicio", pendingChange.enabledCatalogNames.inWords(), good))
+                add(Triple(tr("Vuelven al inicio", "Back on Home"), pendingChange.enabledCatalogNames.inWords(), good))
             }
             if (pendingChange.disabledCatalogNames.isNotEmpty()) {
-                add(Triple("Ya no salen en el inicio", pendingChange.disabledCatalogNames.inWords(), bad))
+                add(Triple(tr("Ya no salen en el inicio", "No longer on Home"), pendingChange.disabledCatalogNames.inWords(), bad))
             }
-            if (pendingChange.catalogsReordered) add(Triple("Orden", "Las filas del inicio cambian de lugar", null))
+            if (pendingChange.catalogsReordered) add(Triple(tr("Orden", "Order"), tr("Las filas del inicio cambian de lugar", "The Home rows change places"), null))
             if (pendingChange.collectionsChanged) {
-                add(Triple("Colecciones", "Quedan ${pendingChange.proposedCollectionCount}, en lugar de las de ahora", null))
+                add(Triple(tr("Colecciones", "Collections"), tr("Quedan ${pendingChange.proposedCollectionCount}, en lugar de las de ahora", "${pendingChange.proposedCollectionCount} remain, instead of the current ones"), null))
             }
         }
         if (lines.isEmpty()) {
             Text(
-                text = "Todo queda como estaba.",
+                text = tr("Todo queda como estaba.", "Everything stays as it was."),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                 color = kaiInk().copy(alpha = 0.8f)
             )
@@ -1027,13 +1028,13 @@ internal fun ConfirmAddonChangesDialog(
             }
         }
         Text(
-            text = "En total quedan ${pendingChange.proposedUrls.size} complementos.",
+            text = tr("En total quedan ${pendingChange.proposedUrls.size} complementos.", "${pendingChange.proposedUrls.size} add-ons in total."),
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
             color = kaiInk().copy(alpha = 0.65f)
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             KaiPill(
-                text = if (pendingChange.isApplying) "Guardando…" else "Guardar",
+                text = if (pendingChange.isApplying) tr("Guardando…", "Saving…") else tr("Guardar", "Save"),
                 onClick = onConfirm,
                 enabled = !pendingChange.isApplying,
                 height = 40.dp,
@@ -1041,7 +1042,7 @@ internal fun ConfirmAddonChangesDialog(
                 modifier = Modifier.focusRequester(focusRequester)
             )
             KaiPill(
-                text = "No cambiar nada",
+                text = tr("No cambiar nada", "Change nothing"),
                 onClick = onReject,
                 enabled = !pendingChange.isApplying,
                 height = 40.dp,
@@ -1053,20 +1054,20 @@ internal fun ConfirmAddonChangesDialog(
 
 /** The address of an add-on can carry a key of its user, so only its site is ever shown. */
 private fun hostOf(url: String): String =
-    runCatching { java.net.URI(url).host }.getOrNull()?.removePrefix("www.") ?: "Un complemento"
+    runCatching { java.net.URI(url).host }.getOrNull()?.removePrefix("www.") ?: tr("Un complemento", "An add-on")
 
 private fun List<String>.inWords(): String =
-    if (size <= 6) joinToString(", ") else take(5).joinToString(", ") + " y ${size - 5} más"
+    if (size <= 6) joinToString(", ") else take(5).joinToString(", ") + tr(" y ${size - 5} más", " and ${size - 5} more")
 
 /** What an add-on brings, said in words. */
 private fun Addon.gives(): List<String> = buildList {
     val names = resources.map { it.name.lowercase() }
-    if ("stream" in names) add("Fuentes")
+    if ("stream" in names) add(tr("Fuentes", "Sources"))
     val shown = catalogs.count { !it.isSearchOnlyCatalog() }
-    if (shown == 1) add("1 catálogo") else if (shown > 1) add("$shown catálogos")
-    if ("meta" in names) add("Datos")
-    if ("subtitles" in names) add("Subtítulos")
-    if (catalogs.any { it.isSearchOnlyCatalog() }) add("Búsqueda")
+    if (shown == 1) add(tr("1 catálogo", "1 catalog")) else if (shown > 1) add(tr("$shown catálogos", "$shown catalogs"))
+    if ("meta" in names) add(tr("Datos", "Details"))
+    if ("subtitles" in names) add(tr("Subtítulos", "Subtitles"))
+    if (catalogs.any { it.isSearchOnlyCatalog() }) add(tr("Búsqueda", "Search"))
 }
 
 /**
@@ -1149,7 +1150,7 @@ private fun AddonRowCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (!enabled) AddonTag("Apagado", ink)
+                if (!enabled) AddonTag(tr("Apagado", "Off"), ink)
                 gives.forEach { AddonTag(it, ink) }
                 if (speed != null) AddonTag(speed.words(), ink, dot = speed.color())
             }
@@ -1157,14 +1158,14 @@ private fun AddonRowCard(
         if (!isReadOnly) {
             AddonToggle(
                 enabled = enabled,
-                label = if (enabled) "Apagar $name" else "Activar $name",
+                label = if (enabled) tr("Apagar $name", "Turn off $name") else tr("Activar $name", "Turn on $name"),
                 focusRequester = toggle,
                 onToggle = { if (actionsEnabled && !isMoving) onEnabledChange(!enabled) }
             )
             if (showReorder) {
                 KaiRound(
                     icon = if (isMoving) Icons.Rounded.Check else Icons.Rounded.SwapVert,
-                    name = if (isMoving) "Dejar aquí" else "Mover",
+                    name = if (isMoving) tr("Dejar aquí", "Leave here") else tr("Mover", "Move"),
                     selected = isMoving,
                     enabled = isMoving || (canMove && actionsEnabled),
                     onClick = if (isMoving) onConfirmMove else onStartMove
@@ -1173,7 +1174,7 @@ private fun AddonRowCard(
             if (onRemove != null) {
                 KaiRound(
                     icon = Icons.Rounded.DeleteOutline,
-                    name = "Quitar",
+                    name = tr("Quitar", "Remove"),
                     enabled = actionsEnabled && !isMoving,
                     onClick = onRemove,
                     modifier = if (removeFocusRequester != null) Modifier.focusRequester(removeFocusRequester) else Modifier
@@ -1256,10 +1257,10 @@ private fun AddonToggle(enabled: Boolean, label: String, focusRequester: FocusRe
 private fun AddonSpeed.words(): String {
     val time = millis?.let { "%.1f s".format(Locale("es"), it / 1000f) }
     return when (level) {
-        AddonSpeed.Level.FAST -> "Rápido, $time"
+        AddonSpeed.Level.FAST -> tr("Rápido, $time", "Fast, $time")
         AddonSpeed.Level.NORMAL -> "Normal, $time"
-        AddonSpeed.Level.SLOW -> "Lento, $time"
-        AddonSpeed.Level.SILENT -> "No responde"
+        AddonSpeed.Level.SLOW -> tr("Lento, $time", "Slow, $time")
+        AddonSpeed.Level.SILENT -> tr("No responde", "No answer")
     }
 }
 

@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.plugin
 
+import com.nuvio.tv.core.util.tr
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -760,11 +761,11 @@ private fun QrCodeOverlay(
 ) {
     BackHandler { onClose() }
     KaiQrPage(
-        title = "Agregar plugins desde tu celular",
+        title = tr("Agregar plugins desde tu celular", "Add plugins from your phone"),
         steps = listOf(
-            "Con el celular en el mismo Wi-Fi, apunta la cámara al código.",
-            "Pega la dirección del repositorio y toca guardar.",
-            "Aquí en la TV te pido confirmar el cambio."
+            tr("Con el celular en el mismo Wi-Fi, apunta la cámara al código.", "With your phone on the same Wi-Fi, point the camera at the code."),
+            tr("Pega la dirección del repositorio y toca guardar.", "Paste the address of the repository and tap save."),
+            tr("Aquí en la TV te pido confirmar el cambio.", "The TV then asks you to confirm the change.")
         ),
         qr = qrBitmap,
         address = serverUrl,

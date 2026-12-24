@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.util.tr
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Key
@@ -16,12 +17,12 @@ import com.nuvio.tv.data.local.TmdbKeyStore
 import com.nuvio.tv.ui.components.PhonePasteDialog
 import kotlinx.coroutines.launch
 
-private val KEY_PAGE = PastePage(
-    title = "Tu clave de TMDB",
-    help = "Es gratis. Entra a themoviedb.org con tu cuenta, abre Ajustes y luego API, copia la clave y pégala aquí.",
-    hint = "Clave de TMDB",
-    button = "Enviar a la TV",
-    refused = "Eso no parece una clave de TMDB. Cópiala completa y vuelve a pegarla.",
+private fun keyPage() = PastePage(
+    title = tr("Tu clave de TMDB", "Your TMDB key"),
+    help = tr("Es gratis. Entra a themoviedb.org con tu cuenta, abre Ajustes y luego API, copia la clave y pégala aquí.", "It is free. Sign in to themoviedb.org, open Settings and then API, copy the key and paste it here."),
+    hint = tr("Clave de TMDB", "TMDB key"),
+    button = tr("Enviar a la TV", "Send to the TV"),
+    refused = tr("Eso no parece una clave de TMDB. Cópiala completa y vuelve a pegarla.", "That does not look like a TMDB key. Copy all of it and paste it again."),
     clean = TmdbKeyStore::find
 )
 
@@ -36,19 +37,19 @@ internal fun TmdbKeyDialog(
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<TmdbKeyResult?>(null) }
     PhonePasteDialog(
-        page = KEY_PAGE,
-        help = "Es gratis. En el celular entra a themoviedb.org, crea tu cuenta y en Ajustes, API, copia tu clave. " +
-            "Después apunta la cámara a este código y pégala. También puedes escribirla abajo.",
-        action = "Guardar",
+        page = remember { keyPage() },
+        help = tr("Es gratis. En el celular entra a themoviedb.org, crea tu cuenta y en Ajustes, API, copia tu clave. ", "It is free. On your phone go to themoviedb.org, create your account and in Settings, API, copy your key. ") +
+            tr("Después apunta la cámara a este código y pégala. También puedes escribirla abajo.", "Then point the camera at this code and paste it. You can also type it below."),
+        action = tr("Guardar", "Save"),
         actionIcon = Icons.Rounded.Check,
         fieldIcon = Icons.Rounded.Key,
         keyboardType = KeyboardType.Password,
         busy = busy,
         message = when {
-            busy -> "Probando la clave con TMDB…"
-            result == TmdbKeyResult.REFUSED -> "TMDB dice que esa clave no existe. Revisa que la copiaste completa."
-            result == TmdbKeyResult.OFFLINE -> "No se pudo hablar con TMDB. Revisa el internet y prueba otra vez."
-            result == TmdbKeyResult.NOT_A_KEY -> KEY_PAGE.refused
+            busy -> tr("Probando la clave con TMDB…", "Trying the key with TMDB…")
+            result == TmdbKeyResult.REFUSED -> tr("TMDB dice que esa clave no existe. Revisa que la copiaste completa.", "TMDB says that key does not exist. Check that you copied all of it.")
+            result == TmdbKeyResult.OFFLINE -> tr("No se pudo hablar con TMDB. Revisa el internet y prueba otra vez.", "TMDB could not be reached. Check your internet and try again.")
+            result == TmdbKeyResult.NOT_A_KEY -> keyPage().refused
             else -> null
         },
         failed = !busy,

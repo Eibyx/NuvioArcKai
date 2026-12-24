@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.util.tr
 import android.Manifest
 import android.content.pm.PackageManager
 import android.text.format.Formatter
@@ -453,20 +454,20 @@ internal fun PhoneUploadPage(viewModel: SubtitleFoldersViewModel) {
     val current = phone ?: return
     Dialog(onDismissRequest = viewModel::stopPhoneUpload, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         KaiQrPage(
-            title = "Enviar subtítulos a la TV",
+            title = tr("Enviar subtítulos a la TV", "Send subtitles to the TV"),
             steps = listOf(
-                "Con el celular en el mismo Wi-Fi, apunta la cámara al código.",
-                "Elige los archivos .ass, .srt o la carpeta completa de la serie, y espera a que lleguen.",
-                "Cierra esta página. La app los propone sola cuando veas ese episodio."
+                tr("Con el celular en el mismo Wi-Fi, apunta la cámara al código.", "With your phone on the same Wi-Fi, point the camera at the code."),
+                tr("Elige los archivos .ass, .srt o la carpeta completa de la serie, y espera a que lleguen.", "Choose the .ass or .srt files or the whole folder of the series, and wait for them to arrive."),
+                tr("Cierra esta página. La app los propone sola cuando veas ese episodio.", "Close this page. The app suggests them by itself when you watch that episode.")
             ),
             qr = current.qr,
             address = current.url,
             status = when (current.received) {
-                0 -> "Esperando los archivos…"
-                1 -> "Llegó 1 archivo"
-                else -> "Llegaron ${current.received} archivos"
+                0 -> tr("Esperando los archivos…", "Waiting for the files…")
+                1 -> tr("Llegó 1 archivo", "1 file arrived")
+                else -> tr("Llegaron ${current.received} archivos", "${current.received} files arrived")
             },
-            closeText = "Listo",
+            closeText = tr("Listo", "Done"),
             onClose = viewModel::stopPhoneUpload
         )
     }

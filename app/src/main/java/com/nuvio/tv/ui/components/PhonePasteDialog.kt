@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.core.util.tr
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusGroup
@@ -127,13 +128,13 @@ internal fun PhonePasteDialog(
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = if (noWifi) "Escríbelo aquí mismo" else "Desde el celular o desde aquí",
+                    text = if (noWifi) tr("Escríbelo aquí mismo", "Type it right here") else tr("Desde el celular o desde aquí", "From your phone or from here"),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = kaiInk()
                 )
                 Text(
                     text = if (noWifi) {
-                        "La TV no está conectada al Wi-Fi, así que el código para el celular no se puede mostrar."
+                        tr("La TV no está conectada al Wi-Fi, así que el código para el celular no se puede mostrar.", "The TV is not on Wi-Fi, so the code for your phone cannot be shown.")
                     } else {
                         help
                     },
@@ -184,7 +185,7 @@ internal fun PhonePasteDialog(
                 height = 40.dp,
                 fontSize = 14.sp
             )
-            KaiPill(text = "Cerrar", onClick = onDismiss, height = 40.dp, fontSize = 14.sp)
+            KaiPill(text = tr("Cerrar", "Close"), onClick = onDismiss, height = 40.dp, fontSize = 14.sp)
         }
     }
 }

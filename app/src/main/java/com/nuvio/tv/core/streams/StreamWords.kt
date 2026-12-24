@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.streams
 
+import com.nuvio.tv.core.util.tr
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.media.MediaCodecInfo
@@ -198,42 +199,56 @@ object StreamWords {
             },
             "Dolby Vision".takeIf { facts.dolbyVision },
             "HDR".takeIf { facts.hdr && !facts.dolbyVision },
-            "10 bits".takeIf { facts.tenBit && !facts.hdr && !facts.dolbyVision }
+            tr("10 bits", "10-bit").takeIf { facts.tenBit && !facts.hdr && !facts.dolbyVision }
         ).joinToString(" ").ifEmpty { originWord(facts.origin) }
         val audio = when (facts.languages.size) {
             0 -> null
-            1 -> facts.languages.first()
+            1 -> languageName(facts.languages.first())
             // "japonés e inglés": "y" changes before the sound of an i.
-            2 -> facts.languages.let { (first, second) -> "$first ${if (second.startsWith("i", ignoreCase = true)) "e" else "y"} $second" }
-            else -> facts.languages.take(2).joinToString(", ") + " y ${facts.languages.size - 2} más"
+            2 -> facts.languages.map(::languageName).let { (first, second) ->
+                val and = if (second.startsWith("i", ignoreCase = true)) "e" else "y"
+                tr("$first $and $second", "$first and $second")
+            }
+            else -> facts.languages.take(2).joinToString(", ", transform = ::languageName) +
+                tr(" y ${facts.languages.size - 2} más", " and ${facts.languages.size - 2} more")
         }
-        return listOfNotNull(video, audio, "con subtítulos".takeIf { facts.subtitled })
+        return listOfNotNull(video, audio, tr("con subtítulos", "with subtitles").takeIf { facts.subtitled })
             .joinToString(", ")
             .replaceFirstChar { it.uppercase() }
             .ifEmpty { null }
     }
+
+    /** [facts][StreamFacts.languages] keep the Spanish names; this is how each one is shown. */
+    private fun languageName(name: String): String = tr(name, englishNames[name] ?: name)
+
+    private val englishNames = mapOf(
+        "español latino" to "Latin Spanish", "español" to "Spanish", "japonés" to "Japanese", "inglés" to "English",
+        "coreano" to "Korean", "chino" to "Chinese", "portugués" to "Portuguese", "francés" to "French",
+        "alemán" to "German", "italiano" to "Italian", "ruso" to "Russian", "hindi" to "Hindi", "árabe" to "Arabic",
+        "turco" to "Turkish", "polaco" to "Polish", "varios idiomas" to "several languages", "dos idiomas" to "two languages"
+    )
 
     private fun originWord(origin: StreamReleaseQuality): String? = when (origin) {
         StreamReleaseQuality.REMUX, StreamReleaseQuality.BLURAY -> "Blu-ray"
         StreamReleaseQuality.WEB_DL, StreamReleaseQuality.WEBRIP -> "Web"
         StreamReleaseQuality.HDTV -> "TV"
         StreamReleaseQuality.DVD -> "DVD"
-        StreamReleaseQuality.CAM -> "Grabada en el cine"
+        StreamReleaseQuality.CAM -> tr("Grabada en el cine", "Filmed in a cinema")
         StreamReleaseQuality.UNKNOWN -> null
     }
 
     /** "TorBox, carga al instante". */
     fun state(stream: Stream, facts: StreamFacts, tooHeavy: Boolean): String {
-        if (tooHeavy) return "Muy pesado para tu internet"
+        if (tooHeavy) return tr("Muy pesado para tu internet", "Too heavy for your internet")
         val from = facts.service ?: stream.pluginSourceName?.takeIf { it.isNotBlank() } ?: stream.addonName
         return when {
-            stream.isExternal() -> "Se abre en otra aplicación"
+            stream.isExternal() -> tr("Se abre en otra aplicación", "Opens in another app")
             stream.isYouTube() -> "YouTube"
-            stream.isUsenet() -> "Usenet, se prepara al abrirla"
-            facts.ready == StreamReady.AFTER_DOWNLOAD -> "$from, hay que descargarlo primero"
-            facts.ready == StreamReady.CHECKING -> "$from, comprobando"
-            facts.ready == StreamReady.NOW -> "$from, carga al instante"
-            stream.isTorrent() && (facts.seeds ?: 0) > 0 -> "Torrent, ${facts.seeds} personas lo comparten"
+            stream.isUsenet() -> tr("Usenet, se prepara al abrirla", "Usenet, prepared when you open it")
+            facts.ready == StreamReady.AFTER_DOWNLOAD -> tr("$from, hay que descargarlo primero", "$from, has to download first")
+            facts.ready == StreamReady.CHECKING -> tr("$from, comprobando", "$from, checking")
+            facts.ready == StreamReady.NOW -> tr("$from, carga al instante", "$from, starts right away")
+            stream.isTorrent() && (facts.seeds ?: 0) > 0 -> tr("Torrent, ${facts.seeds} personas lo comparten", "Torrent, shared by ${facts.seeds} people")
             stream.isTorrent() -> "Torrent"
             else -> from
         }

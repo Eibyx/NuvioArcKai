@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.account
 
+import com.nuvio.tv.core.util.tr
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -359,9 +360,9 @@ private fun AuthQrLoginPane(
             if (isSignedIn || !useEmailLogin) {
                 KaiPill(
                     text = when {
-                        isSignedIn -> "Cerrar sesión"
-                        uiState.isLoading -> "Un momento"
-                        else -> "Otro código"
+                        isSignedIn -> tr("Cerrar sesión", "Sign out")
+                        uiState.isLoading -> tr("Un momento", "One moment")
+                        else -> tr("Otro código", "New code")
                     },
                     onClick = onRefreshOrSignOut,
                     enabled = !uiState.isLoading,
@@ -372,9 +373,9 @@ private fun AuthQrLoginPane(
             }
             KaiPill(
                 text = when {
-                    !isOnboardingMode -> "Volver"
-                    isSignedIn -> "Continuar"
-                    else -> "Entrar sin cuenta"
+                    !isOnboardingMode -> tr("Volver", "Back")
+                    isSignedIn -> tr("Continuar", "Continue")
+                    else -> tr("Entrar sin cuenta", "Continue without an account")
                 },
                 onClick = onBackOrContinue,
                 height = 40.dp,

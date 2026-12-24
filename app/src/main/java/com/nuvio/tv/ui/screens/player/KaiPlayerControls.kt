@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.util.tr
 import android.view.KeyEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -484,9 +485,9 @@ private fun MainBalls(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Side(Alignment.End) {
             actions.episodes?.let {
-                KaiBall(Icons.Outlined.VideoLibrary, "Episodios", it, colors, Modifier.keys(), onFocused = actions.userIsHere)
+                KaiBall(Icons.Outlined.VideoLibrary, tr("Episodios", "Episodes"), it, colors, Modifier.keys(), onFocused = actions.userIsHere)
             }
-            KaiBall(Icons.Outlined.Subtitles, "Subtítulos", actions.subtitles, colors, Modifier.keys(), onFocused = actions.userIsHere)
+            KaiBall(Icons.Outlined.Subtitles, tr("Subtítulos", "Subtitles"), actions.subtitles, colors, Modifier.keys(), onFocused = actions.userIsHere)
             actions.audio?.let {
                 KaiBall(Icons.AutoMirrored.Rounded.VolumeUp, "Audio", it, colors, Modifier.keys(), onFocused = actions.userIsHere)
             }
@@ -506,14 +507,14 @@ private fun MainBalls(
         Spacer(Modifier.width(18.dp))
         Side(Alignment.Start) {
             actions.next?.let {
-                KaiBall(Icons.Rounded.SkipNext, "Siguiente", it, colors, Modifier.keys(), onFocused = actions.userIsHere)
+                KaiBall(Icons.Rounded.SkipNext, tr("Siguiente", "Next"), it, colors, Modifier.keys(), onFocused = actions.userIsHere)
             }
             KaiBall(
                 Icons.Outlined.Info, "Info", actions.info, colors,
                 Modifier.focusRequester(focus.info).keys(), onFocused = actions.userIsHere
             )
             KaiBall(
-                Icons.Rounded.MoreVert, "Más", actions.toggleMore, colors,
+                Icons.Rounded.MoreVert, tr("Más", "More"), actions.toggleMore, colors,
                 Modifier.focusRequester(focus.more).keys(), filled = moreOpen, onFocused = actions.userIsHere
             )
         }
@@ -674,7 +675,7 @@ internal fun KaiPauseText(info: KaiPauseInfo, modifier: Modifier = Modifier) {
         }
         if (!info.cast.isNullOrBlank()) {
             Text(
-                text = "Con ${info.cast}",
+                text = tr("Con ${info.cast}", "With ${info.cast}"),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                 color = Color.White.copy(alpha = 0.6f),
                 textAlign = TextAlign.Center,

@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.addon
 
+import com.nuvio.tv.core.util.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -88,7 +89,7 @@ fun CatalogOrderScreen(
                         LoadingIndicator()
                     } else {
                         Text(
-                            text = "Todavía no hay filas. Instala un complemento que tenga catálogos y aparecerán aquí.",
+                            text = tr("Todavía no hay filas. Instala un complemento que tenga catálogos y aparecerán aquí.", "There are no rows yet. Install an add-on with catalogs and they will show here."),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                             color = kaiInk().copy(alpha = 0.8f)
                         )
@@ -152,7 +153,7 @@ fun CatalogOrderScreen(
             ) {
                 Icon(Icons.Rounded.Lock, contentDescription = null, tint = kaiInk(), modifier = Modifier.size(18.dp))
                 Text(
-                    text = "Esta fila va siempre arriba. Para moverla, quítale lo de fijarla en sus opciones.",
+                    text = tr("Esta fila va siempre arriba. Para moverla, quítale lo de fijarla en sus opciones.", "This row always stays on top. To move it, unpin it in its options."),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = kaiInk()
                 )
@@ -171,20 +172,20 @@ private fun CatalogOrderHeader(
     Column(Modifier.fillMaxWidth().padding(bottom = 13.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Column {
             Text(
-                text = "Filas del inicio",
+                text = tr("Filas del inicio", "Home rows"),
                 style = MaterialTheme.typography.headlineMedium.copy(fontSize = 26.sp, fontWeight = FontWeight.SemiBold),
                 color = ink
             )
             Text(
-                text = "Presiona el botón de mover, sube o baja la fila con el control y presiona OK para dejarla. Mientras menos filas, más rápido abre el inicio.",
+                text = tr("Presiona el botón de mover, sube o baja la fila con el control y presiona OK para dejarla. Mientras menos filas, más rápido abre el inicio.", "Press the move button, take the row up or down with the remote and press OK to leave it. The fewer rows, the faster Home opens."),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
                 color = ink.copy(alpha = 0.78f),
                 modifier = Modifier.padding(top = 2.dp)
             )
         }
         KaiOption(
-            name = "Ordenar como mis complementos",
-            explanation = "Las filas salen en el orden en que están tus complementos. Así solo puedes mover las colecciones.",
+            name = tr("Ordenar como mis complementos", "Sort like my add-ons"),
+            explanation = tr("Las filas salen en el orden en que están tus complementos. Así solo puedes mover las colecciones.", "Rows follow the order of your add-ons. This way only collections can be moved."),
             checked = followAddonsOrder,
             dimmed = movingKey != null,
             onClick = { if (movingKey == null) onToggleFollowAddons(!followAddonsOrder) },
@@ -230,8 +231,8 @@ private fun CatalogOrderCard(
                 text = listOfNotNull(
                     item.typeLabel.inSpanish(),
                     item.addonName.takeIf { it.isNotBlank() },
-                    "fija arriba".takeIf { item.isPinnedToTop },
-                    "no se ve en el inicio".takeIf { item.isDisabled }
+                    tr("fija arriba", "pinned on top").takeIf { item.isPinnedToTop },
+                    tr("no se ve en el inicio", "not on Home").takeIf { item.isDisabled }
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                 color = ink.copy(alpha = ink.alpha * 0.76f),
@@ -245,7 +246,7 @@ private fun CatalogOrderCard(
             contentAlignment = Alignment.Center,
             modifier = Modifier.semantics {
                 role = Role.Switch
-                contentDescription = if (item.isDisabled) "Mostrar en el inicio" else "Quitar del inicio"
+                contentDescription = if (item.isDisabled) tr("Mostrar en el inicio", "Show on Home") else tr("Quitar del inicio", "Remove from Home")
                 toggleableState = if (item.isDisabled) ToggleableState.Off else ToggleableState.On
             }
         ) {
@@ -258,9 +259,9 @@ private fun CatalogOrderCard(
                 else -> Icons.Rounded.SwapVert
             },
             name = when {
-                item.isPinnedToTop -> "Fija arriba"
-                isMoving -> "Dejar aquí"
-                else -> "Mover"
+                item.isPinnedToTop -> tr("Fija arriba", "Pinned on top")
+                isMoving -> tr("Dejar aquí", "Leave here")
+                else -> tr("Mover", "Move")
             },
             selected = isMoving,
             enabled = if (item.isPinnedToTop) actionsEnabled else isMoving || (item.canMove && actionsEnabled),
@@ -274,10 +275,10 @@ private fun CatalogOrderCard(
 }
 
 private fun String.inSpanish(): String = when (lowercase()) {
-    "movie", "movies" -> "Películas"
+    "movie", "movies" -> tr("Películas", "Movies")
     "series" -> "Series"
     "anime" -> "Anime"
-    "tv", "channel" -> "Canales"
-    "collection" -> "Colección"
+    "tv", "channel" -> tr("Canales", "Channels")
+    "collection" -> tr("Colección", "Collection")
     else -> replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
 }

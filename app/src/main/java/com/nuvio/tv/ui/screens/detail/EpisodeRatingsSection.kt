@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.core.util.tr
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -114,7 +115,7 @@ internal fun siteRatings(
     if (fromTmdb != null && fromTmdb > 10.0) outOfHundred("tmdb", "TMDB", fromTmdb) else outOfTen("tmdb", "TMDB", fromTmdb)
     outOfHundred("metacritic", "Metacritic", all?.metacritic, percent = false)
     outOfHundred("tomatoes", "Rotten T.", all?.tomatoes)
-    outOfHundred("audience", "Público RT", all?.audience)
+    outOfHundred("audience", tr("Público RT", "RT audience"), all?.audience)
     outOfTen("letterboxd", "Letterboxd", all?.letterboxd)
     outOfTen("mal", "MAL", all?.mal)
     // IMDb leads; the others keep the order chosen in the settings.
@@ -164,11 +165,11 @@ internal fun RatingsSection(
     val context = LocalContext.current
     val note = seasons.getOrNull(row)?.episodes?.getOrNull(column)?.takeIf { gridFocused }?.let { episode ->
         val rating = ratings[(episode.season ?: 0) to (episode.episode ?: 0)]
-        "T${episode.season} E${episode.episode}  ${episode.title.localizeEpisodeTitle(context)}" +
+        tr("T", "S") + "${episode.season} E${episode.episode}  ${episode.title.localizeEpisodeTitle(context)}" +
             (rating?.let { "  ${it.oneDecimal()}" } ?: "")
     }
 
-    KaiSection(title = "Calificaciones", note = note, modifier = modifier) {
+    KaiSection(title = tr("Calificaciones", "Ratings"), note = note, modifier = modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -220,7 +221,7 @@ private fun NotesCard(
             } else {
                 Toast.makeText(
                     context,
-                    "Para ponerle nota, conecta Trakt, Simkl o AniList en Ajustes",
+                    tr("Para ponerle nota, conecta Trakt, Simkl o AniList en Ajustes", "To rate it, connect Trakt, Simkl or AniList in Settings"),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -245,7 +246,7 @@ private fun NotesCard(
                 )
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = mine.rating?.let { "Tu nota: ${formatRating(it)}" } ?: "Tu nota",
+                        text = mine.rating?.let { tr("Tu nota: ${formatRating(it)}", "Your rating: ${formatRating(it)}") } ?: tr("Tu nota", "Your rating"),
                         style = kaiNoteStyle(),
                         color = ink.copy(alpha = 0.75f)
                     )
@@ -360,14 +361,14 @@ private fun RatingsGrid(
                 true
             }
             .focusable()
-            .semantics { contentDescription = "Nota de cada episodio" }
+            .semantics { contentDescription = tr("Nota de cada episodio", "Rating of each episode") }
             .padding(GRID_PADDING)
     ) {
         Canvas(Modifier.width(SEASON_LABEL).fillMaxHeight().clipToBounds()) {
             seasons.forEachIndexed { index, season ->
                 val top = index * stepY - scrollY.value
                 if (top > size.height || top + stepY < 0f) return@forEachIndexed
-                val text = layout("T${season.number}")
+                val text = layout(tr("T${season.number}", "S${season.number}"))
                 drawText(text, ink, Offset(0f, top + (CELL_HEIGHT.toPx() - text.size.height) / 2f))
             }
         }

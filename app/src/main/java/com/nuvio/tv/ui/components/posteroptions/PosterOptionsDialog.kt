@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components.posteroptions
 
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.foundation.layout.Arrangement
@@ -143,7 +144,7 @@ internal fun ChooseArtworkButton(onClick: () -> Unit) {
             contentColor = NuvioTheme.colors.TextPrimary
         )
     ) {
-        Text("Cambiar logo, fondo o póster")
+        Text(tr("Cambiar logo, fondo o póster", "Change logo, background or poster"))
     }
 }
 

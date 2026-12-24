@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.profile
 
+import com.nuvio.tv.core.util.tr
 import android.graphics.Rect
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
@@ -644,7 +645,7 @@ fun ProfileSelectionScreen(
             ) {
                 KaiOption(
                     name = stringResource(R.string.profile_edit_label),
-                    explanation = "Escribe otro nombre o elige otra imagen",
+                    explanation = tr("Escribe otro nombre o elige otra imagen", "Type another name or choose another picture"),
                     onClick = {
                         longPressedProfile = null
                         profileToEdit = profile
@@ -655,7 +656,7 @@ fun ProfileSelectionScreen(
                 if (profiles.size > 1) {
                     KaiOption(
                         name = stringResource(R.string.profile_copy_settings_label),
-                        explanation = "Los mismos colores, sonido, subtítulos y reproducción",
+                        explanation = tr("Los mismos colores, sonido, subtítulos y reproducción", "The same colors, sound, subtitles and playback"),
                         onClick = {
                             longPressedProfile = null
                             settingsCopyError = null
@@ -668,7 +669,7 @@ fun ProfileSelectionScreen(
                 val hasPin = profilePinEnabled[profile.id] == true
                 KaiOption(
                     name = stringResource(if (hasPin) R.string.profile_pin_change else R.string.profile_pin_set),
-                    explanation = "4 números que se piden al entrar a este perfil",
+                    explanation = tr("4 números que se piden al entrar a este perfil", "4 digits asked for when entering this profile"),
                     onClick = {
                         longPressedProfile = null
                         pinOverlayError = null
@@ -684,7 +685,7 @@ fun ProfileSelectionScreen(
                 if (hasPin) {
                     KaiOption(
                         name = stringResource(R.string.profile_pin_remove),
-                        explanation = "Cualquiera podrá entrar a este perfil",
+                        explanation = tr("Cualquiera podrá entrar a este perfil", "Anyone will be able to enter this profile"),
                         onClick = {
                             longPressedProfile = null
                             pinOverlayError = null
@@ -697,7 +698,7 @@ fun ProfileSelectionScreen(
                 if (!profile.isPrimary) {
                     KaiOption(
                         name = stringResource(R.string.profile_delete),
-                        explanation = "Se va con su lista y su avance. Antes te pregunta",
+                        explanation = tr("Se va con su lista y su avance. Antes te pregunta", "Goes with its list and progress. It asks you first"),
                         onClick = {
                             longPressedProfile = null
                             if (hasPin) {
@@ -762,7 +763,7 @@ fun ProfileSelectionScreen(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     KaiPill(
-                        text = "No, conservarlo",
+                        text = tr("No, conservarlo", "No, keep it"),
                         onClick = { profileToDelete = null },
                         height = 40.dp,
                         fontSize = 14.sp,
@@ -894,7 +895,7 @@ private fun ProfileSelectionMainContent(
 
         if (onManage != null) {
             KaiPill(
-                text = if (isManagementMode) "Listo" else stringResource(R.string.profile_manage_button),
+                text = if (isManagementMode) tr("Listo", "Done") else stringResource(R.string.profile_manage_button),
                 icon = if (isManagementMode) Icons.Rounded.Check else Icons.Rounded.Edit,
                 onClick = onManage,
                 enabled = enabled,
@@ -1044,7 +1045,7 @@ private fun ProfileCard(
         name = profile.name,
         note = listOfNotNull(
             stringResource(R.string.profile_selection_primary_badge).takeIf { profile.isPrimary },
-            "Con clave".takeIf { hasPin }
+            tr("Con clave", "With PIN").takeIf { hasPin }
         ).joinToString(", "),
         size = size,
         shape = shape,

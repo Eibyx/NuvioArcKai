@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.calendar
 
+import com.nuvio.tv.core.util.speaksSpanish
+import com.nuvio.tv.core.util.tr
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -62,8 +64,8 @@ import java.util.Locale
 
 private val DAY_SHAPE = RoundedCornerShape(20.dp)
 private val PICTURE_SHAPE = RoundedCornerShape(12.dp)
-private val SPANISH = Locale("es", "PE")
-private val HOUR: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a", SPANISH)
+/** Days, months and hours in the language of the texts around them. */
+private fun wordsLocale(): Locale = if (speaksSpanish()) Locale("es", "PE") else Locale.US
 
 /** The week at a glance: a column of glass for each day, with what comes out in it. */
 @Composable
@@ -108,7 +110,7 @@ internal fun CalendarWeekView(
         ) {
             KaiRound(
                 icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                name = "Semana anterior",
+                name = tr("Semana anterior", "Previous week"),
                 onClick = { weeksAway-- },
                 enabled = monday.isAfter(earliest),
                 size = 32.dp,
@@ -117,7 +119,7 @@ internal fun CalendarWeekView(
             )
             KaiRound(
                 icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                name = "Semana siguiente",
+                name = tr("Semana siguiente", "Next week"),
                 onClick = { weeksAway++ },
                 enabled = days.last().isBefore(latest),
                 size = 32.dp,
@@ -129,7 +131,7 @@ internal fun CalendarWeekView(
                 color = kaiInk().copy(alpha = 0.86f),
                 modifier = Modifier.weight(1f)
             )
-            if (weeksAway != 0) KaiPill(text = "Volver a esta semana", onClick = { weeksAway = 0 })
+            if (weeksAway != 0) KaiPill(text = tr("Volver a esta semana", "Back to this week"), onClick = { weeksAway = 0 })
         }
         if (!state.isLoaded) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
@@ -176,7 +178,7 @@ private fun RowScope.Day(
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = if (isToday) "Hoy" else date.dayOfWeek.getDisplayName(TextStyle.SHORT, SPANISH).trimEnd('.').replaceFirstChar(Char::uppercase),
+                text = if (isToday) tr("Hoy", "Today") else date.dayOfWeek.getDisplayName(TextStyle.SHORT, wordsLocale()).trimEnd('.').replaceFirstChar(Char::uppercase),
                 style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Medium),
                 color = ink,
                 modifier = Modifier.weight(1f)
@@ -265,12 +267,12 @@ private fun Episode(
 private fun WeekNote() {
     Column(Modifier.padding(top = 60.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = "Aquí saldrán los próximos episodios",
+            text = tr("Aquí saldrán los próximos episodios", "Upcoming episodes will show here"),
             style = MaterialTheme.typography.headlineSmall.copy(fontSize = 21.sp, fontWeight = FontWeight.SemiBold),
             color = kaiInk()
         )
         Text(
-            text = "Guarda una serie en tu biblioteca o empieza a verla y su calendario aparecerá solo, con el día y la hora de cada estreno.",
+            text = tr("Guarda una serie en tu biblioteca o empieza a verla y su calendario aparecerá solo, con el día y la hora de cada estreno.", "Save a series to your library or start watching it and its calendar shows up by itself, with the day and time of each release."),
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
             color = kaiInk().copy(alpha = 0.78f)
         )
@@ -278,32 +280,36 @@ private fun WeekNote() {
 }
 
 private fun weekInWords(days: List<LocalDate>, away: Int): String {
-    val month = DateTimeFormatter.ofPattern("MMMM", SPANISH)
+    val month = DateTimeFormatter.ofPattern("MMMM", wordsLocale())
     val first = days.first()
     val last = days.last()
     val range = if (first.month == last.month) {
-        "del ${first.dayOfMonth} al ${last.dayOfMonth} de ${month.format(last)}"
+        tr("del ${first.dayOfMonth} al ${last.dayOfMonth} de ${month.format(last)}", "${month.format(last)} ${first.dayOfMonth} to ${last.dayOfMonth}")
     } else {
-        "del ${first.dayOfMonth} de ${month.format(first)} al ${last.dayOfMonth} de ${month.format(last)}"
+        tr(
+            "del ${first.dayOfMonth} de ${month.format(first)} al ${last.dayOfMonth} de ${month.format(last)}",
+            "${month.format(first)} ${first.dayOfMonth} to ${month.format(last)} ${last.dayOfMonth}"
+        )
     }
     return when (away) {
-        0 -> "Esta semana, $range"
-        1 -> "La próxima semana, $range"
-        -1 -> "La semana pasada, $range"
+        0 -> tr("Esta semana, $range", "This week, $range")
+        1 -> tr("La próxima semana, $range", "Next week, $range")
+        -1 -> tr("La semana pasada, $range", "Last week, $range")
         else -> range.replaceFirstChar(Char::uppercase)
     }
 }
 
 /** "T1 E7, 8:00 p. m.", "E12, visto" or "E8, ya salió". */
 private fun NextUpInfo.inWords(watched: Boolean): String {
-    val number = if (season > 1) "T$season E$episode" else "E$episode"
+    val number = if (season > 1) tr("T$season E$episode", "S$season E$episode") else "E$episode"
     val moment = when {
-        watched -> "visto"
-        hasAired -> "ya salió"
+        watched -> tr("visto", "watched")
+        hasAired -> tr("ya salió", "out now")
         // A date without an hour says nothing more than its column does.
         released == null || released.length <= 10 || released.contains("T00:00:00") -> null
         else -> releaseTimestamp?.let {
-            HOUR.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())).lowercase(SPANISH)
+            val hour = DateTimeFormatter.ofPattern("h:mm a", wordsLocale())
+            hour.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())).let { text -> if (speaksSpanish()) text.lowercase() else text }
         }
     }
     return listOfNotNull(number, moment).joinToString(", ")

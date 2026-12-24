@@ -4,7 +4,7 @@
 set -u
 export ANDROID_USER_HOME=$HOME/.android ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p "$ANDROID_AVD_HOME"
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$PWD; OUT=$ROOT/out; mkdir -p "$OUT" work/www; cd work
-APK_URL=${APK_URL:-https://github.com/Eibyx/NuvioArcKai/releases/download/lite2-2.0.3/NuvioLiteKai2-armeabi-v7a.apk}
+APK_URL=${APK_URL:-https://github.com/Eibyx/NuvioArcKai/releases/download/lite2-2.0.4/NuvioLiteKai2-armeabi-v7a.apk}
 APP=com.eibyx.nuviolitekai2
 SDK=${ANDROID_HOME:-/usr/local/lib/android/sdk}; export PATH=$SDK/platform-tools:$SDK/emulator:$SDK/cmdline-tools/latest/bin:$PATH
 IMG="system-images;android-30;google_apis;x86"

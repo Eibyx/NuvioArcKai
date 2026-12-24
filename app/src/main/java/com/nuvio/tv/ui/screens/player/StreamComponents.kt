@@ -5,6 +5,7 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.ui.kai.KaiStreamRow
 import com.nuvio.tv.ui.kai.KaiStreamAdvice
 import com.nuvio.tv.ui.util.isRtlLayout
@@ -101,8 +102,8 @@ internal fun StreamItem(
         runtimeMinutes = runtimeMinutes,
         limits = advice.limits,
         mark = when {
-            isCurrentStream -> "Viendo ahora"
-            advice.best === stream -> "La mejor para tu TV"
+            isCurrentStream -> tr("Viendo ahora", "Watching now")
+            advice.best === stream -> tr("La mejor para tu TV", "Best for your TV")
             else -> null
         },
         markFill = colors.fill,
@@ -322,7 +323,7 @@ internal fun AddonFilterChips(
             val isAllSelected = selectedAddon == null && !refreshHasFocus
             val allChipIndex = if (hasRefresh) 1 else 0
             SourceStatusFilterChip(
-                name = "Todas",
+                name = tr("Todas", "All"),
                 isSelected = isAllSelected,
                 status = SourceChipStatus.SUCCESS,
                 isSelectable = true,

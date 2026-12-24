@@ -5,6 +5,7 @@
 
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.core.util.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -306,7 +307,7 @@ fun SynopsisOverlay(
                 }
 
                 Text(
-                    text = "Presiona Atrás para cerrar",
+                    text = tr("Presiona Atrás para cerrar", "Press Back to close"),
                     style = MaterialTheme.typography.bodySmall,
                     color = ink.copy(alpha = 0.62f)
                 )

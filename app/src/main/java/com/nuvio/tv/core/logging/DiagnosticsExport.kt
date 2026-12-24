@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.logging
 
+import com.nuvio.tv.core.util.tr
 import android.app.ActivityManager
 import android.content.ContentValues
 import android.content.Context
@@ -25,28 +26,28 @@ object DiagnosticsExport {
     /** The report text (also served to the phone by [AppLogShareServer]). */
     fun report(context: Context, logLines: List<AppLogLine> = AppLogReader.read()): String = buildString {
         val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
-        appendLine("NuvioLiteKai — diagnóstico / diagnostics")
-        appendLine("Fecha: $now")
+        appendLine(tr("NuvioLiteKai — diagnóstico", "NuvioLiteKai — diagnostics"))
+        appendLine(tr("Fecha", "Date") + ": $now")
         appendLine()
         appendLine("== App ==")
-        appendLine("Versión: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-        appendLine("Paquete: ${context.packageName}")
+        appendLine(tr("Versión", "Version") + ": ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        appendLine(tr("Paquete", "Package") + ": ${context.packageName}")
         appendLine()
-        appendLine("== Dispositivo ==")
-        appendLine("Modelo: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})")
+        appendLine(tr("== Dispositivo ==", "== Device =="))
+        appendLine(tr("Modelo", "Model") + ": ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})")
         appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         appendLine("ABI: ${Build.SUPPORTED_ABIS.joinToString()}")
         memoryLines(context).forEach(::appendLine)
         storageLine(context)?.let(::appendLine)
         appendLine()
-        appendLine("== Decisiones del reproductor ==")
+        appendLine(tr("== Decisiones del reproductor ==", "== Player decisions =="))
         val decisions = KaiPlaybackDiagnostics.lines(60)
-        if (decisions.isEmpty()) appendLine("(ninguna todavía)") else decisions.forEach(::appendLine)
+        if (decisions.isEmpty()) appendLine(tr("(ninguna todavía)", "(none yet)")) else decisions.forEach(::appendLine)
         appendLine()
-        appendLine("== Tiempos de carga (catálogos, streams, imágenes) ==")
+        appendLine(tr("== Tiempos de carga (catálogos, streams, imágenes) ==", "== Loading times (catalogs, streams, images) =="))
         KaiLoadDiagnostics.lines().forEach(::appendLine)
         appendLine()
-        appendLine("== Registro de la app (${logLines.size} líneas) ==")
+        appendLine(tr("== Registro de la app (${logLines.size} líneas) ==", "== App log (${logLines.size} lines) =="))
         logLines.forEach { appendLine(it.text()) }
     }
 
@@ -84,14 +85,17 @@ object DiagnosticsExport {
         val info = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
         val runtime = Runtime.getRuntime()
         listOf(
-            "RAM: total ${info.totalMem / MB} MB, libre ${info.availMem / MB} MB, poca memoria=${info.lowMemory}",
-            "Memoria de la app: usada ${(runtime.totalMemory() - runtime.freeMemory()) / MB} MB de ${runtime.maxMemory() / MB} MB (clase ${manager.memoryClass} MB)"
+            tr(
+                "RAM: total ${info.totalMem / MB} MB, libre ${info.availMem / MB} MB, poca memoria=${info.lowMemory}",
+                "RAM: total ${info.totalMem / MB} MB, free ${info.availMem / MB} MB, low memory=${info.lowMemory}"
+            ),
+            tr("Memoria de la app: usada", "App memory: used") + " ${(runtime.totalMemory() - runtime.freeMemory()) / MB} MB / ${runtime.maxMemory() / MB} MB (${manager.memoryClass} MB)"
         )
     }.getOrDefault(emptyList())
 
     private fun storageLine(context: Context): String? = runCatching {
         val stat = StatFs(context.filesDir.absolutePath)
-        "Almacenamiento: libre ${stat.availableBytes / MB} MB de ${stat.totalBytes / MB} MB"
+        tr("Almacenamiento: libre", "Storage: free") + " ${stat.availableBytes / MB} MB / ${stat.totalBytes / MB} MB"
     }.getOrNull()
 
     private const val MB = 1024L * 1024L

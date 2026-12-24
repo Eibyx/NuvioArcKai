@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.util.tr
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -28,7 +29,7 @@ fun LayoutSettingsScreen(
 ) {
     BackHandler { onBackPress() }
 
-    SettingsStandaloneScaffold(title = "Inicio", subtitle = "") {
+    SettingsStandaloneScaffold(title = tr("Inicio", "Home"), subtitle = "") {
         LayoutSettingsContent(part = LayoutPart.HOME, viewModel = viewModel)
     }
 }
@@ -77,47 +78,47 @@ internal fun LayoutSettingsContent(
     Box(modifier = Modifier.fillMaxSize()) {
         when (part) {
             LayoutPart.HOME -> SettingsPages(
-                title = "Inicio",
-                explanation = "Cómo se ve y qué muestra la pantalla de inicio.",
+                title = tr("Inicio", "Home"),
+                explanation = tr("Cómo se ve y qué muestra la pantalla de inicio.", "How the Home screen looks and what it shows."),
                 pages = pages,
                 initialFocusRequester = initialFocusRequester,
                 before = { first ->
                     SettingsToggleRow(
-                        title = "Menú escondido arriba",
-                        subtitle = "El menú no ocupa espacio: aparece cuando subes con el control y se esconde al bajar. Si lo apagas, vuelve la barra de siempre a la izquierda.",
+                        title = tr("Menú escondido arriba", "Hidden top menu"),
+                        subtitle = tr("El menú no ocupa espacio: aparece cuando subes con el control y se esconde al bajar. Si lo apagas, vuelve la barra de siempre a la izquierda.", "The menu takes no space: it shows when you go up with the remote and hides when you go down. If you turn it off, the usual bar on the left returns."),
                         checked = KaiAppearance.topMenu,
                         onToggle = { KaiAppearance.chooseTopMenu(!KaiAppearance.topMenu) },
                         modifier = first
                     )
                     SettingsToggleRow(
-                        title = "Crecer al elegir",
-                        subtitle = "El póster en el que estás se agranda un poco más que los demás, para que se note cuál elegiste.",
+                        title = tr("Crecer al elegir", "Grow when selected"),
+                        subtitle = tr("El póster en el que estás se agranda un poco más que los demás, para que se note cuál elegiste.", "The poster you are on grows a little more than the others, so you can tell which one is selected."),
                         checked = KaiAppearance.growingCards,
                         onToggle = { KaiAppearance.chooseGrowingCards(!KaiAppearance.growingCards) }
                     )
                     SettingsToggleRow(
-                        title = "Animación al abrir",
-                        subtitle = "El logo de Nuvio aparece animado mientras la app carga. No la hace más lenta, y con cualquier tecla te la saltas.",
+                        title = tr("Animación al abrir", "Opening animation"),
+                        subtitle = tr("El logo de Nuvio aparece animado mientras la app carga. No la hace más lenta, y con cualquier tecla te la saltas.", "The Nuvio logo is animated while the app loads. It does not make it slower, and any key skips it."),
                         checked = KaiAppearance.intro,
                         onToggle = { KaiAppearance.chooseIntro(!KaiAppearance.intro) }
                     )
                 }
             )
             LayoutPart.DETAILS -> SettingsPages(
-                title = "Detalles",
-                explanation = "Qué sale en la página de cada serie y película, y en la lista de fuentes para verla.",
+                title = tr("Detalles", "Details"),
+                explanation = tr("Qué sale en la página de cada serie y película, y en la lista de fuentes para verla.", "What shows on the page of each series and movie, and in its list of sources."),
                 pages = pages + listOf(
                     SettingsPage(
                         id = "tmdb",
-                        name = "Datos de TMDB",
-                        explanation = "Completa cada título con mejores imágenes, reparto, tráilers y descripciones en tu idioma, sacados de la base de datos TMDB.",
+                        name = tr("Datos de TMDB", "TMDB data"),
+                        explanation = tr("Completa cada título con mejores imágenes, reparto, tráilers y descripciones en tu idioma, sacados de la base de datos TMDB.", "Completes each title with better images, cast, trailers and descriptions in your language, taken from the TMDB database."),
                         logo = R.raw.mdblist_tmdb,
                         whole = true
                     ) { requester -> TmdbSettingsContent(initialFocusRequester = requester) },
                     SettingsPage(
                         id = "mdblist",
-                        name = "Notas de MDBList",
-                        explanation = "Junta en un solo lugar las notas de IMDb, Trakt, Rotten Tomatoes, Metacritic, Letterboxd y MyAnimeList.",
+                        name = tr("Notas de MDBList", "MDBList ratings"),
+                        explanation = tr("Junta en un solo lugar las notas de IMDb, Trakt, Rotten Tomatoes, Metacritic, Letterboxd y MyAnimeList.", "Puts the ratings of IMDb, Trakt, Rotten Tomatoes, Metacritic, Letterboxd and MyAnimeList in one place."),
                         logo = R.raw.mdblist_logo,
                         whole = true
                     ) { requester -> MDBListSettingsContent(initialFocusRequester = requester) }

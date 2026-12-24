@@ -1,5 +1,6 @@
 package com.nuvio.tv.data.anilist
 
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.tracking.*
@@ -156,9 +157,9 @@ class AniListRepository @Inject internal constructor(
     private fun report(error: Throwable) {
         // Never publish exception bodies or callback URLs; they can include OAuth credentials.
         mutableState.update { it.copy(syncing = false, error = when (error) {
-            is AniListAuthException -> "La autorización de AniList ha caducado. Conecta de nuevo."
-            is AniListApiException -> "AniList respondió ${error.status}. Se conservarán los envíos pendientes."
-            else -> "No se pudo sincronizar AniList. Comprueba la conexión y reintenta."
+            is AniListAuthException -> tr("La autorización de AniList ha caducado. Conecta de nuevo.", "The AniList authorization has expired. Connect again.")
+            is AniListApiException -> tr("AniList respondió ${error.status}. Se conservarán los envíos pendientes.", "AniList answered ${error.status}. What is waiting to be sent is kept.")
+            else -> tr("No se pudo sincronizar AniList. Comprueba la conexión y reintenta.", "AniList could not be synced. Check the connection and try again.")
         }) }
     }
 
@@ -185,7 +186,7 @@ class AniListRepository @Inject internal constructor(
                 gate.withLock {
                     if (pairingProfile == account) {
                         stopPairingLocked()
-                        mutableState.update { it.copy(error = "La conexión de AniList ha caducado. Iníciala de nuevo.") }
+                        mutableState.update { it.copy(error = tr("La conexión de AniList ha caducado. Iníciala de nuevo.", "The AniList connection has expired. Start it again.")) }
                     }
                 }
             }
@@ -212,7 +213,7 @@ class AniListRepository @Inject internal constructor(
                 gate.withLock {
                     if (pairingProfile == account) {
                         stopPairingLocked()
-                        mutableState.update { it.copy(error = "La conexión de AniList ha caducado. Iníciala de nuevo.") }
+                        mutableState.update { it.copy(error = tr("La conexión de AniList ha caducado. Iníciala de nuevo.", "The AniList connection has expired. Start it again.")) }
                     }
                 }
             }
@@ -252,7 +253,7 @@ class AniListRepository @Inject internal constructor(
                 AniListCallback.Denied -> gate.withLock { stopPairingLocked() }
                 AniListCallback.Invalid -> gate.withLock {
                     stopPairingLocked()
-                    mutableState.update { it.copy(error = "AniList no devolvió una autorización válida. Inténtalo de nuevo.") }
+                    mutableState.update { it.copy(error = tr("AniList no devolvió una autorización válida. Inténtalo de nuevo.", "AniList did not return a valid authorization. Try again.")) }
                 }
             }
         }
@@ -432,9 +433,9 @@ class AniListRepository @Inject internal constructor(
             val directVideo = parseAniListAnimeVideoId(item.videoId) != null
             val link = (if (directVideo) resolver.link(ref, snapshot) else queue?.linkFor(item.key))
                 ?: resolver.link(ref, snapshot)?.also { if (!directVideo) queue?.setLink(it) }
-                ?: return@withLock AniListDelivery.NotFound("No hay una correspondencia verificada para esta temporada")
-            if (!directVideo && !link.absolute && link.parts.endsBefore(item.episode ?: 0)) return@withLock AniListDelivery.NotFound("Episodio fuera de la entrada AniList")
-            val target = resolver.targetFor(link, ref) ?: return@withLock AniListDelivery.NotFound("Numeración absoluta o temporada sin verificar")
+                ?: return@withLock AniListDelivery.NotFound(tr("No hay una correspondencia verificada para esta temporada", "There is no checked match for this season"))
+            if (!directVideo && !link.absolute && link.parts.endsBefore(item.episode ?: 0)) return@withLock AniListDelivery.NotFound(tr("Episodio fuera de la entrada AniList", "Episode outside the AniList entry"))
+            val target = resolver.targetFor(link, ref) ?: return@withLock AniListDelivery.NotFound(tr("Numeración absoluta o temporada sin verificar", "Absolute numbering or unchecked season"))
             AniListProgressSender(api).send(account, target) { saved, media ->
                 snapshot?.let { old ->
                     snapshot = old.copy(entries = old.entries.filterNot { it.mediaId == saved.mediaId } + saved.copy(media = media))

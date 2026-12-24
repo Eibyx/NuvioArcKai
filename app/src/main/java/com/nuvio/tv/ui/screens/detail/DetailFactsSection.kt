@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.core.util.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,13 +51,13 @@ internal fun DetailFactsSection(
             fun fact(name: String, value: String?) {
                 if (!value.isNullOrBlank()) add(name to value)
             }
-            fact("Géneros", meta.genres.joinToString(", ") { localizedGenreLabel(context, it) })
-            fact("Estreno", if (showFullReleaseDate) fullDate(meta.released) ?: meta.releaseInfo else meta.releaseInfo)
-            fact("Estado", statusName(meta.status))
-            fact("Duración", parseRuntimeMinutes(meta.runtime)?.let(::formatRuntimeMinutes))
-            fact("Edad", meta.ageRating?.trim())
-            fact("País", countryNames(meta.country))
-            fact("Idioma", languageName(meta.language))
+            fact(tr("Géneros", "Genres"), meta.genres.joinToString(", ") { localizedGenreLabel(context, it) })
+            fact(tr("Estreno", "Release"), if (showFullReleaseDate) fullDate(meta.released) ?: meta.releaseInfo else meta.releaseInfo)
+            fact(tr("Estado", "Status"), statusName(meta.status))
+            fact(tr("Duración", "Length"), parseRuntimeMinutes(meta.runtime)?.let(::formatRuntimeMinutes))
+            fact(tr("Edad", "Age rating"), meta.ageRating?.trim())
+            fact(tr("País", "Country"), countryNames(meta.country))
+            fact(tr("Idioma", "Language"), languageName(meta.language))
         }
     }
     val synopsis = meta.description?.takeIf { it.isNotBlank() }
@@ -64,7 +65,7 @@ internal fun DetailFactsSection(
 
     val ink = kaiInk()
     val shape = RoundedCornerShape(18.dp)
-    KaiSection(title = "Detalles") {
+    KaiSection(title = tr("Detalles", "Details")) {
         KaiPressable(
             onClick = { if (synopsis != null) onOpenSynopsis() },
             shape = shape,
@@ -128,14 +129,14 @@ private fun fullDate(released: String?): String? {
 
 private fun statusName(status: String?): String? = when (val raw = status?.trim()?.lowercase()) {
     null, "" -> null
-    "ended" -> "Terminada"
-    "continuing", "returning series", "current" -> "En emisión"
-    "cancelled", "canceled" -> "Cancelada"
-    "released" -> "Estrenada"
-    "planned" -> "Anunciada"
-    "rumored" -> "Solo un rumor"
-    "in production" -> "En producción"
-    "post production" -> "En edición"
+    "ended" -> tr("Terminada", "Ended")
+    "continuing", "returning series", "current" -> tr("En emisión", "On air")
+    "cancelled", "canceled" -> tr("Cancelada", "Canceled")
+    "released" -> tr("Estrenada", "Released")
+    "planned" -> tr("Anunciada", "Announced")
+    "rumored" -> tr("Solo un rumor", "Only a rumor")
+    "in production" -> tr("En producción", "In production")
+    "post production" -> tr("En edición", "In post-production")
     else -> raw.replaceFirstChar(Char::uppercase)
 }
 

@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.activity.compose.BackHandler
@@ -78,12 +79,12 @@ fun TmdbSettingsContent(
             ) {
                 item(key = "tmdb_key") {
                     SettingsActionRow(
-                        title = "Tu clave de TMDB",
-                        subtitle = "Con ella salen las fotos del elenco, la página de cada actor, los tráilers y los títulos " +
-                            "parecidos. Es gratis y se guarda cifrada. Si la pusiste en tu Nuvio del celular, llega sola con tu cuenta.",
+                        title = tr("Tu clave de TMDB", "Your TMDB key"),
+                        subtitle = tr("Con ella salen las fotos del elenco, la página de cada actor, los tráilers y los títulos ", "It brings the photos of the cast, the page of each actor, the trailers and similar ") +
+                            tr("parecidos. Es gratis y se guarda cifrada. Si la pusiste en tu Nuvio del celular, llega sola con tu cuenta.", "titles. It is free and stored encrypted. If you entered it in Nuvio on your phone, it arrives with your account."),
                         value = when (hasKey) {
-                            true -> "Lista"
-                            false -> "Falta"
+                            true -> tr("Lista", "Ready")
+                            false -> tr("Falta", "Missing")
                             null -> null
                         },
                         onClick = { showKeyDialog = true },

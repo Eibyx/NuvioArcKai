@@ -5,6 +5,7 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.ui.kai.rememberStreamAdvice
 import com.nuvio.tv.ui.kai.KaiStreamRowsLoading
 import com.nuvio.tv.ui.kai.KaiPressable
@@ -131,17 +132,17 @@ internal fun BoxScope.EpisodesSidePanel(
         val backFocusRequester = remember { FocusRequester() }
         val chipsFocusRequester = remember { FocusRequester() }
         KaiPlayerPanel(
-            title = "Elige de dónde verlo",
+            title = tr("Elige de dónde verlo", "Choose where to watch it from"),
             width = 760.dp,
             modifier = modifier,
             height = 492.dp,
             note = listOfNotNull(
-                if (season != null && episode != null) "Temporada $season, episodio $episode" else null,
+                if (season != null && episode != null) tr("Temporada $season, episodio $episode", "Season $season, episode $episode") else null,
                 name
             ).joinToString(". "),
             trailing = {
                 KaiPill(
-                    text = "Volver",
+                    text = tr("Volver", "Back"),
                     onClick = onBackToEpisodes,
                     modifier = Modifier
                         .focusRequester(backFocusRequester)
@@ -367,7 +368,7 @@ private fun EpisodeStreamsView(
 
         uiState.episodeFilteredStreams.isEmpty() -> {
             Text(
-                text = "Ningún complemento encontró fuentes para este episodio.",
+                text = tr("Ningún complemento encontró fuentes para este episodio.", "No add-on found sources for this episode."),
                 style = MaterialTheme.typography.bodyLarge,
                 color = Color.White.copy(alpha = 0.7f)
             )
@@ -529,7 +530,7 @@ private fun EpisodesStrip(
         modifier = modifier.fillMaxWidth().padding(bottom = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        KaiPanelTitle("Episodios")
+        KaiPanelTitle(tr("Episodios", "Episodes"))
         if (sortedSeasons.isNotEmpty()) {
             // hasFocus covers the whole row, so this stays true while moving between tabs and clears only once focus leaves for the list.
             Box(
@@ -549,7 +550,7 @@ private fun EpisodesStrip(
         when {
             uiState.isLoadingEpisodes -> StripMessage { LoadingIndicator() }
             uiState.episodesError != null -> StripMessage { StripText(uiState.episodesError) }
-            uiState.episodes.isEmpty() -> StripMessage { StripText("Esta temporada todavía no tiene episodios.") }
+            uiState.episodes.isEmpty() -> StripMessage { StripText(tr("Esta temporada todavía no tiene episodios.", "This season has no episodes yet.")) }
             else -> LazyRow(
                 state = episodesListState,
                 horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
@@ -692,7 +693,7 @@ private fun EpisodesSeasonTabs(
         itemsIndexed(seasons, key = { _, season -> season }) { index, season ->
             val isSelected = selectedSeason == season
             KaiPill(
-                text = if (season == 0) "Especiales" else "Temporada $season",
+                text = if (season == 0) tr("Especiales", "Specials") else tr("Temporada $season", "Season $season"),
                 onClick = { onSeasonSelected(season) },
                 selected = isSelected,
                 modifier = Modifier
@@ -761,7 +762,7 @@ private fun EpisodeCard(
     val colors = rememberKaiPlayerColors()
     val shape = RoundedCornerShape(14.dp)
     val shouldBlur = blurUnwatched && !isWatched
-    val name = episode.title.localizeEpisodeTitle(context).ifBlank { "Episodio" }
+    val name = episode.title.localizeEpisodeTitle(context).ifBlank { tr("Episodio", "Episode") }
     var focused by remember { mutableStateOf(false) }
     val model = remember(context, episode.thumbnail, shouldBlur) {
         ImageRequest.Builder(context)
@@ -806,7 +807,7 @@ private fun EpisodeCard(
                             .background(colors.fill),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Check, "Visto", tint = colors.onGradient, modifier = Modifier.size(13.dp))
+                        Icon(Icons.Default.Check, tr("Visto", "Watched"), tint = colors.onGradient, modifier = Modifier.size(13.dp))
                     }
                 }
                 val part = seen?.takeIf { it > 0.01f && it < 0.95f }
@@ -835,9 +836,9 @@ private fun EpisodeCard(
                 modifier = Modifier.padding(top = 12.dp, start = 3.dp)
             )
             val state = when {
-                isCurrent -> "Viendo ahora"
-                seen != null && seen > 0.01f && seen < 0.95f -> "Lo dejaste a medias"
-                isWatched -> "Visto"
+                isCurrent -> tr("Viendo ahora", "Watching now")
+                seen != null && seen > 0.01f && seen < 0.95f -> tr("Lo dejaste a medias", "You left it halfway")
+                isWatched -> tr("Visto", "Watched")
                 else -> remember(episode.released) {
                     episode.released?.let { formatReleaseDate(it) }?.takeIf { it.isNotBlank() }
                 }

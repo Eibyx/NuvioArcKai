@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.stream
 
+import com.nuvio.tv.core.util.tr
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.rounded.Link
@@ -696,17 +697,17 @@ internal fun LeftContentSection(
         if (it >= 60) "${it / 60} h" + (if (it % 60 > 0) " ${it % 60} min" else "") else "$it min"
     }
     val heading = if (isEpisode && episode != null) {
-        listOfNotNull("Episodio $episode", episodeName?.localizeEpisodeTitle(context)?.takeIf { it.isNotBlank() })
+        listOfNotNull(tr("Episodio $episode", "Episode $episode"), episodeName?.localizeEpisodeTitle(context)?.takeIf { it.isNotBlank() })
             .joinToString(". ")
     } else {
         null
     }
     val facts = listOfNotNull(
-        season?.takeIf { isEpisode && it > 0 }?.let { "Temporada $it" },
+        season?.takeIf { isEpisode && it > 0 }?.let { tr("Temporada $it", "Season $it") },
         year?.takeIf { !isEpisode && it.isNotBlank() },
         genres?.takeIf { !isEpisode && it.isNotBlank() }?.split(", ", " • ")?.take(2)?.joinToString(", "),
         length,
-        resumeTime?.let { "te quedaste en $it" }
+        resumeTime?.let { tr("te quedaste en $it", "you stopped at $it") }
     )
     Box(modifier = modifier.padding(start = 36.dp, top = 30.dp, bottom = 34.dp, end = 12.dp)) {
         Column(modifier = Modifier.align(Alignment.BottomStart)) {
@@ -747,7 +748,7 @@ internal fun LeftContentSection(
             ) {
                 if (resumeTime != null) {
                     KaiPill(
-                        text = "Reanudar $resumeTime",
+                        text = tr("Reanudar $resumeTime", "Resume $resumeTime"),
                         icon = Icons.Rounded.Schedule,
                         onClick = onResume,
                         enabled = canResume,
@@ -757,7 +758,7 @@ internal fun LeftContentSection(
                     )
                 }
                 KaiPill(
-                    text = "Pegar enlace",
+                    text = tr("Pegar enlace", "Paste link"),
                     icon = Icons.Rounded.Link,
                     onClick = onPasteLink,
                     height = 38.dp,
@@ -911,7 +912,7 @@ internal fun RightStreamSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Fuentes",
+                        text = tr("Fuentes", "Sources"),
                         style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
                         color = kaiInk(),
                         modifier = Modifier.padding(end = 14.dp)
@@ -1021,7 +1022,7 @@ private fun ErrorState(
             color = kaiInk(),
             textAlign = TextAlign.Center
         )
-        KaiPill(text = "Intentar otra vez", onClick = onRetry, height = 38.dp, fontSize = 13.5.sp)
+        KaiPill(text = tr("Intentar otra vez", "Try again"), onClick = onRetry, height = 38.dp, fontSize = 13.5.sp)
     }
 }
 
@@ -1033,13 +1034,13 @@ private fun EmptyState() {
         modifier = Modifier.padding(NuvioTheme.spacing.xxl)
     ) {
         Text(
-            text = "Ningún complemento encontró fuentes",
+            text = tr("Ningún complemento encontró fuentes", "No add-on found sources"),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             color = kaiInk(),
             textAlign = TextAlign.Center
         )
         Text(
-            text = "Prueba con otro complemento, o pega el enlace de un video.",
+            text = tr("Prueba con otro complemento, o pega el enlace de un video.", "Try another add-on, or paste the link of a video."),
             style = MaterialTheme.typography.bodyMedium,
             color = kaiInk().copy(alpha = 0.76f),
             textAlign = TextAlign.Center
@@ -1233,7 +1234,7 @@ private fun StreamsList(
                         onClick = { onSharedStreamSelected(shared.stream) },
                         runtimeMinutes = runtimeMinutes,
                         limits = advice.limits,
-                        mark = "La comparte ${shared.hostName}",
+                        mark = tr("La comparte ${shared.hostName}", "Shared by ${shared.hostName}"),
                         showSize = showFileSizeBadges,
                         showAddon = showAddonLogo,
                         badgesOnTop = badgePlacement == StreamBadgePlacement.TOP,
@@ -1262,7 +1263,7 @@ private fun StreamsList(
                     limits = advice.limits,
                     mark = when {
                         partySource?.matches(stream) == true -> partySourceLabel
-                        advice.best === stream -> "La mejor para tu TV"
+                        advice.best === stream -> tr("La mejor para tu TV", "Best for your TV")
                         else -> null
                     },
                     showSize = showFileSizeBadges,
@@ -1316,20 +1317,20 @@ internal fun PlayerChoiceDialog(
     LaunchedEffect(Unit) { runCatching { firstFocusRequester.requestFocus() } }
     NuvioDialog(
         onDismiss = onDismiss,
-        title = "¿Con qué lo quieres ver?",
+        title = tr("¿Con qué lo quieres ver?", "What do you want to play it with?"),
         titleTextAlign = TextAlign.Center,
         width = 470.dp,
         usePlatformDefaultWidth = false
     ) {
         KaiOption(
-            name = "Reproductor de Nuvio",
-            explanation = "Recuerda dónde te quedaste y usa tus subtítulos y tus letras.",
+            name = tr("Reproductor de Nuvio", "Nuvio player"),
+            explanation = tr("Recuerda dónde te quedaste y usa tus subtítulos y tus letras.", "Remembers where you stopped and uses your subtitles and fonts."),
             onClick = onInternalSelected,
             modifier = Modifier.focusRequester(firstFocusRequester)
         )
         KaiOption(
-            name = "Otra aplicación",
-            explanation = "Lo abre con un reproductor que ya tengas instalado en la TV.",
+            name = tr("Otra aplicación", "Another app"),
+            explanation = tr("Lo abre con un reproductor que ya tengas instalado en la TV.", "Opens it with a player already installed on the TV."),
             onClick = onExternalSelected
         )
     }

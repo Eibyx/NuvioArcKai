@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.ui.kai.kaiSolid
 import com.nuvio.tv.ui.kai.kaiOnSolid
 import com.nuvio.tv.ui.kai.kaiInk
@@ -96,7 +97,7 @@ fun RefreshFilterChip(
         ) {
             Icon(
                 imageVector = Icons.Rounded.Refresh,
-                contentDescription = "Buscar otra vez",
+                contentDescription = tr("Buscar otra vez", "Search again"),
                 modifier = Modifier
                     .size(16.dp)
                     .graphicsLayer { rotationZ = rotationAnimatable.value },

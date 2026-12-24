@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.activity.compose.BackHandler
@@ -619,22 +620,22 @@ private fun KaiEmptySection(section: KaiHomeSection, loading: Boolean, onShowAll
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             val name = when (section) {
-                KaiHomeSection.MOVIES -> "películas"
+                KaiHomeSection.MOVIES -> tr("películas", "movies")
                 KaiHomeSection.SERIES -> "series"
                 else -> "anime"
             }
             Text(
-                text = if (loading) "Cargando $name…" else "Todavía no hay catálogos de $name",
+                text = if (loading) tr("Cargando $name…", "Loading $name…") else tr("Todavía no hay catálogos de $name", "There are no $name catalogs yet"),
                 style = MaterialTheme.typography.headlineSmall,
                 color = NuvioTheme.colors.TextPrimary
             )
             Text(
-                text = "Instala un add-on con catálogos de $name en Ajustes, Add-ons.",
+                text = tr("Instala un add-on con catálogos de $name en Ajustes, Add-ons.", "Install an add-on with $name catalogs in Settings, Add-ons."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = NuvioTheme.colors.TextSecondary
             )
             KaiPill(
-                text = "Ver todo",
+                text = tr("Ver todo", "See all"),
                 onClick = onShowAll,
                 height = 36.dp,
                 modifier = Modifier.focusRequester(requester)

@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.util.tr
 import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.Immutable
@@ -456,11 +457,11 @@ internal fun PlayerRuntimeController.startKaiSubtitleSelectionWatch() {
         _uiState.collect { state ->
             val now = when {
                 state.selectedAddonSubtitle != null -> "${state.selectedAddonSubtitle.addonName} (${state.selectedAddonSubtitle.lang})"
-                state.selectedSubtitleTrackIndex >= 0 -> "interno #${state.selectedSubtitleTrackIndex}"
-                else -> "ninguno"
+                state.selectedSubtitleTrackIndex >= 0 -> tr("interno", "internal") + " #${state.selectedSubtitleTrackIndex}"
+                else -> tr("ninguno", "none")
             }
             if (now != previous) {
-                val cause = if (isUserExplicitSubtitleSelection) "usuario" else "automático"
+                val cause = if (isUserExplicitSubtitleSelection) tr("usuario", "user") else tr("automático", "automatic")
                 if (previous != null) KaiPlaybackDiagnostics.record("subtitle", "$previous → $now ($cause)")
                 previous = now
             }

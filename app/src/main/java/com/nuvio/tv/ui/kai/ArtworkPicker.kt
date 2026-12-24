@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.kai
 
+import com.nuvio.tv.core.util.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -249,7 +250,7 @@ internal fun ArtworkPickerScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Elegir arte",
+                    text = tr("Elegir arte", "Choose artwork"),
                     style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
                     color = NuvioTheme.colors.TextPrimary
                 )
@@ -272,13 +273,13 @@ internal fun ArtworkPickerScreen(
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = "Se usa tu elección",
+                        text = tr("Se usa tu elección", "Using your choice"),
                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
                         color = NuvioTheme.colors.TextPrimary
                     )
                     Spacer(Modifier.width(4.dp))
                     KaiPill(
-                        text = "Volver al original",
+                        text = tr("Volver al original", "Back to the original"),
                         icon = Icons.Rounded.Refresh,
                         onClick = {
                             ArtworkChoices.reset(target.ids)
@@ -288,7 +289,7 @@ internal fun ArtworkPickerScreen(
                     )
                 } else {
                     Text(
-                        text = if (onAskKey != null) "Las imágenes vienen de TMDB" else hint(found),
+                        text = if (onAskKey != null) tr("Las imágenes vienen de TMDB", "The images come from TMDB") else hint(found),
                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
                         color = NuvioTheme.colors.TextSecondary
                     )
@@ -301,13 +302,13 @@ internal fun ArtworkPickerScreen(
             }
             val options = found?.of(kind)
             when {
-                options == null -> ArtworkMessage("Buscando imágenes…")
+                options == null -> ArtworkMessage(tr("Buscando imágenes…", "Looking for images…"))
                 options.isEmpty() && onAskKey != null -> ArtworkNeedsKey(onAskKey)
                 options.isEmpty() -> ArtworkMessage(
                     when (kind) {
-                        ArtworkKind.LOGO -> "No hay otros logos de este título"
-                        ArtworkKind.BACKDROP -> "No hay otros fondos de este título"
-                        ArtworkKind.POSTER -> "No hay otros pósters de este título"
+                        ArtworkKind.LOGO -> tr("No hay otros logos de este título", "There are no other logos for this title")
+                        ArtworkKind.BACKDROP -> tr("No hay otros fondos de este título", "There are no other backgrounds for this title")
+                        ArtworkKind.POSTER -> tr("No hay otros pósters de este título", "There are no other posters for this title")
                     }
                 )
                 else -> key(kind) {
@@ -344,15 +345,15 @@ internal fun ArtworkPickerScreen(
 private val ArtworkKind.label: String
     get() = when (this) {
         ArtworkKind.LOGO -> "Logo"
-        ArtworkKind.BACKDROP -> "Fondo"
-        ArtworkKind.POSTER -> "Póster"
+        ArtworkKind.BACKDROP -> tr("Fondo", "Background")
+        ArtworkKind.POSTER -> tr("Póster", "Poster")
     }
 
 private fun hint(found: ArtworkCandidates?): String = when (found?.fanartIssue) {
-    FanartIssue.NO_KEY -> "Con tu clave de Fanart.tv salen más (Ajustes, Apariencia)"
-    FanartIssue.BAD_KEY -> "Fanart.tv no aceptó tu clave. Revísala en Ajustes, Apariencia"
-    FanartIssue.NETWORK -> "Fanart.tv no respondió, solo se ve TMDB"
-    else -> "Elige una y se cambia en toda la app"
+    FanartIssue.NO_KEY -> tr("Con tu clave de Fanart.tv salen más (Ajustes, Apariencia)", "Your Fanart.tv key brings more (Settings, Appearance)")
+    FanartIssue.BAD_KEY -> tr("Fanart.tv no aceptó tu clave. Revísala en Ajustes, Apariencia", "Fanart.tv did not accept your key. Check it in Settings, Appearance")
+    FanartIssue.NETWORK -> tr("Fanart.tv no respondió, solo se ve TMDB", "Fanart.tv did not answer, only TMDB is shown")
+    else -> tr("Elige una y se cambia en toda la app", "Pick one and it changes in the whole app")
 }
 
 @Composable
@@ -363,12 +364,12 @@ private fun ArtworkNeedsKey(onAskKey: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "Los logos, fondos y pósters vienen de TMDB, y falta tu clave gratis.\nSi la pusiste en tu Nuvio del celular, entra con tu cuenta y llega sola.",
+            text = tr("Los logos, fondos y pósters vienen de TMDB, y falta tu clave gratis.\nSi la pusiste en tu Nuvio del celular, entra con tu cuenta y llega sola.", "Logos, backgrounds and posters come from TMDB, and your free key is missing.\nIf you entered it in Nuvio on your phone, sign in and it arrives by itself."),
             style = MaterialTheme.typography.bodyLarge,
             color = NuvioTheme.colors.TextSecondary,
             textAlign = TextAlign.Center
         )
-        KaiPill(text = "Poner mi clave", onClick = onAskKey, height = 40.dp, fontSize = 14.sp)
+        KaiPill(text = tr("Poner mi clave", "Enter my key"), onClick = onAskKey, height = 40.dp, fontSize = 14.sp)
     }
 }
 
@@ -405,7 +406,7 @@ private fun ArtworkOption(
                 contentAlignment = Alignment.Center
             ) {
                 if (candidate == null) {
-                    Text("Sin imagen", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                    Text(tr("Sin imagen", "No image"), style = MaterialTheme.typography.labelMedium, color = Color.White)
                 } else {
                     Artwork(
                         url = candidate.previewUrl,

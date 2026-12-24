@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.kai
 
+import com.nuvio.tv.core.util.tr
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -54,7 +55,7 @@ fun KaiQrPage(
     /** The short code that some pages ask for on the phone. */
     code: String? = null,
     status: String? = null,
-    closeText: String = "Cerrar",
+    closeText: String = tr("Cerrar", "Close"),
     /** False while another window over this page has the focus. */
     takeFocus: Boolean = true
 ) {

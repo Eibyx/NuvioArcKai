@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.util.tr
 import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -400,10 +401,10 @@ internal fun CloudSetupOverlay(viewModel: CloudStorageViewModel) {
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         KaiQrPage(
-            title = if (current.mode == CloudSetupMode.LINK) "Agregar un enlace compartido" else "Conectar una nube",
+            title = if (current.mode == CloudSetupMode.LINK) tr("Agregar un enlace compartido", "Add a shared link") else tr("Conectar una nube", "Connect a cloud"),
             steps = listOf(
-                "Con el celular en el mismo Wi-Fi, apunta la cámara al código.",
-                "Escribe en la página este número, que solo sirve una vez:"
+                tr("Con el celular en el mismo Wi-Fi, apunta la cámara al código.", "With your phone on the same Wi-Fi, point the camera at the code."),
+                tr("Escribe en la página este número, que solo sirve una vez:", "Type this number on the page, it only works once:")
             ),
             code = current.code.chunked(3).joinToString(" "),
             qr = current.qrBitmap,

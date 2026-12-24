@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.core.util.tr
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -113,7 +114,7 @@ internal fun EpisodeShufflePreview(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 KaiPill(
-                    text = "Volver",
+                    text = tr("Volver", "Back"),
                     icon = Icons.AutoMirrored.Filled.ArrowBack,
                     onClick = { if (!starting) onBack() },
                     height = 38.dp,
@@ -163,7 +164,7 @@ internal fun EpisodeShufflePreview(
                         )
                         if (canShuffleAgain) {
                             KaiPill(
-                                text = "Otro al azar",
+                                text = tr("Otro al azar", "Another random one"),
                                 icon = Icons.Default.Shuffle,
                                 onClick = { if (!starting) onShuffleAgain() },
                                 height = 42.dp,

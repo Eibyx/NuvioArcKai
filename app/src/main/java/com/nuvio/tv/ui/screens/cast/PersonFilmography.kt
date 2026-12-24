@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.cast
 
+import com.nuvio.tv.core.util.speaksSpanish
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.PersonCredit
 import java.time.LocalDate
@@ -7,22 +9,28 @@ import java.time.Period
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal enum class PersonTab(val title: String) {
-    SUMMARY("Resumen"),
-    FILMOGRAPHY("Filmografía"),
-    PHOTOS("Fotos")
+internal enum class PersonTab(private val es: String, private val en: String) {
+    SUMMARY("Resumen", "Summary"),
+    FILMOGRAPHY("Filmografía", "Filmography"),
+    PHOTOS("Fotos", "Photos");
+
+    val title: String get() = tr(es, en)
 }
 
-internal enum class PersonMedia(val title: String) {
-    ALL("Todo"),
-    FILMS("Películas"),
-    SERIES("Series")
+internal enum class PersonMedia(private val es: String, private val en: String) {
+    ALL("Todo", "All"),
+    FILMS("Películas", "Movies"),
+    SERIES("Series", "Series");
+
+    val title: String get() = tr(es, en)
 }
 
-internal enum class PersonOrder(val title: String) {
-    NEWEST("Lo más nuevo"),
-    RATING("Mejor nota"),
-    POPULAR("Más popular");
+internal enum class PersonOrder(private val es: String, private val en: String) {
+    NEWEST("Lo más nuevo", "Newest"),
+    RATING("Mejor nota", "Best rated"),
+    POPULAR("Más popular", "Most popular");
+
+    val title: String get() = tr(es, en)
 
     fun next(): PersonOrder = entries[(ordinal + 1) % entries.size]
 }
@@ -74,19 +82,19 @@ internal fun personUpcoming(credits: List<PersonCredit>, today: LocalDate): List
         .distinctBy { it.item.apiType to it.item.id }
 
 internal fun personJobName(job: String): String = when (job.trim().lowercase(Locale.ROOT)) {
-    "acting", "actors" -> "Actuación"
-    "directing" -> "Dirección"
-    "writing" -> "Guion"
-    "production" -> "Producción"
-    "camera" -> "Fotografía"
-    "editing" -> "Montaje"
-    "sound" -> "Sonido"
-    "art" -> "Arte"
-    "costume & make-up" -> "Vestuario y maquillaje"
-    "visual effects" -> "Efectos visuales"
-    "lighting" -> "Iluminación"
-    "creator" -> "Creación"
-    "crew" -> "Equipo"
+    "acting", "actors" -> tr("Actuación", "Acting")
+    "directing" -> tr("Dirección", "Directing")
+    "writing" -> tr("Guion", "Writing")
+    "production" -> tr("Producción", "Production")
+    "camera" -> tr("Fotografía", "Photography")
+    "editing" -> tr("Montaje", "Editing")
+    "sound" -> tr("Sonido", "Sound")
+    "art" -> tr("Arte", "Art")
+    "costume & make-up" -> tr("Vestuario y maquillaje", "Costume and make-up")
+    "visual effects" -> tr("Efectos visuales", "Visual effects")
+    "lighting" -> tr("Iluminación", "Lighting")
+    "creator" -> tr("Creación", "Creator")
+    "crew" -> tr("Equipo", "Crew")
     else -> job
 }
 
@@ -97,8 +105,8 @@ internal fun personBirth(birthday: String?, deathday: String?, today: LocalDate)
     val age = Period.between(born, died ?: today).years.takeIf { it >= 0 }
     val years = when (age) {
         null -> ""
-        1 -> " (1 año)"
-        else -> " ($age años)"
+        1 -> tr(" (1 año)", " (1 year old)")
+        else -> tr(" ($age años)", " ($age years old)")
     }
     return if (died == null) born.inWords() + years else "${born.inWords()} – ${died.inWords()}$years"
 }
@@ -107,15 +115,16 @@ internal fun personBirth(birthday: String?, deathday: String?, today: LocalDate)
 internal fun personCount(credits: List<PersonCredit>): String? {
     val titles = credits.distinctBy { it.item.apiType to it.item.id }
     if (titles.isEmpty()) return null
-    val count = if (titles.size == 1) "1 título" else "${titles.size} títulos"
+    val count = if (titles.size == 1) tr("1 título", "1 title") else tr("${titles.size} títulos", "${titles.size} titles")
     val first = titles.mapNotNull { it.date?.take(4)?.toIntOrNull() }.minOrNull() ?: return count
-    return "$count desde $first"
+    return tr("$count desde $first", "$count since $first")
 }
 
 internal fun personDay(text: String?): LocalDate? =
     text?.trim()?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
 private fun LocalDate.inWords(): String =
-    format(DateTimeFormatter.ofPattern("d 'de' MMMM 'de' y", Locale.forLanguageTag("es")))
+    if (speaksSpanish()) format(DateTimeFormatter.ofPattern("d 'de' MMMM 'de' y", Locale.forLanguageTag("es")))
+    else format(DateTimeFormatter.ofPattern("MMMM d, y", Locale.US))
 
 private const val ENOUGH_VOTES = 10

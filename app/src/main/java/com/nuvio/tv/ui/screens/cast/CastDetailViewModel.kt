@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.cast
 
+import com.nuvio.tv.core.util.tr
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -90,7 +91,7 @@ class CastDetailViewModel @Inject constructor(
             try {
                 if (!keySetup.hasKey()) {
                     _uiState.value = CastDetailUiState.Error(
-                        message = "Las fotos y películas de los actores vienen de TMDB, y falta tu clave gratis.\nSi la pusiste en tu Nuvio del celular, entra con tu cuenta y llega sola.",
+                        message = tr("Las fotos y películas de los actores vienen de TMDB, y falta tu clave gratis.\nSi la pusiste en tu Nuvio del celular, entra con tu cuenta y llega sola.", "Photos and films of the actors come from TMDB, and your free key is missing.\nIf you entered it in Nuvio on your phone, sign in and it arrives by itself."),
                         needsKey = true
                     )
                     return@launch

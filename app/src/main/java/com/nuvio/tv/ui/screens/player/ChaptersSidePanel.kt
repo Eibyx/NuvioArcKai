@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.util.tr
 import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -82,9 +83,9 @@ internal fun ChaptersSidePanel(
             },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        KaiPanelTitle("Capítulos")
+        KaiPanelTitle(tr("Capítulos", "Chapters"))
         Text(
-            text = "Salta a la parte que quieras",
+            text = tr("Salta a la parte que quieras", "Jump to any part"),
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
             color = Color.White.copy(alpha = 0.66f)
         )

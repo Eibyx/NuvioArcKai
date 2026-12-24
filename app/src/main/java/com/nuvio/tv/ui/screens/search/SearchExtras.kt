@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.search
 
+import com.nuvio.tv.core.util.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -128,7 +129,7 @@ class SearchExtrasViewModel @Inject constructor(
         if (opening) return
         opening = true
         viewModelScope.launch {
-            _found.update { it.copy(message = "Abriendo ${found.file.name}") }
+            _found.update { it.copy(message = tr("Abriendo ${found.file.name}", "Opening ${found.file.name}")) }
             val result = runCatching { cloudLibrary.resolvePlayback(found.item, found.file) }.getOrNull()
             opening = false
             val context = CloudLibraryPlaybackContext.create(found.item, found.file)
@@ -146,7 +147,7 @@ class SearchExtrasViewModel @Inject constructor(
                     )
                 )
             } else {
-                _found.update { it.copy(message = "TorBox no pudo abrir ese archivo. Prueba otra vez en un momento.") }
+                _found.update { it.copy(message = tr("TorBox no pudo abrir ese archivo. Prueba otra vez en un momento.", "TorBox could not open that file. Try again in a moment.")) }
             }
         }
     }
@@ -223,7 +224,7 @@ internal fun SearchSectionTitle(text: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun PeopleRow(people: List<FoundPerson>, onOpen: (FoundPerson) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SearchSectionTitle("Personas", Modifier.padding(start = SEARCH_EDGE))
+        SearchSectionTitle(tr("Personas", "People"), Modifier.padding(start = SEARCH_EDGE))
         LazyRow(
             modifier = Modifier.fillMaxWidth().focusRestorer().focusGroup(),
             contentPadding = PaddingValues(start = SEARCH_EDGE, end = 48.dp, top = 5.dp, bottom = 5.dp),
@@ -267,7 +268,7 @@ internal fun CloudFilesRow(files: List<FoundFile>, message: String?, onOpen: (Fo
     val ink = kaiInk()
     val glass = KaiGlass.of(NuvioTheme.colors.isLight)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SearchSectionTitle(message ?: "En tu TorBox", Modifier.padding(start = SEARCH_EDGE))
+        SearchSectionTitle(message ?: tr("En tu TorBox", "In your TorBox"), Modifier.padding(start = SEARCH_EDGE))
         LazyRow(
             modifier = Modifier.fillMaxWidth().focusRestorer().focusGroup(),
             contentPadding = PaddingValues(start = SEARCH_EDGE, end = 48.dp, top = 5.dp, bottom = 5.dp),

@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.core.util.tr
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -99,7 +100,7 @@ fun TrailerSection(
         if (restoring) requesterOf(restoreTrailerId.orEmpty()).requestFocusAfterFrames(frames = 0)
     }
 
-    KaiSection(title = "Tráilers", modifier = modifier) {
+    KaiSection(title = tr("Tráilers", "Trailers"), modifier = modifier) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberKaiRowSpec()) {
             LazyRow(
                 state = listState,
@@ -181,18 +182,18 @@ private fun PlayDisc(modifier: Modifier) {
 }
 
 private fun trailerKind(type: String?): String = when (type?.trim()?.lowercase()) {
-    null, "", "trailer" -> "Tráiler"
-    "teaser" -> "Avance"
-    "clip" -> "Escena"
-    "featurette", "behind the scenes" -> "Detrás de cámaras"
-    "bloopers" -> "Tomas falsas"
-    "opening credits" -> "Apertura"
-    "recap" -> "Resumen"
+    null, "", "trailer" -> tr("Tráiler", "Trailer")
+    "teaser" -> tr("Avance", "Teaser")
+    "clip" -> tr("Escena", "Clip")
+    "featurette", "behind the scenes" -> tr("Detrás de cámaras", "Behind the scenes")
+    "bloopers" -> tr("Tomas falsas", "Bloopers")
+    "opening credits" -> tr("Apertura", "Opening")
+    "recap" -> tr("Resumen", "Summary")
     else -> type
 }
 
 private fun languageName(lang: String?): String? {
     val code = lang?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    return Locale.forLanguageTag(code).getDisplayLanguage(Locale.forLanguageTag("es"))
+    return Locale.forLanguageTag(code).getDisplayLanguage(Locale.forLanguageTag(tr("es", "en")))
         .takeIf { it.isNotBlank() && !it.equals(code, ignoreCase = true) }
 }

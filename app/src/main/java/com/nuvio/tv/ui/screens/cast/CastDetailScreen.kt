@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.cast
 
+import com.nuvio.tv.core.util.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -381,7 +382,7 @@ private fun PersonTitles(
             if (titles.isEmpty()) {
                 item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        text = "No hay títulos con estos filtros.",
+                        text = tr("No hay títulos con estos filtros.", "No titles with these filters."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = kaiInk().copy(alpha = 0.8f),
                         modifier = Modifier.padding(vertical = 26.dp)
@@ -483,7 +484,7 @@ private fun PersonFilters(
             }
             if (jobs.size > 1) {
                 item(key = "every-job") {
-                    KaiPill(text = "Todos sus trabajos", onClick = { onJob(null) }, selected = job == null, modifier = Modifier.padding(start = 10.dp))
+                    KaiPill(text = tr("Todos sus trabajos", "All jobs"), onClick = { onJob(null) }, selected = job == null, modifier = Modifier.padding(start = 10.dp))
                 }
                 items(jobs, key = { "job-${it.first}" }) { (name, total) ->
                     KaiPill(text = "${personJobName(name)} $total", onClick = { onJob(name) }, selected = job == name)
@@ -491,7 +492,7 @@ private fun PersonFilters(
             } else {
                 item(key = "count") {
                     Text(
-                        text = if (count == 1) "1 título" else "$count títulos",
+                        text = if (count == 1) tr("1 título", "1 title") else tr("$count títulos", "$count titles"),
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                         color = kaiInk().copy(alpha = 0.75f),
                         modifier = Modifier.padding(start = 6.dp)
@@ -538,7 +539,7 @@ private fun PersonSummary(
                             modifier = Modifier.fillMaxWidth().kaiGlass(RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            KaiSectionTitle("Biografía")
+                            KaiSectionTitle(tr("Biografía", "Biography"))
                             Text(
                                 text = biography,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 19.sp),
@@ -547,7 +548,7 @@ private fun PersonSummary(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Presiona OK para leerla completa",
+                                text = tr("Presiona OK para leerla completa", "Press OK to read it all"),
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                                 color = kaiInk().copy(alpha = 0.6f)
                             )
@@ -556,15 +557,15 @@ private fun PersonSummary(
                 }
             }
             if (best.isNotEmpty()) {
-                item(key = "best") { PersonRow("Lo más conocido", best, cornerRadius, isWatched, onOpen, onOptions) }
+                item(key = "best") { PersonRow(tr("Lo más conocido", "Best known for"), best, cornerRadius, isWatched, onOpen, onOptions) }
             }
             if (next.isNotEmpty()) {
-                item(key = "next") { PersonRow("Próximamente", next, cornerRadius, isWatched, onOpen, onOptions) }
+                item(key = "next") { PersonRow(tr("Próximamente", "Coming soon"), next, cornerRadius, isWatched, onOpen, onOptions) }
             }
             if (biography == null && best.isEmpty() && next.isEmpty()) {
                 item(key = "nothing") {
                     Text(
-                        text = "Todavía no hay información de esta persona.",
+                        text = tr("Todavía no hay información de esta persona.", "There is no information about this person yet."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = kaiInk().copy(alpha = 0.8f),
                         modifier = Modifier.padding(start = RIGHT_START, top = 20.dp)
@@ -609,7 +610,7 @@ private fun PersonPhotos(name: String, photos: List<PersonPhoto>?) {
     var shown by remember { mutableIntStateOf(-1) }
     if (photos.isNullOrEmpty()) {
         Text(
-            text = if (photos == null) "Buscando fotos…" else "No hay fotos de esta persona.",
+            text = if (photos == null) tr("Buscando fotos…", "Looking for photos…") else tr("No hay fotos de esta persona.", "There are no photos of this person."),
             style = MaterialTheme.typography.bodyMedium,
             color = kaiInk().copy(alpha = 0.8f),
             modifier = Modifier.padding(start = RIGHT_START, top = 24.dp)
@@ -681,7 +682,7 @@ private fun PersonError(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = if (error.needsKey) name else "No se pudo abrir la página de $name",
+            text = if (error.needsKey) name else tr("No se pudo abrir la página de $name", "The page of $name could not be opened"),
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
             color = kaiInk(),
             maxLines = 2,
@@ -695,7 +696,7 @@ private fun PersonError(
             maxLines = 3
         )
         KaiPill(
-            text = if (error.needsKey) "Poner mi clave" else "Volver a intentar",
+            text = if (error.needsKey) tr("Poner mi clave", "Enter my key") else tr("Volver a intentar", "Try again"),
             onClick = { if (error.needsKey) askKey = true else onRetry() },
             modifier = Modifier.focusRequester(retry),
             height = 40.dp,

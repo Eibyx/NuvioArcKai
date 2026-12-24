@@ -5,6 +5,7 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.ui.kai.rememberStreamAdvice
 import com.nuvio.tv.ui.kai.KaiStreamRowsLoading
 import com.nuvio.tv.ui.kai.KaiPill
@@ -280,20 +281,20 @@ internal fun BoxScope.StreamSourcesSidePanel(
         val name = uiState.currentEpisodeTitle?.takeIf { it.isNotBlank() }?.localizeEpisodeTitle(context)
         when {
             uiState.currentSeason == null || uiState.currentEpisode == null -> uiState.title
-            name != null -> "Temporada ${uiState.currentSeason}, episodio ${uiState.currentEpisode}. $name"
-            else -> "Temporada ${uiState.currentSeason}, episodio ${uiState.currentEpisode}"
+            name != null -> tr("Temporada ${uiState.currentSeason}, episodio ${uiState.currentEpisode}. $name", "Season ${uiState.currentSeason}, episode ${uiState.currentEpisode}. $name")
+            else -> tr("Temporada ${uiState.currentSeason}, episodio ${uiState.currentEpisode}", "Season ${uiState.currentSeason}, episode ${uiState.currentEpisode}")
         }
     }
 
     KaiPlayerPanel(
-        title = "Fuentes",
+        title = tr("Fuentes", "Sources"),
         width = 760.dp,
         height = 492.dp,
         note = note,
         modifier = modifier,
         trailing = {
             KaiPill(
-                text = "Cerrar",
+                text = tr("Cerrar", "Close"),
                 onClick = onClose,
                 modifier = Modifier
                     .focusRequester(closeButtonFocusRequester)
@@ -366,7 +367,7 @@ internal fun BoxScope.StreamSourcesSidePanel(
 
                 uiState.sourceFilteredStreams.isEmpty() -> {
                     Text(
-                        text = "Ningún complemento encontró fuentes para esto.",
+                        text = tr("Ningún complemento encontró fuentes para esto.", "No add-on found sources for this."),
                         style = MaterialTheme.typography.bodyLarge,
                         color = Color.White.copy(alpha = 0.7f)
                     )

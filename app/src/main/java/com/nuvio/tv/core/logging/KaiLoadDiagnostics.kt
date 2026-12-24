@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.logging
 
+import com.nuvio.tv.core.util.tr
 import android.os.SystemClock
 import com.nuvio.tv.core.subtitlelibrary.LibraryRedaction
 import java.text.SimpleDateFormat
@@ -35,10 +36,13 @@ object KaiLoadDiagnostics {
 
     /** One home row: [queuedMs] waiting for a free slot, then [fetchMs] for the addon to answer. */
     fun catalog(addon: String, catalog: String, queuedMs: Long, fetchMs: Long, result: String) =
-        record("catálogo", "$addon / $catalog: espera ${sec(queuedMs)}, carga ${sec(fetchMs)} → $result")
+        record(tr("catálogo", "catalog"), "$addon / $catalog: " + waited(queuedMs, fetchMs) + " → $result")
 
     fun streams(addon: String, queuedMs: Long, fetchMs: Long, result: String) =
-        record("streams", "$addon: espera ${sec(queuedMs)}, carga ${sec(fetchMs)} → $result")
+        record("streams", "$addon: " + waited(queuedMs, fetchMs) + " → $result")
+
+    private fun waited(queuedMs: Long, fetchMs: Long): String =
+        tr("espera ${sec(queuedMs)}, carga ${sec(fetchMs)}", "waits ${sec(queuedMs)}, loads ${sec(fetchMs)}")
 
     @Synchronized
     fun image(elapsedMs: Long, fromNetwork: Boolean, failed: Boolean) {
@@ -63,8 +67,12 @@ object KaiLoadDiagnostics {
         val average = if (imagesFromNetwork > 0) imageNetworkTotalMs / imagesFromNetwork else 0L
         out.add(
             0,
-            "Imágenes: $imagesFromNetwork de internet (promedio ${sec(average)}, la más lenta ${sec(slowestImageMs)}, " +
-                "$slowImages de más de ${SLOW_IMAGE_MS / 1000} s), $imagesFromCache de la caché, $imageFailures fallidas"
+            tr(
+                "Imágenes: $imagesFromNetwork de internet (promedio ${sec(average)}, la más lenta ${sec(slowestImageMs)}, " +
+                    "$slowImages de más de ${SLOW_IMAGE_MS / 1000} s), $imagesFromCache de la caché, $imageFailures fallidas",
+                "Images: $imagesFromNetwork from the internet (average ${sec(average)}, slowest ${sec(slowestImageMs)}, " +
+                    "$slowImages over ${SLOW_IMAGE_MS / 1000} s), $imagesFromCache from the cache, $imageFailures failed"
+            )
         )
         return out
     }

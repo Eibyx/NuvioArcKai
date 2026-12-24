@@ -1,5 +1,6 @@
 package com.nuvio.tv
 
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.ui.util.isRtlLayout
 import android.content.Context
 import android.content.Intent
@@ -1575,13 +1576,13 @@ private fun KaiTopMenuScaffold(
     val items = remember(rootRoutes) {
         buildList {
             add(KaiMenuItem(Screen.Search.route, "Buscar", com.nuvio.tv.ui.kai.KaiSearchIcon))
-            add(KaiMenuItem(Screen.Home.route, "Inicio"))
-            add(KaiMenuItem(Screen.Library.route, "Biblioteca"))
-            add(KaiMenuItem(KAI_MENU_MOVIES, "Películas"))
+            add(KaiMenuItem(Screen.Home.route, tr("Inicio", "Home")))
+            add(KaiMenuItem(Screen.Library.route, tr("Biblioteca", "Library")))
+            add(KaiMenuItem(KAI_MENU_MOVIES, tr("Películas", "Movies")))
             add(KaiMenuItem(KAI_MENU_SERIES, "Series"))
             add(KaiMenuItem(KAI_MENU_ANIME, "Anime"))
             if (Screen.Discover.route in rootRoutes) add(KaiMenuItem(Screen.Discover.route, "Descubrir"))
-            add(KaiMenuItem(Screen.Calendar.route, "Estrenos"))
+            add(KaiMenuItem(Screen.Calendar.route, tr("Estrenos", "Releases")))
         }
     }
     val requesters = remember(items) {
@@ -1734,7 +1735,7 @@ private fun KaiTopMenuScaffold(
                     },
                     onSettings = { goTo(Screen.Settings.route) },
                     settingsId = Screen.Settings.route,
-                    settingsLabel = "Ajustes",
+                    settingsLabel = tr("Ajustes", "Settings"),
                     profileName = activeProfileName,
                     profileColorHex = activeProfileColorHex,
                     profileImageUrl = activeProfileAvatarImageUrl,

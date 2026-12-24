@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.util.tr
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -55,35 +56,35 @@ internal fun PlaybackPagesState.subtitlePages(): List<SettingsPage> {
     return listOf(
         SettingsPage(
             id = "subtitle_language",
-            name = "Idioma",
-            explanation = "En qué idioma se ponen solos, cuál usar si no hay de ese, y si se esconden los demás idiomas de la lista.",
+            name = tr("Idioma", "Language"),
+            explanation = tr("En qué idioma se ponen solos, cuál usar si no hay de ese, y si se esconden los demás idiomas de la lista.", "Which language is picked by itself, which one to use if it is missing, and whether other languages are hidden from the list."),
             icon = Icons.Default.Translate,
             value = subtitleLanguageLabel(style),
             tag = PlaybackSettingsTestTags.section(PlaybackSection.SUBTITLES)
         ) { SubtitleLanguageOptions(playerSettings, onUpdate, onOpenDialog) },
         SettingsPage(
             id = "subtitle_folders",
-            name = "Mis carpetas de subtítulos",
-            explanation = "Las carpetas donde guardas los tuyos: TeraBox, Google Drive, WebDAV (también la de tu celular) o un USB. La app busca ahí el del episodio que ves.",
+            name = tr("Mis carpetas de subtítulos", "My subtitle folders"),
+            explanation = tr("Las carpetas donde guardas los tuyos: TeraBox, Google Drive, WebDAV (también la de tu celular) o un USB. La app busca ahí el del episodio que ves.", "The folders where you keep yours: TeraBox, Google Drive, WebDAV (your phone too) or a USB drive. The app looks there for the episode you are watching."),
             icon = Icons.Default.FolderSpecial,
             onOpen = { showFolders = true }
         ),
         SettingsPage(
             id = "subtitle_look",
-            name = "Cómo se ven",
-            explanation = "Letra, tamaño, color, borde, sombra y altura en la pantalla. Aquí también se elige cómo salen en videos HDR para que no encandilen.",
+            name = tr("Cómo se ven", "How they look"),
+            explanation = tr("Letra, tamaño, color, borde, sombra y altura en la pantalla. Aquí también se elige cómo salen en videos HDR para que no encandilen.", "Font, size, color, outline, shadow and height on the screen. You also choose here how they show on HDR videos so they do not dazzle."),
             icon = Icons.Default.FormatSize
         ) { SubtitleLookOptions(playerSettings, onUpdate, onOpenDialog) },
         SettingsPage(
             id = "subtitle_sync",
-            name = "Sincronizar solos",
-            explanation = "Compara los subtítulos con el audio del video y los adelanta o atrasa solo, para que no tengas que hacerlo a mano.",
+            name = tr("Sincronizar solos", "Sync by themselves"),
+            explanation = tr("Compara los subtítulos con el audio del video y los adelanta o atrasa solo, para que no tengas que hacerlo a mano.", "Compares the subtitles with the sound of the video and moves them by itself, so you do not have to do it by hand."),
             icon = Icons.Default.Sync
         ) { SubtitleSyncOptions(playerSettings) },
         SettingsPage(
             id = "subtitle_anime",
-            name = "Subtítulos de anime (ASS)",
-            explanation = "Los de los fansubs, con letras propias, colores, carteles traducidos y karaoke. Aquí se activan y se elige qué tan nítidos se dibujan.",
+            name = tr("Subtítulos de anime (ASS)", "Anime subtitles (ASS)"),
+            explanation = tr("Los de los fansubs, con letras propias, colores, carteles traducidos y karaoke. Aquí se activan y se elige qué tan nítidos se dibujan.", "The ones from fansubs, with their own fonts, colors, translated signs and karaoke. Turn them on here and choose how sharp they are drawn."),
             icon = Icons.Default.AutoAwesome
         ) { SubtitleAnimeOptions(playerSettings, onUpdate, onOpenDialog) }
     )

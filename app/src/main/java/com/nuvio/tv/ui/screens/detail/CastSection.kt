@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.core.util.tr
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -93,7 +94,7 @@ fun CastSection(
         onRestoreFocusHandled()
     }
 
-    KaiSection(title = "Elenco", modifier = modifier) {
+    KaiSection(title = tr("Elenco", "Cast"), modifier = modifier) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberKaiRowSpec()) {
             LazyRow(
                 state = listState,
@@ -154,10 +155,10 @@ private fun castKey(kind: String, member: MetaCastMember): String =
 /** The credits come with the job in English where the character goes. */
 private fun roleName(role: String?): String? = when (role?.trim()?.lowercase()) {
     null, "" -> null
-    "creator" -> "Creador"
+    "creator" -> tr("Creador", "Creator")
     "director" -> "Director"
-    "writer", "screenplay" -> "Guion"
-    "self" -> "Como sí mismo"
+    "writer", "screenplay" -> tr("Guion", "Writing")
+    "self" -> tr("Como sí mismo", "As themselves")
     else -> role
 }
 

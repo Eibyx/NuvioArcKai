@@ -1,5 +1,6 @@
 package com.nuvio.tv.data.anilist
 
+import com.nuvio.tv.core.util.tr
 import fi.iki.elonen.NanoHTTPD
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -44,28 +45,28 @@ internal class AniListPinPairing(
                 it.addHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'")
             }
             fun html(status: Response.Status, body: String) = answer(status, "text/html; charset=utf-8", body)
-            if (!isPrivateCaller(session.remoteIpAddress)) return html(Response.Status.FORBIDDEN, AniListPinPage.message("Solo desde la red local."))
-            if (session.uri != path) return html(Response.Status.NOT_FOUND, AniListPinPage.message("Página no encontrada."))
+            if (!isPrivateCaller(session.remoteIpAddress)) return html(Response.Status.FORBIDDEN, AniListPinPage.message(tr("Solo desde la red local.", "Only from the local network.")))
+            if (session.uri != path) return html(Response.Status.NOT_FOUND, AniListPinPage.message(tr("Página no encontrada.", "Page not found.")))
             return when (session.method) {
                 Method.GET -> if (gate.isOpen()) html(Response.Status.OK, AniListPinPage.form(authorizeUrl, null))
-                    else html(Response.Status.GONE, AniListPinPage.message("Esta página ha caducado. Inicia la conexión de nuevo en la TV."))
+                    else html(Response.Status.GONE, AniListPinPage.message(tr("Esta página ha caducado. Inicia la conexión de nuevo en la TV.", "This page has expired. Start again on the TV.")))
                 Method.POST -> {
                     val length = session.headers["content-length"]?.toLongOrNull()
-                    if (length == null || length !in 1..MAX_BODY) return html(Response.Status.BAD_REQUEST, AniListPinPage.message("Solicitud no válida."))
+                    if (length == null || length !in 1..MAX_BODY) return html(Response.Status.BAD_REQUEST, AniListPinPage.message(tr("Solicitud no válida.", "Request not valid.")))
                     val parameters = runCatching { session.parseBody(hashMapOf()); session.parameters }.getOrNull()
-                        ?: return html(Response.Status.BAD_REQUEST, AniListPinPage.message("Solicitud no válida."))
+                        ?: return html(Response.Status.BAD_REQUEST, AniListPinPage.message(tr("Solicitud no válida.", "Request not valid.")))
                     val result = gate.submit(parameters["code"]?.firstOrNull(), parameters["token"]?.firstOrNull())
                     when (result) {
                         is AniListPinGate.Result.Accepted -> {
                             onToken(result.token)
-                            html(Response.Status.OK, AniListPinPage.message("Autorización recibida. Comprueba la TV; ya puedes cerrar esta pestaña."))
+                            html(Response.Status.OK, AniListPinPage.message(tr("Autorización recibida. Comprueba la TV; ya puedes cerrar esta pestaña.", "Authorization received. Check the TV; you can close this tab now.")))
                         }
-                        AniListPinGate.Result.WrongCode -> html(Response.Status.FORBIDDEN, AniListPinPage.form(authorizeUrl, "Código incorrecto. Te quedan ${gate.attemptsLeft()} intentos."))
-                        AniListPinGate.Result.InvalidToken -> html(Response.Status.BAD_REQUEST, AniListPinPage.form(authorizeUrl, "Eso no parece un token de AniList. Copia el texto completo que muestra AniList."))
-                        AniListPinGate.Result.Closed -> html(Response.Status.GONE, AniListPinPage.message("Esta página está cerrada. Inicia la conexión de nuevo en la TV."))
+                        AniListPinGate.Result.WrongCode -> html(Response.Status.FORBIDDEN, AniListPinPage.form(authorizeUrl, tr("Código incorrecto. Te quedan ${gate.attemptsLeft()} intentos.", "Wrong code. You have ${gate.attemptsLeft()} tries left.")))
+                        AniListPinGate.Result.InvalidToken -> html(Response.Status.BAD_REQUEST, AniListPinPage.form(authorizeUrl, tr("Eso no parece un token de AniList. Copia el texto completo que muestra AniList.", "That does not look like an AniList token. Copy the whole text that AniList shows.")))
+                        AniListPinGate.Result.Closed -> html(Response.Status.GONE, AniListPinPage.message(tr("Esta página está cerrada. Inicia la conexión de nuevo en la TV.", "This page is closed. Start again on the TV.")))
                     }
                 }
-                else -> html(Response.Status.METHOD_NOT_ALLOWED, AniListPinPage.message("Solicitud no válida."))
+                else -> html(Response.Status.METHOD_NOT_ALLOWED, AniListPinPage.message(tr("Solicitud no válida.", "Request not valid.")))
             }
         }
     }
@@ -152,7 +153,7 @@ internal class AniListPinGate(
 internal object AniListPinPage {
     private fun escape(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
-    private fun shell(body: String) = """<!doctype html><html lang="es"><head><meta charset="utf-8">
+    private fun shell(body: String) = """<!doctype html><html lang="${tr("es", "en")}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>AniList · Nuvio Arc Kai</title>
 <style>body{font-family:system-ui,sans-serif;background:#1f2631;color:#e9eef5;margin:0;padding:24px;max-width:560px}
 a.button,button{display:block;width:100%;box-sizing:border-box;text-align:center;padding:14px;border-radius:10px;border:0;
@@ -161,16 +162,16 @@ input,textarea{width:100%;box-sizing:border-box;padding:12px;border-radius:8px;b
 ol{padding-left:20px;line-height:1.5}.note{color:#9fb0c3;font-size:14px}.error{color:#ffb4a9}</style></head><body>$body</body></html>"""
 
     fun form(authorizeUrl: String, error: String?): String = shell(
-        """<h1>Conectar AniList</h1>
-<ol><li>Pulsa «Abrir AniList», inicia sesión y autoriza la aplicación.</li>
-<li>AniList mostrará un token largo. Cópialo entero.</li>
-<li>Vuelve a esta página, escribe el código que ves en la TV y pega el token.</li></ol>
-<a class="button" href="${escape(authorizeUrl)}" target="_blank" rel="noopener noreferrer">Abrir AniList</a>
+        """<h1>${tr("Conectar AniList", "Connect AniList")}</h1>
+<ol><li>${tr("Pulsa «Abrir AniList», inicia sesión y autoriza la aplicación.", "Tap “Open AniList”, sign in and authorize the app.")}</li>
+<li>${tr("AniList mostrará un token largo. Cópialo entero.", "AniList shows a long token. Copy all of it.")}</li>
+<li>${tr("Vuelve a esta página, escribe el código que ves en la TV y pega el token.", "Come back to this page, type the code shown on the TV and paste the token.")}</li></ol>
+<a class="button" href="${escape(authorizeUrl)}" target="_blank" rel="noopener noreferrer">${tr("Abrir AniList", "Open AniList")}</a>
 ${error?.let { "<p class=\"error\">${escape(it)}</p>" }.orEmpty()}
-<form method="post" autocomplete="off"><p><label>Código de la TV<br><input name="code" inputmode="numeric" maxlength="6" required></label></p>
-<p><label>Token de AniList<br><textarea name="token" rows="6" required spellcheck="false"></textarea></label></p>
-<button type="submit">Enviar a la TV</button></form>
-<p class="note">La página caduca a los 10 minutos y se cierra tras 5 códigos incorrectos o al recibir el token. El token solo se guarda en la TV, cifrado.</p>"""
+<form method="post" autocomplete="off"><p><label>${tr("Código de la TV", "Code on the TV")}<br><input name="code" inputmode="numeric" maxlength="6" required></label></p>
+<p><label>${tr("Token de AniList", "AniList token")}<br><textarea name="token" rows="6" required spellcheck="false"></textarea></label></p>
+<button type="submit">${tr("Enviar a la TV", "Send to the TV")}</button></form>
+<p class="note">${tr("La página caduca a los 10 minutos y se cierra tras 5 códigos incorrectos o al recibir el token. El token solo se guarda en la TV, cifrado.", "The page expires after 10 minutes and closes after 5 wrong codes or once the token arrives. The token is only kept on the TV, encrypted.")}</p>"""
     )
 
     fun message(text: String): String = shell("<h1>AniList</h1><p>${escape(text)}</p>")

@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.util.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -183,7 +184,7 @@ internal fun SubtitleLibraryBrowserOverlay(
                         items(shown, key = { "entry:${it.id}" }) { entry ->
                             PlayerPanelRow(
                                 title = entry.name,
-                                trailing = if (entry.isFolder) "Carpeta" else null,
+                                trailing = if (entry.isFolder) tr("Carpeta", "Folder") else null,
                                 titleMaxLines = 2,
                                 selected = false,
                                 onClick = { send(SubtitleLibraryAction.OpenEntry(entry)) },

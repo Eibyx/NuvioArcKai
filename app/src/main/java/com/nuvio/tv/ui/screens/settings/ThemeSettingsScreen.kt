@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.util.tr
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -110,7 +111,7 @@ fun ThemeSettingsScreen(
     BackHandler { onBackPress() }
 
     SettingsStandaloneScaffold(
-        title = "Apariencia",
+        title = tr("Apariencia", "Appearance"),
         subtitle = ""
     ) {
         ThemeSettingsContent(viewModel = viewModel)
@@ -176,10 +177,10 @@ fun ThemeSettingsContent(
     }
 
     SettingsScroll(
-        title = "Apariencia",
-        explanation = "Los colores, el fondo y la letra de toda la app. Lo que elijas se ve al instante."
+        title = tr("Apariencia", "Appearance"),
+        explanation = tr("Los colores, el fondo y la letra de toda la app. Lo que elijas se ve al instante.", "The colors, background and font of the whole app. What you choose shows right away.")
     ) {
-        SettingsBlockTitle("Tema")
+        SettingsBlockTitle(tr("Tema", "Theme"))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -197,7 +198,7 @@ fun ThemeSettingsContent(
             }
         }
 
-        SettingsBlockTitle("Estilo", "De qué están hechas las tarjetas, los botones y las ventanas de toda la app.")
+        SettingsBlockTitle(tr("Estilo", "Style"), tr("De qué están hechas las tarjetas, los botones y las ventanas de toda la app.", "What the cards, buttons and windows of the whole app are made of."))
         Row(
             modifier = Modifier.fillMaxWidth().settingsOptionRow(cardRequesters.getValue(KaiAppearance.cards)),
             horizontalArrangement = Arrangement.spacedBy(13.dp)
@@ -212,7 +213,7 @@ fun ThemeSettingsContent(
             }
         }
 
-        SettingsBlockTitle("Color", "Pinta la línea de lo que eliges, los botones y las barras. Todos están libres.")
+        SettingsBlockTitle("Color", tr("Pinta la línea de lo que eliges, los botones y las barras. Todos están libres.", "Paints the line around what you select, the buttons and the bars. All of them are free."))
         ColorPanel(
             themes = uiState.availableThemes,
             customColors = uiState.customThemeColors,
@@ -228,7 +229,7 @@ fun ThemeSettingsContent(
             }
         )
 
-        SettingsBlockTitle("Fondo", "Lo que hay detrás de las pantallas. Con la imagen, los colores de la app cambian según la serie o película.")
+        SettingsBlockTitle(tr("Fondo", "Background"), tr("Lo que hay detrás de las pantallas. Con la imagen, los colores de la app cambian según la serie o película.", "What is behind the screens. With the image, the colors of the app change with each series or movie."))
         Row(
             modifier = Modifier.fillMaxWidth().settingsOptionRow(backdropRequesters.getValue(KaiAppearance.backdrop)),
             horizontalArrangement = Arrangement.spacedBy(13.dp)
@@ -243,15 +244,15 @@ fun ThemeSettingsContent(
             }
         }
         SettingsToggleRow(
-            title = "Negro total",
-            subtitle = "En el tema oscuro cambia el gris por negro puro. Sirve en pantallas OLED; en una TV LED casi no se nota.",
+            title = tr("Negro total", "Pure black"),
+            subtitle = tr("En el tema oscuro cambia el gris por negro puro. Sirve en pantallas OLED; en una TV LED casi no se nota.", "In the dark theme it swaps gray for pure black. Useful on OLED screens; on an LED TV you will hardly notice."),
             checked = uiState.amoledMode,
             onToggle = { viewModel.onEvent(ThemeSettingsEvent.ToggleAmoledMode(!uiState.amoledMode)) }
         )
         if (uiState.amoledMode) {
             SettingsToggleRow(
-                title = "También en ventanas y tarjetas",
-                subtitle = "El negro puro llega a las ventanas, los menús y las tarjetas, no solo al fondo.",
+                title = tr("También en ventanas y tarjetas", "Windows and cards too"),
+                subtitle = tr("El negro puro llega a las ventanas, los menús y las tarjetas, no solo al fondo.", "Pure black reaches windows, menus and cards, not only the background."),
                 checked = uiState.amoledSurfacesMode,
                 onToggle = {
                     viewModel.onEvent(ThemeSettingsEvent.ToggleAmoledSurfacesMode(!uiState.amoledSurfacesMode))
@@ -259,25 +260,25 @@ fun ThemeSettingsContent(
             )
         }
 
-        SettingsBlockTitle("Logos, fondos y pósters")
+        SettingsBlockTitle(tr("Logos, fondos y pósters", "Logos, backgrounds and posters"))
         FanartKeyRow()
 
-        SettingsBlockTitle("Letra, idioma e ícono")
+        SettingsBlockTitle(tr("Letra, idioma e ícono", "Font, language and icon"))
         SettingsActionRow(
-            title = "Letra de la app",
-            subtitle = "La letra de los menús y los textos. La de los subtítulos se elige aparte, en Subtítulos y letras.",
+            title = tr("Letra de la app", "App font"),
+            subtitle = tr("La letra de los menús y los textos. La de los subtítulos se elige aparte, en Subtítulos y letras.", "The font of the menus and texts. The one for subtitles is chosen apart, in Subtitles and fonts."),
             value = uiState.selectedFont.displayName,
             onClick = { showFontDialog = true }
         )
         SettingsActionRow(
-            title = "Idioma de la app",
-            subtitle = "En qué idioma están los menús. Al cambiarlo, la app se vuelve a abrir sola.",
+            title = tr("Idioma de la app", "App language"),
+            subtitle = tr("En qué idioma están los menús. Al cambiarlo, la app se vuelve a abrir sola.", "The language of the menus. When you change it, the app opens again by itself."),
             value = currentLocaleName,
             onClick = { showLanguageDialog = true }
         )
         SettingsActionRow(
-            title = "Ícono y portada en la TV",
-            subtitle = "El dibujo con el que aparece la app en el menú de tu TV. Al cambiarlo se cierra y la abres de nuevo.",
+            title = tr("Ícono y portada en la TV", "Icon and banner on the TV"),
+            subtitle = tr("El dibujo con el que aparece la app en el menú de tu TV. Al cambiarlo se cierra y la abres de nuevo.", "The picture of the app in the menu of your TV. When you change it, the app closes and you open it again."),
             value = appIconState.selected.localizedName(),
             enabled = appIconState.pending == null,
             onClick = {
@@ -390,14 +391,14 @@ internal fun SettingsBlockTitle(text: String, note: String? = null) {
 private fun ThemeModeCard(mode: KaiThemeMode, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(17.dp)
     val name = when (mode) {
-        KaiThemeMode.DARK -> "Oscuro"
-        KaiThemeMode.LIGHT -> "Claro"
-        KaiThemeMode.BY_TIME -> "Según la hora"
+        KaiThemeMode.DARK -> tr("Oscuro", "Dark")
+        KaiThemeMode.LIGHT -> tr("Claro", "Light")
+        KaiThemeMode.BY_TIME -> tr("Según la hora", "By the hour")
     }
     val explanation = when (mode) {
-        KaiThemeMode.DARK -> "Para ver de noche"
-        KaiThemeMode.LIGHT -> "Fondos blancos, letras oscuras"
-        KaiThemeMode.BY_TIME -> "Claro de 7 a. m. a 7 p. m."
+        KaiThemeMode.DARK -> tr("Para ver de noche", "To watch at night")
+        KaiThemeMode.LIGHT -> tr("Fondos blancos, letras oscuras", "White backgrounds, dark letters")
+        KaiThemeMode.BY_TIME -> tr("Claro de 7 a. m. a 7 p. m.", "Light from 7 a.m. to 7 p.m.")
     }
     val ink = kaiInk()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -607,9 +608,9 @@ private fun BackdropCard(style: KaiBackdropStyle, selected: Boolean, onClick: ()
     val isLight = NuvioTheme.colors.isLight
     val art = KaiArtwork.current ?: rememberFlatArt()
     val (name, explanation) = when (style) {
-        KaiBackdropStyle.IMAGE -> "Imagen" to "La del título, en toda la pantalla"
-        KaiBackdropStyle.GRADIENT -> "Degradado" to "Solo los colores de la imagen"
-        KaiBackdropStyle.PLAIN -> "Liso" to "Un color parejo, el más liviano"
+        KaiBackdropStyle.IMAGE -> tr("Imagen", "Image") to tr("La del título, en toda la pantalla", "The one of the title, on the whole screen")
+        KaiBackdropStyle.GRADIENT -> tr("Degradado", "Gradient") to tr("Solo los colores de la imagen", "Only the colors of the image")
+        KaiBackdropStyle.PLAIN -> tr("Liso", "Flat") to tr("Un color parejo, el más liviano", "One flat color, the lightest to run")
     }
     // The surfaces of the page are see-through, so the colour behind them is written here.
     val plain = if (isLight) Color(0xFFE9EBF1) else Color(0xFF0D0D12)
@@ -645,9 +646,9 @@ private fun CardStyleCard(style: KaiCardStyle, selected: Boolean, onClick: () ->
     val paint = KaiGlass.sample(style, isLight)
     val ring = NuvioTheme.focusRing.brush()
     val (name, explanation) = when (style) {
-        KaiCardStyle.NORMAL -> "Normal" to "Tarjetas lisas, sin transparencia"
-        KaiCardStyle.GLASS -> "Glass" to "Vidrio que deja ver la imagen"
-        KaiCardStyle.GRADIENT -> "Gradiente" to "Con los colores de tu tema"
+        KaiCardStyle.NORMAL -> "Normal" to tr("Tarjetas lisas, sin transparencia", "Flat cards, not see-through")
+        KaiCardStyle.GLASS -> "Glass" to tr("Vidrio que deja ver la imagen", "Glass that lets the image show")
+        KaiCardStyle.GRADIENT -> tr("Gradiente", "Gradient") to tr("Con los colores de tu tema", "With the colors of your theme")
     }
     ChoiceCard(name, explanation, selected, onClick, modifier) {
         drawImage(art.page(isLight), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
@@ -724,9 +725,9 @@ private fun FanartKeyRow(viewModel: FanartKeyViewModel = hiltViewModel()) {
     val hasKey by viewModel.hasKey.collectAsStateWithLifecycle()
     var asking by remember { mutableStateOf(false) }
     SettingsActionRow(
-        title = "Clave de Fanart.tv",
-        subtitle = "Con tu clave gratuita de fanart.tv salen muchos más logos, fondos y pósters cuando cambias la imagen de una serie. Se guarda cifrada en esta TV.",
-        value = if (hasKey) "Puesta" else "Sin clave",
+        title = tr("Clave de Fanart.tv", "Fanart.tv key"),
+        subtitle = tr("Con tu clave gratuita de fanart.tv salen muchos más logos, fondos y pósters cuando cambias la imagen de una serie. Se guarda cifrada en esta TV.", "Your free fanart.tv key brings many more logos, backgrounds and posters when you change the artwork of a series. It is stored encrypted on this TV."),
+        value = if (hasKey) tr("Puesta", "Set") else tr("Sin clave", "No key"),
         onClick = { asking = true }
     )
     if (!asking) return
@@ -739,31 +740,31 @@ private fun FanartKeyRow(viewModel: FanartKeyViewModel = hiltViewModel()) {
     }
     NuvioDialog(
         onDismiss = { asking = false },
-        title = "Clave de Fanart.tv",
-        subtitle = "Créala gratis en fanart.tv, en tu perfil, donde dice “API key”. Son 32 letras y números.",
+        title = tr("Clave de Fanart.tv", "Fanart.tv key"),
+        subtitle = tr("Créala gratis en fanart.tv, en tu perfil, donde dice “API key”. Son 32 letras y números.", "Create it for free on fanart.tv, in your profile, where it says “API key”. It is 32 letters and digits."),
         width = 560.dp
     ) {
         KaiTextField(
             value = typed,
             onValueChange = { typed = it; wrong = false },
-            hint = if (hasKey) "Ya hay una puesta. Escribe otra para cambiarla" else "Escribe tu clave",
+            hint = if (hasKey) tr("Ya hay una puesta. Escribe otra para cambiarla", "There is one already. Type another to change it") else tr("Escribe tu clave", "Type your key"),
             secret = true,
             onDone = { save() },
             focusRequester = field
         )
         if (wrong) {
             Text(
-                text = "Esa clave no tiene la forma correcta. Son 32 letras y números, sin espacios.",
+                text = tr("Esa clave no tiene la forma correcta. Son 32 letras y números, sin espacios.", "That key does not have the right form. It is 32 letters and digits, without spaces."),
                 style = MaterialTheme.typography.bodySmall,
                 color = NuvioTheme.colors.Error
             )
         }
         SettingsDialogActionRow {
-            SettingsDialogActionButton(text = "Guardar", onClick = { save() }, primary = true, enabled = typed.isNotBlank())
+            SettingsDialogActionButton(text = tr("Guardar", "Save"), onClick = { save() }, primary = true, enabled = typed.isNotBlank())
             if (hasKey) {
-                SettingsDialogActionButton(text = "Quitar la clave", onClick = { viewModel.save("") { asking = false } })
+                SettingsDialogActionButton(text = tr("Quitar la clave", "Remove the key"), onClick = { viewModel.save("") { asking = false } })
             }
-            SettingsDialogActionButton(text = "Cerrar", onClick = { asking = false })
+            SettingsDialogActionButton(text = tr("Cerrar", "Close"), onClick = { asking = false })
         }
     }
 }
@@ -792,22 +793,22 @@ private val RainbowBrush = Brush.sweepGradient(
 
 private fun AppTheme.spanishName(): String = when (this) {
     AppTheme.NUVIO -> "Nuvio"
-    AppTheme.CUSTOM -> "El tuyo"
-    AppTheme.GOLD -> "Oro"
+    AppTheme.CUSTOM -> tr("El tuyo", "Yours")
+    AppTheme.GOLD -> tr("Oro", "Gold")
     AppTheme.JADE -> "Jade"
-    AppTheme.ROSE_GOLD -> "Oro rosa"
-    AppTheme.ARCTIC_BLUE -> "Azul ártico"
-    AppTheme.GRAPHITE -> "Grafito"
-    AppTheme.AMETHYST -> "Amatista"
-    AppTheme.BLOSSOM -> "Flor"
-    AppTheme.LAGOON -> "Laguna"
-    AppTheme.SUNSET -> "Atardecer"
-    AppTheme.SKY -> "Cielo"
-    AppTheme.CRIMSON -> "Carmesí"
-    AppTheme.OCEAN -> "Océano"
-    AppTheme.VIOLET -> "Violeta"
-    AppTheme.EMERALD -> "Esmeralda"
-    AppTheme.AMBER -> "Ámbar"
-    AppTheme.ROSE -> "Rosa"
-    AppTheme.WHITE -> "Blanco"
+    AppTheme.ROSE_GOLD -> tr("Oro rosa", "Rose gold")
+    AppTheme.ARCTIC_BLUE -> tr("Azul ártico", "Arctic blue")
+    AppTheme.GRAPHITE -> tr("Grafito", "Graphite")
+    AppTheme.AMETHYST -> tr("Amatista", "Amethyst")
+    AppTheme.BLOSSOM -> tr("Flor", "Blossom")
+    AppTheme.LAGOON -> tr("Laguna", "Lagoon")
+    AppTheme.SUNSET -> tr("Atardecer", "Sunset")
+    AppTheme.SKY -> tr("Cielo", "Sky")
+    AppTheme.CRIMSON -> tr("Carmesí", "Crimson")
+    AppTheme.OCEAN -> tr("Océano", "Ocean")
+    AppTheme.VIOLET -> tr("Violeta", "Violet")
+    AppTheme.EMERALD -> tr("Esmeralda", "Emerald")
+    AppTheme.AMBER -> tr("Ámbar", "Amber")
+    AppTheme.ROSE -> tr("Rosa", "Rose")
+    AppTheme.WHITE -> tr("Blanco", "White")
 }

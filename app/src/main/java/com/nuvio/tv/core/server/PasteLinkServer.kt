@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.server
 
+import com.nuvio.tv.core.util.tr
 import fi.iki.elonen.NanoHTTPD
 import java.security.SecureRandom
 
@@ -79,12 +80,12 @@ internal class PasteLinkServer private constructor(
             return candidate
         }
 
-        val VIDEO_LINK = PastePage(
-            title = "Pegar un enlace",
-            help = "Copia el enlace del video, por ejemplo el de descarga de TorBox, y pégalo aquí.",
+        val VIDEO_LINK get() = PastePage(
+            title = tr("Pegar un enlace", "Paste a link"),
+            help = tr("Copia el enlace del video, por ejemplo el de descarga de TorBox, y pégalo aquí.", "Copy the link of the video, for example the download link from TorBox, and paste it here."),
             hint = "https://",
-            button = "Reproducir en la TV",
-            refused = "Eso no parece un enlace de video. Tiene que empezar con http:// o https://",
+            button = tr("Reproducir en la TV", "Play on the TV"),
+            refused = tr("Eso no parece un enlace de video. Tiene que empezar con http:// o https://", "That does not look like a video link. It has to start with http:// or https://"),
             clean = ::cleanLink
         )
 
@@ -101,7 +102,7 @@ internal class PasteLinkServer private constructor(
         }
 
         private fun html(page: PastePage) = """
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="${tr("es", "en")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${page.title}</title><style>body{font-family:system-ui,sans-serif;background:linear-gradient(160deg,#1b2a5c,#3a1f5e);min-height:100vh;color:#fff;margin:0}
 main{max-width:520px;margin:0 auto;padding:44px 20px}h1{font-size:26px;margin:0 0 6px}p{opacity:.85;margin:0 0 22px;line-height:1.45}
 textarea{width:100%;box-sizing:border-box;height:130px;font-size:17px;padding:16px 18px;border-radius:22px;border:1px solid #ffffff55;background:#ffffff22;color:#fff;outline:0;resize:none}
@@ -109,14 +110,14 @@ textarea::placeholder{color:#ffffffaa}button{width:100%;margin-top:12px;font-siz
 #paste{background:#ffffff2e;color:#fff}#msg{margin-top:18px;min-height:24px;text-align:center;line-height:1.4}</style></head><body><main>
 <h1>${page.title}</h1><p>${page.help}</p>
 <textarea id="link" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${page.hint}"></textarea>
-<button id="paste">Pegar</button><button id="send">${page.button}</button><div id="msg"></div></main>
+<button id="paste">${tr("Pegar", "Paste")}</button><button id="send">${page.button}</button><div id="msg"></div></main>
 <script>
 const box=document.getElementById('link'),msg=document.getElementById('msg');
-document.getElementById('paste').onclick=async()=>{try{box.value=await navigator.clipboard.readText();}catch(e){box.focus();msg.textContent='Mantén presionado el cuadro y elige Pegar.';}};
+document.getElementById('paste').onclick=async()=>{try{box.value=await navigator.clipboard.readText();}catch(e){box.focus();msg.textContent='${tr("Mantén presionado el cuadro y elige Pegar.", "Hold the box and choose Paste.")}';}};
 document.getElementById('send').onclick=async()=>{
- const v=box.value.trim();if(!v){msg.textContent='Primero pega el texto en el cuadro.';return;}
+ const v=box.value.trim();if(!v){msg.textContent='${tr("Primero pega el texto en el cuadro.", "Paste the text in the box first.")}';return;}
  try{const r=await fetch('link',{method:'POST',headers:{'Content-Type':'text/plain'},body:v});
-  msg.textContent=r.ok?'Enviado. Mira la TV.':'${page.refused}';}catch(e){msg.textContent='La TV cerró esta página. Abre el código otra vez.';}
+  msg.textContent=r.ok?'${tr("Enviado. Mira la TV.", "Sent. Look at the TV.")}':'${page.refused}';}catch(e){msg.textContent='${tr("La TV cerró esta página. Abre el código otra vez.", "The TV closed this page. Open the code again.")}';}
 };
 </script></body></html>
 """.trimIndent()

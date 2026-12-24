@@ -1,5 +1,6 @@
 package com.nuvio.tv.data.anilist
 
+import com.nuvio.tv.core.util.tr
 import fi.iki.elonen.NanoHTTPD
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -38,16 +39,16 @@ internal class AniListPhonePairing(
                 it.addHeader("X-Content-Type-Options", "nosniff")
             }
             if (session.uri != path || session.method != Method.POST || session.headers["origin"] !in setOf(expectedOrigin, "null"))
-                return answer(Response.Status.FORBIDDEN, "Solicitud no válida")
+                return answer(Response.Status.FORBIDDEN, tr("Solicitud no válida", "Request not valid"))
             val length = session.headers["content-length"]?.toLongOrNull()
-            if (length == null || length !in 1..48_000) return answer(Response.Status.BAD_REQUEST, "Tamaño no válido")
+            if (length == null || length !in 1..48_000) return answer(Response.Status.BAD_REQUEST, tr("Tamaño no válido", "Size not valid"))
             return try {
                 session.parseBody(hashMapOf())
                 val params = session.parameters
                 val result = crypto.decrypt(params.getValue("key").single(), params.getValue("iv").single(), params.getValue("data").single(), state)
                 onToken(result.first, result.second)
-                answer(Response.Status.OK, "Autorización recibida. Comprueba el estado en tu TV; ya puedes cerrar esta pestaña.")
-            } catch (_: Exception) { answer(Response.Status.BAD_REQUEST, "Autorización caducada o no válida. Inicia la conexión de nuevo en el TV.") }
+                answer(Response.Status.OK, tr("Autorización recibida. Comprueba el estado en tu TV; ya puedes cerrar esta pestaña.", "Authorization received. Check your TV; you can close this tab now."))
+            } catch (_: Exception) { answer(Response.Status.BAD_REQUEST, tr("Autorización caducada o no válida. Inicia la conexión de nuevo en el TV.", "The authorization expired or is not valid. Start again on the TV.")) }
         }
     }
     fun start() = server.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)

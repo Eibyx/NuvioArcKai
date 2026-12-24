@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.core.util.formatRuntimeMinutes
 import com.nuvio.tv.ui.util.RtlKeyUtils
 import com.nuvio.tv.ui.util.isRtlLayout
@@ -294,7 +295,7 @@ fun SeasonTabs(
     }
     }
     val heading: @Composable () -> Unit = {
-        KaiSectionTitle("Episodios")
+        KaiSectionTitle(tr("Episodios", "Episodes"))
     }
     if (posterStyle != null) {
         Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -330,7 +331,7 @@ private fun SeasonTab(
     onFocused: (Int, Boolean) -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val label = if (season == 0) "Especiales" else "Temporada $season"
+    val label = if (season == 0) tr("Especiales", "Specials") else tr("Temporada $season", "Season $season")
     val focusModifier = Modifier
         .focusRequester(focusRequester)
         .focusProperties {
@@ -779,7 +780,7 @@ private fun EpisodeCard(
     val length = remember(episode.runtime, episode.released, isUnavailable) {
         val date = episode.released?.let(::formatEpisodeCardDate)?.takeIf { it.isNotBlank() }
         val runtime = episode.runtime?.takeIf { it > 0 }?.let(::formatEpisodeRuntime)
-        if (isUnavailable) date ?: "Aún no sale" else runtime ?: date.orEmpty()
+        if (isUnavailable) date ?: tr("Aún no sale", "Not out yet") else runtime ?: date.orEmpty()
     }
     val ratingLabel = remember(imdbRating) {
         imdbRating?.takeIf { it > 0.0 }?.let { String.format(Locale.getDefault(), "%.1f", it) }
@@ -1009,15 +1010,15 @@ fun SeasonOptionsDialog(
 
     NuvioDialog(
         onDismiss = onDismiss,
-        title = if (season == 0) "Especiales" else "Temporada $season",
+        title = if (season == 0) tr("Especiales", "Specials") else tr("Temporada $season", "Season $season"),
         width = 520.dp
     ) {
         KaiOption(
-            name = if (isFullyWatched) "Quitar la marca de vista" else "Marcar la temporada como vista",
+            name = if (isFullyWatched) tr("Quitar la marca de vista", "Unmark as watched") else tr("Marcar la temporada como vista", "Mark the season as watched"),
             explanation = if (isFullyWatched) {
-                "Todos sus episodios vuelven a quedar por ver."
+                tr("Todos sus episodios vuelven a quedar por ver.", "All its episodes go back to unwatched.")
             } else {
-                "Pone el visto en todos sus episodios de una vez."
+                tr("Pone el visto en todos sus episodios de una vez.", "Marks all its episodes as watched at once.")
             },
             icon = if (isFullyWatched) Icons.Rounded.RemoveDone else Icons.Rounded.DoneAll,
             onClick = if (isFullyWatched) onMarkSeasonUnwatched else onMarkSeasonWatched,
@@ -1025,8 +1026,8 @@ fun SeasonOptionsDialog(
         )
         if (hasPreviousSeasons && season > 0) {
             KaiOption(
-                name = "Marcar como vistas las anteriores",
-                explanation = "Pone el visto en todas las temporadas que van antes de esta.",
+                name = tr("Marcar como vistas las anteriores", "Mark the earlier ones as watched"),
+                explanation = tr("Pone el visto en todas las temporadas que van antes de esta.", "Marks every season before this one as watched."),
                 icon = Icons.Rounded.History,
                 onClick = onMarkPreviousSeasonsWatched,
                 modifier = Modifier.fillMaxWidth()

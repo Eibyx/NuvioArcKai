@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.util.tr
 import com.nuvio.tv.ui.kai.PillShape
 import androidx.compose.ui.unit.sp
 import com.nuvio.tv.ui.util.isRtlLayout
@@ -483,7 +484,7 @@ internal fun SubtitleSelectionOverlay(
             pendingStyleFocusKey = null
         }
 
-        KaiPlayerPanel(title = "Subtítulos", width = 852.dp, height = 440.dp) {
+        KaiPlayerPanel(title = tr("Subtítulos", "Subtitles"), width = 852.dp, height = 440.dp) {
             Row(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -692,7 +693,7 @@ private fun SubtitleLanguageRail(
         onFocusRequestConsumed()
     }
 
-    RailColumn(width = 196.dp, title = "Idioma") {
+    RailColumn(width = 196.dp, title = tr("Idioma", "Language")) {
         LazyColumn(
             state = listState,
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
@@ -774,7 +775,7 @@ private fun SubtitleOptionsRail(
         onFocusRequestConsumed()
     }
 
-    RailColumn(width = 308.dp, title = "Cuál") {
+    RailColumn(width = 308.dp, title = tr("Cuál", "Which one")) {
         when {
             selectedLanguageKey == SubtitleOffLanguageKey && hasAvailableLanguages -> {
                 OverlayEmptyCard(text = stringResource(R.string.subtitle_none))
@@ -860,7 +861,7 @@ private fun SubtitleStyleRail(
     }
     RailColumn(
         width = 272.dp,
-        title = "Cómo se ve"
+        title = tr("Cómo se ve", "How it looks")
     ) {
         LazyColumn(
             state = listState,

@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.util.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -38,7 +39,7 @@ fun PlaybackSettingsScreen(
 ) {
     BackHandler { onBackPress() }
 
-    SettingsStandaloneScaffold(title = "Reproducción", subtitle = "") {
+    SettingsStandaloneScaffold(title = tr("Reproducción", "Playback"), subtitle = "") {
         PlaybackSettingsContent(part = PlaybackPart.PLAYBACK, viewModel = viewModel)
     }
 }
@@ -52,18 +53,18 @@ internal fun PlaybackSettingsContent(
     PlaybackPagesHost(viewModel = viewModel) { state ->
         when (part) {
             PlaybackPart.SUBTITLES -> SettingsPages(
-                title = "Subtítulos y letras",
-                explanation = "En qué idioma salen, cómo se ven, y de qué carpetas toma los tuyos.",
+                title = tr("Subtítulos y letras", "Subtitles and fonts"),
+                explanation = tr("En qué idioma salen, cómo se ven, y de qué carpetas toma los tuyos.", "Their language, how they look, and which folders yours come from."),
                 pages = state.subtitlePages(),
                 initialFocusRequester = initialFocusRequester
             )
             else -> SettingsPages(
-                title = "Reproducción",
-                explanation = "Con qué se reproduce, qué fuente se elige sola, qué se salta y cómo salen el audio y el video.",
+                title = tr("Reproducción", "Playback"),
+                explanation = tr("Con qué se reproduce, qué fuente se elige sola, qué se salta y cómo salen el audio y el video.", "What plays the video, which source is picked by itself, what is skipped and how audio and video come out."),
                 pages = state.pages(part) + SettingsPage(
                     id = "anime_skip",
-                    name = "Saltar openings de anime",
-                    explanation = "Usa la comunidad Anime-Skip para saber en qué segundo empieza y termina el opening, el ending y el resumen de cada episodio.",
+                    name = tr("Saltar openings de anime", "Skip anime openings"),
+                    explanation = tr("Usa la comunidad Anime-Skip para saber en qué segundo empieza y termina el opening, el ending y el resumen de cada episodio.", "Uses the Anime-Skip community to know when the opening, the ending and the recap of each episode start and end."),
                     icon = Icons.Default.Bolt,
                     whole = true
                 ) { requester -> AnimeSkipSettingsContent(initialFocusRequester = requester) },

@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.util.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -105,19 +106,19 @@ private sealed interface ExperienceModeLoadState {
 }
 
 internal fun settingsSection(category: SettingsCategory): SettingsSectionSpec = when (category) {
-    SettingsCategory.PROFILE -> SettingsSectionSpec(category, "Perfil", Icons.Outlined.Person)
-    SettingsCategory.APPEARANCE -> SettingsSectionSpec(category, "Apariencia", Icons.Outlined.Palette)
-    SettingsCategory.HOME -> SettingsSectionSpec(category, "Inicio", Icons.Outlined.Home)
-    SettingsCategory.DETAILS -> SettingsSectionSpec(category, "Detalles", Icons.Outlined.Description)
-    SettingsCategory.PLAYBACK -> SettingsSectionSpec(category, "Reproducción", Icons.Outlined.PlayCircle)
-    SettingsCategory.SUBTITLES -> SettingsSectionSpec(category, "Subtítulos y letras", Icons.Outlined.Subtitles)
-    SettingsCategory.CLOUD -> SettingsSectionSpec(category, "TorBox y nube", Icons.Outlined.Cloud)
-    SettingsCategory.PHONE -> SettingsSectionSpec(category, "Mi celular", Icons.Outlined.PhoneAndroid)
-    SettingsCategory.TRACKING -> SettingsSectionSpec(category, "AniList y Trakt", Icons.Outlined.Sync)
-    SettingsCategory.ADDONS -> SettingsSectionSpec(category, "Complementos", Icons.Outlined.Extension)
-    SettingsCategory.NETWORK -> SettingsSectionSpec(category, "Red y memoria", Icons.Outlined.NetworkCheck)
-    SettingsCategory.ABOUT -> SettingsSectionSpec(category, "Acerca de", Icons.Outlined.Info)
-    SettingsCategory.DEBUG -> SettingsSectionSpec(category, "Pruebas", Icons.Outlined.BugReport)
+    SettingsCategory.PROFILE -> SettingsSectionSpec(category, tr("Perfil", "Profile"), Icons.Outlined.Person)
+    SettingsCategory.APPEARANCE -> SettingsSectionSpec(category, tr("Apariencia", "Appearance"), Icons.Outlined.Palette)
+    SettingsCategory.HOME -> SettingsSectionSpec(category, tr("Inicio", "Home"), Icons.Outlined.Home)
+    SettingsCategory.DETAILS -> SettingsSectionSpec(category, tr("Detalles", "Details"), Icons.Outlined.Description)
+    SettingsCategory.PLAYBACK -> SettingsSectionSpec(category, tr("Reproducción", "Playback"), Icons.Outlined.PlayCircle)
+    SettingsCategory.SUBTITLES -> SettingsSectionSpec(category, tr("Subtítulos y letras", "Subtitles and fonts"), Icons.Outlined.Subtitles)
+    SettingsCategory.CLOUD -> SettingsSectionSpec(category, tr("TorBox y nube", "TorBox and cloud"), Icons.Outlined.Cloud)
+    SettingsCategory.PHONE -> SettingsSectionSpec(category, tr("Mi celular", "My phone"), Icons.Outlined.PhoneAndroid)
+    SettingsCategory.TRACKING -> SettingsSectionSpec(category, tr("AniList y Trakt", "AniList and Trakt"), Icons.Outlined.Sync)
+    SettingsCategory.ADDONS -> SettingsSectionSpec(category, tr("Complementos", "Add-ons"), Icons.Outlined.Extension)
+    SettingsCategory.NETWORK -> SettingsSectionSpec(category, tr("Red y memoria", "Network and memory"), Icons.Outlined.NetworkCheck)
+    SettingsCategory.ABOUT -> SettingsSectionSpec(category, tr("Acerca de", "About"), Icons.Outlined.Info)
+    SettingsCategory.DEBUG -> SettingsSectionSpec(category, tr("Pruebas", "Tests"), Icons.Outlined.BugReport)
 }
 
 @Composable
@@ -365,7 +366,7 @@ fun SettingsScreen(
                         .padding(horizontal = 11.dp)
                 ) {
                     Text(
-                        text = "Ajustes",
+                        text = tr("Ajustes", "Settings"),
                         style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, fontWeight = FontWeight.SemiBold),
                         color = kaiInk(),
                         modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 5.dp)
@@ -583,13 +584,13 @@ private fun EssentialAdvancedSettingsContent(
     var showConfirmation by remember { mutableStateOf(false) }
 
     SettingsScroll(
-        title = "Red y memoria",
-        explanation = "Estás en el modo sencillo: solo ves lo necesario. Aquí puedes ver el estado de la app o mostrar todas las opciones."
+        title = tr("Red y memoria", "Network and memory"),
+        explanation = tr("Estás en el modo sencillo: solo ves lo necesario. Aquí puedes ver el estado de la app o mostrar todas las opciones.", "You are in simple mode: you only see what is needed. Here you can see the state of the app or show every option.")
     ) {
         SettingsActionRow(
-            title = "Mostrar todas las opciones",
-            subtitle = "Pasa al modo completo: aparecen los ajustes finos del video, los subtítulos, la red y la memoria. Puedes volver al sencillo cuando quieras.",
-            value = "Modo sencillo",
+            title = tr("Mostrar todas las opciones", "Show every option"),
+            subtitle = tr("Pasa al modo completo: aparecen los ajustes finos del video, los subtítulos, la red y la memoria. Puedes volver al sencillo cuando quieras.", "Switches to full mode: the fine settings of video, subtitles, network and memory show up. You can go back to simple mode whenever you want."),
+            value = tr("Modo sencillo", "Simple mode"),
             onClick = { showConfirmation = true },
             modifier = if (initialFocusRequester != null) Modifier.focusRequester(initialFocusRequester) else Modifier
         )

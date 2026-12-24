@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.cast
 
+import com.nuvio.tv.core.util.tr
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -131,7 +132,7 @@ internal fun PersonPhotoViewer(name: String, photos: List<PersonPhoto>, first: I
                         )
                     }
                     Text(
-                        text = if (photos.size == 1) name else "$name · ${index + 1} de ${photos.size}",
+                        text = if (photos.size == 1) name else tr("$name · ${index + 1} de ${photos.size}", "$name · ${index + 1} of ${photos.size}"),
                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                         color = kaiInk().copy(alpha = 0.85f)
                     )

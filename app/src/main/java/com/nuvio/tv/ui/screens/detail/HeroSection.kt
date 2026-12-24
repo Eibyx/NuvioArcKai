@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.core.util.tr
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -124,7 +125,7 @@ fun HeroContentSection(
                 .takeIf { it.isNotBlank() }
                 ?.let(::add)
             if (seasonCount > 0) {
-                add(if (seasonCount == 1) "1 temporada" else "$seasonCount temporadas")
+                add(if (seasonCount == 1) tr("1 temporada", "1 season") else tr("$seasonCount temporadas", "$seasonCount seasons"))
             } else {
                 parseRuntimeMinutes(meta.runtime)?.let(::formatRuntimeMinutes)?.let(::add)
             }
@@ -132,7 +133,7 @@ fun HeroContentSection(
             when {
                 imdb != null -> add(imdb)
                 tmdbRating != null && tmdbRating > 0f ->
-                    add(String.format(Locale.getDefault(), "%.1f en TMDB", tmdbRating))
+                    add(String.format(Locale.getDefault(), tr("%.1f en TMDB", "%.1f on TMDB"), tmdbRating))
             }
         }
     }
@@ -175,7 +176,7 @@ fun HeroContentSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             PlayButton(
-                text = if (isPlayEnabled) nextToWatch?.displayText ?: "Ver ahora" else "No disponible",
+                text = if (isPlayEnabled) nextToWatch?.displayText ?: tr("Ver ahora", "Watch now") else tr("No disponible", "Not available"),
                 enabled = isPlayEnabled,
                 onClick = onPlayClick,
                 onLongPress = onPlayLongPress,
@@ -188,7 +189,7 @@ fun HeroContentSection(
             )
             KaiRound(
                 icon = if (isInLibrary) Icons.Rounded.Bookmark else Icons.Rounded.Add,
-                name = if (isInLibrary) "Quitar de mi lista" else "Agregar a mi lista",
+                name = if (isInLibrary) tr("Quitar de mi lista", "Remove from my list") else tr("Agregar a mi lista", "Add to my list"),
                 selected = isInLibrary,
                 onClick = onToggleLibrary,
                 onLongClick = onLibraryLongPress,
@@ -203,7 +204,7 @@ fun HeroContentSection(
             if (canToggleWatched) {
                 KaiRound(
                     icon = Icons.Rounded.Check,
-                    name = if (isMovieWatched) "Quitar el visto" else "Marcar como visto",
+                    name = if (isMovieWatched) tr("Quitar el visto", "Unmark as watched") else tr("Marcar como visto", "Mark as watched"),
                     selected = isMovieWatched,
                     enabled = !isMovieWatchedPending,
                     onClick = onToggleMovieWatched,
@@ -214,7 +215,7 @@ fun HeroContentSection(
                 val mine = ratingState.rating
                 KaiRound(
                     icon = if (mine != null) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                    name = if (mine != null) "Tu nota: ${formatRating(mine)}" else "Ponerle nota",
+                    name = if (mine != null) tr("Tu nota: ${formatRating(mine)}", "Your rating: ${formatRating(mine)}") else tr("Ponerle nota", "Rate it"),
                     selected = mine != null,
                     onClick = onRateClick,
                     onFocus = onFocus
@@ -223,7 +224,7 @@ fun HeroContentSection(
             if (trailerAvailable) {
                 KaiRound(
                     icon = Icons.Rounded.Theaters,
-                    name = "Ver el tráiler",
+                    name = tr("Ver el tráiler", "Watch the trailer"),
                     onClick = onTrailerClick,
                     onFocus = onFocus
                 )
@@ -231,7 +232,7 @@ fun HeroContentSection(
             if (showRandomEpisodeButton) {
                 KaiRound(
                     icon = if (episodeShuffle.enabled) Icons.Rounded.Stop else Icons.Rounded.Shuffle,
-                    name = if (episodeShuffle.enabled) "Apagar el modo al azar" else "Episodio al azar",
+                    name = if (episodeShuffle.enabled) tr("Apagar el modo al azar", "Turn off random mode") else tr("Episodio al azar", "Random episode"),
                     selected = episodeShuffle.enabled,
                     onClick = { if (!shuffleActionPending) onRandomEpisodeClick() },
                     onFocus = onFocus,
@@ -244,7 +245,7 @@ fun HeroContentSection(
             }
             KaiRound(
                 icon = Icons.Rounded.Image,
-                name = "Elegir logo, fondo y póster",
+                name = tr("Elegir logo, fondo y póster", "Choose logo, background and poster"),
                 onClick = onChooseArtwork,
                 onFocus = onFocus
             )
@@ -262,7 +263,7 @@ private fun HeroSynopsis(synopsis: String, onOpen: () -> Unit, onFocus: (Boolean
         shape = RoundedCornerShape(8.dp),
         focusedScale = 1f,
         onFocus = onFocus,
-        modifier = Modifier.semantics { if (cut) contentDescription = "Leer la descripción completa" }
+        modifier = Modifier.semantics { if (cut) contentDescription = tr("Leer la descripción completa", "Read the full description") }
     ) {
         Text(
             text = synopsis,
@@ -307,7 +308,7 @@ internal fun PlayButton(
         onFocus = { focused -> if (focused) onFocusRestored() },
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .then(if (text == null) Modifier.semantics { contentDescription = "Ver ahora" } else Modifier)
+            .then(if (text == null) Modifier.semantics { contentDescription = tr("Ver ahora", "Watch now") } else Modifier)
     )
 }
 

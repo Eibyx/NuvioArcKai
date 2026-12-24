@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.search
 
+import com.nuvio.tv.core.util.tr
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -647,7 +648,7 @@ fun SearchScreen(
                 when {
                     trimmedSubmittedQuery.length < MIN_SEARCH_QUERY_LENGTH && !hasPendingUnsubmittedQuery -> {
                         item {
-                            SearchNote("Escribe al menos dos letras", "Puedes buscar series, películas, anime, personas y archivos de tu TorBox.")
+                            SearchNote(tr("Escribe al menos dos letras", "Type at least two letters"), tr("Puedes buscar series, películas, anime, personas y archivos de tu TorBox.", "You can search for series, movies, anime, people and files in your TorBox."))
                         }
                     }
 
@@ -706,8 +707,8 @@ fun SearchScreen(
                     !uiState.isSearching && !hasPendingUnsubmittedQuery && visibleCatalogRows.isEmpty() -> {
                         item {
                             SearchNote(
-                                "No encontré nada con ese nombre",
-                                "Prueba con menos letras, con el nombre original o revisa que tus complementos tengan buscador."
+                                tr("No encontré nada con ese nombre", "Nothing was found with that name"),
+                                tr("Prueba con menos letras, con el nombre original o revisa que tus complementos tengan buscador.", "Try fewer letters or the original name, or check that your add-ons can search.")
                             )
                             FoundBesides(found, onOpenPerson, onOpenFile = { extras.open(it, onOpenCloudFile) })
                         }
@@ -923,10 +924,10 @@ private fun SearchStart(
 ) {
     Column(Modifier.padding(start = SEARCH_EDGE, end = 40.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SearchSectionTitle("Para descubrir", Modifier.weight(1f))
+            SearchSectionTitle(tr("Para descubrir", "To discover"), Modifier.weight(1f))
             if (onAll != null) {
                 KaiPill(
-                    text = "Explorar por género y año",
+                    text = tr("Explorar por género y año", "Browse by genre and year"),
                     icon = Icons.Rounded.Explore,
                     onClick = onAll,
                     modifier = Modifier.focusRequester(allRequester)
@@ -935,8 +936,8 @@ private fun SearchStart(
         }
         if (items.isEmpty()) {
             SearchNote(
-                "Busca lo que quieras ver",
-                "Escribe con las letras de la izquierda, habla o usa tu celular. Los resultados salen aquí mientras escribes.",
+                tr("Busca lo que quieras ver", "Search for anything you want to watch"),
+                tr("Escribe con las letras de la izquierda, habla o usa tu celular. Los resultados salen aquí mientras escribes.", "Type with the letters on the left, speak or use your phone. Results show here as you type."),
                 Modifier.padding(horizontal = 0.dp)
             )
         } else {

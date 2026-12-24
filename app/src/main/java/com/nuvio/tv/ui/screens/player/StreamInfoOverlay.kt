@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.util.tr
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -93,7 +94,7 @@ fun StreamInfoOverlay(
         contentPadding = PaddingValues(horizontal = 40.dp, vertical = 16.dp)
     ) {
         if (data != null) {
-            KaiPlayerPanel(title = "Información del archivo", width = 800.dp) {
+            KaiPlayerPanel(title = tr("Información del archivo", "File information"), width = 800.dp) {
                 Column(Modifier.fillMaxWidth()) { StreamInfoContent(data = data) }
             }
         }

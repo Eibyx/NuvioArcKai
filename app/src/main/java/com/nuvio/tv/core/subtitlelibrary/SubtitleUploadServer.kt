@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.subtitlelibrary
 
+import com.nuvio.tv.core.util.tr
 import fi.iki.elonen.NanoHTTPD
 import java.io.File
 import java.io.IOException
@@ -46,7 +47,7 @@ internal class SubtitleUploadServer private constructor(
         val rest = session.uri.removePrefix(prefix)
         return when {
             session.method == Method.GET && rest.isEmpty() ->
-                newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", PAGE).withSafeHeaders()
+                newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", page()).withSafeHeaders()
             session.method == Method.POST && rest == "file" -> receive(session)
             else -> status(404, "not found")
         }
@@ -120,20 +121,19 @@ internal class SubtitleUploadServer private constructor(
             return null
         }
 
-        private val PAGE = """
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+        private fun page() = """
+<!doctype html><html lang="${tr("es", "en")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nuvio Arc Kai</title><style>body{font-family:sans-serif;background:#111;color:#eee;max-width:560px;margin:24px auto;padding:0 16px}
 button,input{font-size:18px;margin:12px 0}#log{white-space:pre-wrap;font-size:14px;color:#aaa}</style></head><body>
-<h2>Subtítulos → TV</h2>
-<p>Elige tu carpeta <b>Subtítulos</b> (o la de un anime). Se envían los .ass, .ssa, .srt, .vtt y las fuentes .ttf, .otf, .ttc.</p>
-<p>Choose your <b>Subtítulos</b> folder (or one anime's folder). Subtitles and fonts are sent to the TV.</p>
-<input id="dir" type="file" webkitdirectory directory multiple><br><button id="send">Enviar / Send</button>
+<h2>${tr("Subtítulos → TV", "Subtitles → TV")}</h2>
+<p>${tr("Elige tu carpeta <b>Subtítulos</b> (o la de un anime). Se envían los .ass, .ssa, .srt, .vtt y las letras .ttf, .otf, .ttc.", "Choose your <b>Subtítulos</b> folder (or the folder of one anime). The .ass, .ssa, .srt, .vtt files and the .ttf, .otf, .ttc fonts are sent.")}</p>
+<input id="dir" type="file" webkitdirectory directory multiple><br><button id="send">${tr("Enviar", "Send")}</button>
 <div id="log"></div>
 <script>
 const ok=/\.(ass|ssa|srt|vtt|ttf|otf|ttc|otc)$/i;
 document.getElementById('send').onclick=async()=>{
  const files=[...document.getElementById('dir').files].filter(f=>ok.test(f.name));
- const log=document.getElementById('log');let n=0;log.textContent=files.length+' archivos / files\n';
+ const log=document.getElementById('log');let n=0;log.textContent=files.length+'${tr(" archivos", " files")}\n';
  for(const f of files){
   let p=f.webkitRelativePath||f.name;const parts=p.split('/');
   if(parts.length>1&&/^subt[ií]tulos$/i.test(parts[0]))parts.shift();p=parts.join('/');

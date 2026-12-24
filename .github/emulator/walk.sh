@@ -16,8 +16,9 @@ ui tap "Red y memoria" 15; sleep 2; ui tap "Velocidad de internet" 8; sleep 2; s
 ui tap "Medir mi internet" 10; sleep 5; shot 03-midiendo; sleep 32; shot 03-velocidad; ui texts
 key $BACK $BACK $BACK; sleep 1; key $UP; sleep 1; ui tap "Ajustes" 8; sleep 3
 ui tap "Complementos" 15; sleep 2; ui tap "Mis complementos" 15; sleep 4
-# A touch only puts the focus on the field; OK opens it for writing, as on a TV.
-ui tap "Escribe o pega el enlace" 15; sleep 1; key $OK; sleep 2
+# With the remote, as on a TV: up from the first card is the field, and OK opens it for writing.
+# (A touch takes the screen out of remote mode and the focus goes back to the first card.)
+key $DOWN; sleep 1; key $UP $UP $UP; sleep 1; key $OK; sleep 2; shot 04-escribir
 adb shell input text "http://10.0.2.2/manifest.json"; sleep 1; shot 04-complemento; ui texts
 key 66; sleep 6; shot 05-instalado; ui texts
 ui wait "3 instalados" 3 || { ui tap "Instalar" 8; sleep 7; shot 05-instalado; ui texts; }

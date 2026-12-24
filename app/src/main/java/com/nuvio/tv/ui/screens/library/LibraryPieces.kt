@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.library
 
+import com.nuvio.tv.core.util.tr
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -65,14 +66,14 @@ internal sealed interface LibraryPlace {
 
 private fun LibraryPlace.inWords(cloudName: String?): String = when (this) {
     is LibraryPlace.Lists -> when (source) {
-        LibrarySourceMode.LOCAL -> "Mi lista"
+        LibrarySourceMode.LOCAL -> tr("Mi lista", "My list")
         LibrarySourceMode.TRAKT -> "Trakt"
         LibrarySourceMode.SIMKL -> "Simkl"
         LibrarySourceMode.MDBLIST -> "MDBList"
         LibrarySourceMode.ANILIST -> "AniList"
     }
-    LibraryPlace.Cloud -> cloudName ?: "Mi nube"
-    LibraryPlace.Servers -> "Mi servidor"
+    LibraryPlace.Cloud -> cloudName ?: tr("Mi nube", "My cloud")
+    LibraryPlace.Servers -> tr("Mi servidor", "My server")
 }
 
 /** Title at the left and, at the right, the places to look at. */
@@ -86,7 +87,7 @@ internal fun LibraryHeader(
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = "Biblioteca",
+            text = tr("Biblioteca", "Library"),
             style = MaterialTheme.typography.headlineMedium.copy(fontSize = 27.sp, fontWeight = FontWeight.SemiBold),
             color = kaiInk(),
             modifier = Modifier.weight(1f)
@@ -184,13 +185,13 @@ private fun String.lowercaseFirst(): String = replaceFirstChar { it.lowercase(Lo
 
 /** The names that the services give to their lists, in Spanish. */
 internal fun LibraryListTab.inSpanish(): String = when (title.trim().lowercase(Locale.ROOT)) {
-    "watching", "current", "currently watching" -> "Viendo"
-    "plan to watch", "planning", "plantowatch" -> "Pendiente"
-    "completed", "finished" -> "Terminado"
-    "on hold", "on-hold", "paused", "hold" -> "En pausa"
-    "dropped" -> "Abandonado"
-    "watchlist" -> "Para ver"
-    "repeating", "rewatching" -> "Viendo otra vez"
+    "watching", "current", "currently watching" -> tr("Viendo", "Watching")
+    "plan to watch", "planning", "plantowatch" -> tr("Pendiente", "Planned")
+    "completed", "finished" -> tr("Terminado", "Finished")
+    "on hold", "on-hold", "paused", "hold" -> tr("En pausa", "On hold")
+    "dropped" -> tr("Abandonado", "Dropped")
+    "watchlist" -> tr("Para ver", "To watch")
+    "repeating", "rewatching" -> tr("Viendo otra vez", "Watching again")
     else -> title
 }
 
@@ -241,11 +242,11 @@ internal fun CloudRow(item: CloudLibraryItem, opening: Boolean, onClick: () -> U
                         item.type.inWords(),
                         cloudSize(item.sizeBytes),
                         when (videos) {
-                            0 -> "sin videos"
+                            0 -> tr("sin videos", "no videos")
                             1 -> "1 video"
                             else -> "$videos videos"
                         },
-                        item.progressFraction?.takeIf { it < 0.999f }?.let { "descargando, ${(it * 100).toInt()} %" }
+                        item.progressFraction?.takeIf { it < 0.999f }?.let { tr("descargando, ${(it * 100).toInt()} %", "downloading, ${(it * 100).toInt()} %") }
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                     color = ink.copy(alpha = 0.76f),
@@ -255,10 +256,10 @@ internal fun CloudRow(item: CloudLibraryItem, opening: Boolean, onClick: () -> U
             }
             Text(
                 text = when {
-                    opening -> "Abriendo"
+                    opening -> tr("Abriendo", "Opening")
                     videos == 0 -> ""
-                    videos == 1 -> "Ver"
-                    else -> "Elegir video"
+                    videos == 1 -> tr("Ver", "Watch")
+                    else -> tr("Elegir video", "Choose video")
                 },
                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
                 color = ink.copy(alpha = if (focused) 1f else 0.7f)
@@ -277,7 +278,7 @@ internal fun CloudFilesDialog(
     val shape = RoundedCornerShape(16.dp)
     val ink = kaiInk()
     val glass = KaiGlass.of(NuvioTheme.colors.isLight)
-    NuvioDialog(onDismiss = onDismiss, title = "¿Qué video quieres ver?", subtitle = item.name, width = 720.dp, suppressFirstKeyUp = false) {
+    NuvioDialog(onDismiss = onDismiss, title = tr("¿Qué video quieres ver?", "Which video do you want to watch?"), subtitle = item.name, width = 720.dp, suppressFirstKeyUp = false) {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(5.dp)) {
             items(item.playableFiles, key = { it.stableKey }) { file ->
                 val opening = openingKey == "${item.stableKey}:${file.stableKey}"
@@ -300,7 +301,7 @@ internal fun CloudFilesDialog(
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = if (opening) "Abriendo" else cloudSize(file.sizeBytes).orEmpty(),
+                            text = if (opening) tr("Abriendo", "Opening") else cloudSize(file.sizeBytes).orEmpty(),
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                             color = ink.copy(alpha = 0.74f)
                         )
@@ -314,8 +315,8 @@ internal fun CloudFilesDialog(
 internal fun CloudLibraryItemType.inWords(): String = when (this) {
     CloudLibraryItemType.Torrent -> "Torrent"
     CloudLibraryItemType.Usenet -> "Usenet"
-    CloudLibraryItemType.WebDownload -> "Descarga web"
-    CloudLibraryItemType.File -> "Archivo"
+    CloudLibraryItemType.WebDownload -> tr("Descarga web", "Web download")
+    CloudLibraryItemType.File -> tr("Archivo", "File")
 }
 
 internal fun cloudSize(bytes: Long?): String? {
