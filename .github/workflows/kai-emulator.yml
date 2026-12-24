@@ -36,7 +36,7 @@ jobs:
             work/www/anime.mkv
             work/www/hi10.mkv
             work/www/ass.mkv
-          key: kai-free-film-2
+          key: kai-free-film-3
       - name: Play
         env:
           LIKE_TV: ${{ matrix.like_tv }}

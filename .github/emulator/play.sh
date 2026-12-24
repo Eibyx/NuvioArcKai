@@ -4,7 +4,7 @@
 set -u
 export ANDROID_USER_HOME=$HOME/.android ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p "$ANDROID_AVD_HOME"
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$PWD; OUT=$ROOT/out; mkdir -p "$OUT" work/www; cd work
-APK_URL=${APK_URL:-https://github.com/Eibyx/NuvioArcKai/releases/download/modern-3.0.2/NuvioModern-armeabi-v7a.apk}
+APK_URL=${APK_URL:-https://github.com/Eibyx/NuvioArcKai/releases/download/modern-3.1.0/NuvioModern-armeabi-v7a.apk}
 APP=com.eibyx.nuviomodern
 SDK=${ANDROID_HOME:-/usr/local/lib/android/sdk}; export PATH=$SDK/platform-tools:$SDK/emulator:$SDK/cmdline-tools/latest/bin:$PATH
 IMG="system-images;android-30;google_apis;x86"
@@ -19,8 +19,9 @@ get_film() {
   if [ ! -s www/ass.mkv ]; then
   curl -sSfL --retry 6 --retry-delay 20 --retry-all-errors --speed-limit 50000 --speed-time 60 -o s.zip https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv.zip && unzip -qoj s.zip -d film && rm s.zip
   f=$(find film -name '*.mkv' -size +50M | head -1); ls -la film
-  # As it comes: 1080p H.264, surround sound and subtitles in several languages.
-  ffmpeg -y -loglevel error -ss 100 -i "$f" -t 200 -map 0 -c copy www/pelicula.mkv
+  # As it comes: 1080p H.264, surround sound and subtitles in several languages. The whole film, so
+  # that the times of its credits (introdb.app, from 12:24 on) are where they have to be.
+  ffmpeg -y -loglevel error -i "$f" -map 0 -c copy www/pelicula.mkv
   # Like an anime release: HEVC of 10 bits with styled subtitles (ASS).
   # Cut before reading, so that the lines count from the start of the piece (as the video does).
   ffmpeg -y -loglevel error -ss 100 -t 90 -i "$f" -map 0:s:m:language:spa -t 90 es.ass || ffmpeg -y -loglevel error -ss 100 -t 90 -i "$f" -map 0:s:0 -t 90 es.ass
@@ -52,10 +53,13 @@ hw.keyboard=yes
 hw.dPad=yes
 hw.initialOrientation=landscape
 EOF
-nohup emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 4 -skin 1920x1080 > emulator.log 2>&1 &
+# With LIKE_TV=1 the machine also has the memory of a small TV.
+RAM=2048; [ "${LIKE_TV:-0}" != 1 ] || RAM=1024
+nohup emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory $RAM -cores 4 -skin 1920x1080 > emulator.log 2>&1 &
 timeout 90 adb wait-for-device || { tail -20 emulator.log; exit 1; }
 for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
 say "Android $(adb shell getprop ro.build.version.release) $(adb shell getprop ro.product.cpu.abilist)"
+adb shell "grep -E 'MemTotal|MemAvailable' /proc/meminfo"
 adb root > /dev/null; timeout 60 adb wait-for-device
 adb shell settings put system accelerometer_rotation 0
 for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 1; done

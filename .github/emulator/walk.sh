@@ -43,6 +43,17 @@ film exo "1080p Prueba" 16 tt1727587
 controls exo
 # The controls go away on their own: then the right arrow skips forward.
 sleep 6; key $RIGHT $RIGHT $RIGHT; sleep 5; shot exo-adelante; here exo-adelante
+# Every button of the bar: how it looks with the focus, and what it opens.
+button() { # name, moves from the play button
+  local n=$1; shift; sleep 7; key $DOWN; sleep 1; key "$@"; sleep 0.8; shot "boton-$n"; key $OK; sleep 2.5; shot "boton-$n-abierto"; here "boton-$n"
+}
+button audio $LEFT; key $BACK
+button subtitulos $LEFT $LEFT; key $DOWN; sleep 1; shot boton-subtitulos-lista; key $BACK
+button info $RIGHT; key $BACK
+button mas $RIGHT $RIGHT; ui texts; for i in 1 2 3 4 5; do key $RIGHT; sleep 0.8; shot "boton-mas-$i"; done; key $BACK; sleep 1; key $BACK; sleep 2; here botones
+# Many taps in a row are one jump. It ends in the credits, where the skip button has to come out.
+sleep 3; adb shell input keyevent $(printf '22 %.0s' $(seq 70)); shot exo-salto; sleep 5; shot exo-creditos; ui texts
+key $OK; sleep 1; shot exo-creditos-saltados
 wait $rec; adb pull /sdcard/exo.mp4 "$OUT/exo.mp4" > /dev/null
 key $BACK $BACK; sleep 3
 
