@@ -10,6 +10,9 @@ ui tap "Entrar sin cuenta" 40; sleep 14; shot 02-inicio
 # A small add-on of its own with the film, to go through the same list of sources as any other.
 key $UP; sleep 1; ui tap "Ajustes" 10 || { key $RIGHT $RIGHT $RIGHT $RIGHT $RIGHT $RIGHT $RIGHT $LEFT $OK; }
 sleep 3; shot 03-ajustes
+ui tap "Red y memoria" 15; sleep 2; ui tap "Velocidad" 8; sleep 2; shot 03-red; ui texts
+ui tap "Ejecutar prueba de velocidad" 10; sleep 5; shot 03-midiendo; sleep 32; shot 03-velocidad; ui texts
+key $BACK $BACK $BACK; sleep 1; key $UP; sleep 1; ui tap "Ajustes" 8; sleep 3
 ui tap "Complementos" 15; sleep 2; ui tap "Mis complementos" 15; sleep 4
 ui tap "Escribe o pega el enlace" 15; sleep 2
 adb shell input text "http://10.0.2.2/manifest.json"; sleep 1; shot 04-complemento

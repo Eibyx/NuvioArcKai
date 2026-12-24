@@ -2,6 +2,7 @@
 # Plays a free film (Sintel, Blender Foundation, CC BY 3.0) with the published APK inside a real
 # Android, first with ExoPlayer and then with mpv, and keeps a video, pictures and the times.
 set -u
+export ANDROID_USER_HOME=$HOME/.android ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p "$ANDROID_AVD_HOME"
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$PWD; OUT=$ROOT/out; mkdir -p "$OUT" work/www; cd work
 APK_URL=${APK_URL:-https://github.com/Eibyx/NuvioArcKai/releases/download/lite2-2.0.3/NuvioLiteKai2-armeabi-v7a.apk}
 APP=com.eibyx.nuviolitekai2
@@ -10,12 +11,12 @@ IMG="system-images;android-30;google_apis;x86"
 ui() { python3 "$HERE/ui.py" "$@"; }
 say() { echo "[$(date -u +%T)] $*"; }
 
-get_android() { yes | sdkmanager --install emulator platform-tools "$IMG" > sdk.log 2>&1; tail -1 sdk.log; }
+get_android() { (yes 2>/dev/null || true) | sdkmanager --install emulator platform-tools "$IMG" > sdk.log 2>&1; tr "\r" "\n" < sdk.log | tail -3; }
 get_app() { curl -sSfL --retry 3 -o app.apk "$APK_URL" && ls -la app.apk; }
 get_film() {
   sudo apt-get install -y -qq ffmpeg nginx-light > apt.log 2>&1
-  curl -sSfL --retry 3 -o s.zip https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv.zip && unzip -qo s.zip && rm s.zip
-  f=$(ls Sintel*.mkv | head -1)
+  curl -sSfL --retry 3 -o s.zip https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv.zip && unzip -qoj s.zip -d film && rm s.zip
+  f=$(find film -name '*.mkv' -size +50M | head -1); ls -la film
   # As it comes: 1080p H.264, surround sound and subtitles in several languages.
   ffmpeg -y -loglevel error -ss 100 -i "$f" -t 200 -map 0 -c copy www/pelicula.mkv
   # Like an anime release: HEVC of 10 bits with styled subtitles (ASS).
@@ -29,8 +30,8 @@ get_film() {
 get_android & get_app & get_film & wait
 curl -sI http://127.0.0.1/pelicula.mkv | grep -i ranges
 
-echo no | avdmanager create avd -f -n tv -k "$IMG" > /dev/null
-cat >> ~/.android/avd/tv.avd/config.ini <<EOF
+echo no | avdmanager create avd -f -n tv -k "$IMG" | tail -2; [ -f "$ANDROID_AVD_HOME/tv.avd/config.ini" ] || { echo "no virtual device"; exit 1; }
+cat >> "$ANDROID_AVD_HOME/tv.avd/config.ini" <<EOF
 hw.lcd.width=1920
 hw.lcd.height=1080
 hw.lcd.density=320
@@ -39,10 +40,10 @@ hw.dPad=yes
 hw.initialOrientation=landscape
 EOF
 nohup emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 4 -skin 1920x1080 > emulator.log 2>&1 &
-adb wait-for-device
+timeout 90 adb wait-for-device || { tail -20 emulator.log; exit 1; }
 for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
 say "Android $(adb shell getprop ro.build.version.release) $(adb shell getprop ro.product.cpu.abilist)"
-adb root > /dev/null; adb wait-for-device
+adb root > /dev/null; timeout 60 adb wait-for-device
 adb shell settings put system accelerometer_rotation 0
 for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 1; done
 adb shell "setprop persist.sys.locale es-PE; setprop ctl.restart zygote"; sleep 8
